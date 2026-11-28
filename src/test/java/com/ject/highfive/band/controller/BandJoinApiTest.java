@@ -1,0 +1,144 @@
+package com.ject.highfive.band.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.ject.highfive.band.entity.BandMember;
+import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRole;
+import com.ject.highfive.band.repository.BandMemberRepository;
+import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.repository.UserRepository;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+// 방 코드 합류를 실제 DB(H2)까지 거쳐 확인한다. 밴드는 생성 API로 만들고 응답의 방 코드를 쓴다
+@SpringBootTest
+@AutoConfigureMockMvc
+class BandJoinApiTest {
+
+  private static final AtomicInteger SEQUENCE = new AtomicInteger();
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+
+  @Autowired MockMvc mockMvc;
+  @Autowired JwtTokenProvider jwtTokenProvider;
+  @Autowired UserRepository userRepository;
+  @Autowired BandMemberRepository bandMemberRepository;
+
+  private Long newUserWithProfile() {
+    User user = User.signUp();
+    user.updateProfile("합류" + SEQUENCE.incrementAndGet(), null);
+    return userRepository.save(user).getId();
+  }
+
+  private String bearer(Long userId) {
+    return "Bearer " + jwtTokenProvider.createAccessToken(userId);
+  }
+
+  // 대표자가 밴드를 만들고 {bandId, inviteCode}를 돌려준다
+  private JsonNode createBand(Long leaderId) throws Exception {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("name", "합류밴드" + SEQUENCE.incrementAndGet());
+    body.put("genreCodes", List.of("ROCK"));
+    body.put("positionCodes", List.of("VOCAL"));
+    body.put("careerLevel", "UNDER_1Y");
+    body.put("memberCount", 3);
+    body.put("regionCode", "BUSAN");
+    String response =
+        mockMvc
+            .perform(
+                post("/api/v1/bands")
+                    .header(HttpHeaders.AUTHORIZATION, bearer(leaderId))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(JSON.writeValueAsString(body)))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return JSON.readTree(response).get("data");
+  }
+
+  private ResultActions join(Long userId, String inviteCode) throws Exception {
+    return mockMvc.perform(
+        post("/api/v1/bands/join")
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(JSON.writeValueAsString(Map.of("inviteCode", inviteCode))));
+  }
+
+  @Test
+  @DisplayName("방 코드로 합류하면(소문자·앞뒤 공백 허용) 팀원으로 들어가고 nextStep이 HOME이 된다")
+  void joinsAsMember() throws Exception {
+    JsonNode band = createBand(newUserWithProfile());
+    long bandId = band.get("bandId").asLong();
+    Long userId = newUserWithProfile();
+
+    join(userId, " " + band.get("inviteCode").asText().toLowerCase(Locale.ROOT) + " ")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.bandId").value(bandId))
+        .andExpect(jsonPath("$.data.name").value(band.get("name").asText()));
+
+    BandMember member = bandMemberRepository.findByBandIdAndUserId(bandId, userId).orElseThrow();
+    assertThat(member.getRole()).isEqualTo(BandRole.MEMBER);
+    assertThat(member.getStatus()).isEqualTo(BandMemberStatus.ACTIVE);
+    mockMvc
+        .perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, bearer(userId)))
+        .andExpect(jsonPath("$.data.hasBand").value(true))
+        .andExpect(jsonPath("$.data.nextStep").value("HOME"));
+  }
+
+  @Test
+  @DisplayName("이미 합류한 밴드(대표자 본인 포함)에 다시 합류하면 409 BAND_003")
+  void alreadyJoinedIsConflict() throws Exception {
+    Long leaderId = newUserWithProfile();
+    String code = createBand(leaderId).get("inviteCode").asText();
+    Long userId = newUserWithProfile();
+    join(userId, code).andExpect(status().isOk());
+
+    join(userId, code)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("BAND_003"));
+    join(leaderId, code)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("BAND_003"));
+  }
+
+  @Test
+  @DisplayName("없는 방 코드면 404 BAND_002")
+  void unknownCodeIsNotFound() throws Exception {
+    // 발급하지 않는 문자(0·O·1·I)만 써서 절대 존재하지 않는 코드
+    join(newUserWithProfile(), "O0I1")
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("BAND_002"));
+  }
+
+  @Test
+  @DisplayName("방 코드가 비었거나 4자리 영문·숫자가 아니면 COMMON_004")
+  void invalidFormatIsBadRequest() throws Exception {
+    Long userId = newUserWithProfile();
+    for (String code : new String[] {"", "ABC", "ABCDE", "AB-C"}) {
+      join(userId, code)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("COMMON_004"))
+          .andExpect(jsonPath("$.errors[0].field").value("inviteCode"));
+    }
+  }
+}

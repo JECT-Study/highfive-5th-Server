@@ -99,4 +99,39 @@ class BandRepositoryTest {
                 user.getId() + 1, BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
         .isFalse();
   }
+
+  @Test
+  @DisplayName("방 코드 합류 조회: 대소문자를 구분하고 삭제된 밴드의 코드는 찾지 않는다")
+  void findByInviteCodeForJoin() {
+    bandRepository.saveAndFlush(band("합류밴드", "GGGG"));
+    Band deleted = band("지운밴드", "HHHH");
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        deleted, "status", BandStatus.DELETED);
+    bandRepository.saveAndFlush(deleted);
+
+    assertThat(bandRepository.findByInviteCodeAndStatus("GGGG", BandStatus.ACTIVE)).isPresent();
+    assertThat(bandRepository.findByInviteCodeAndStatus("gggg", BandStatus.ACTIVE)).isEmpty();
+    assertThat(bandRepository.findByInviteCodeAndStatus("HHHH", BandStatus.ACTIVE)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("같은 밴드에 같은 회원 행은 하나뿐이고, 서비스가 그 충돌을 이미 합류로 알아본다")
+  void bandUserIsUnique() {
+    User user = userRepository.saveAndFlush(User.signUp());
+    Band band = bandRepository.saveAndFlush(band("중복합류", "JJJJ"));
+    bandMemberRepository.saveAndFlush(BandMember.member(band, user, LocalDateTime.now()));
+
+    assertThatThrownBy(
+            () ->
+                bandMemberRepository.saveAndFlush(
+                    BandMember.member(band, user, LocalDateTime.now())))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .satisfies(
+            e ->
+                assertThat(
+                        ConstraintViolations.isViolationOf(
+                            (DataIntegrityViolationException) e,
+                            BandMember.BAND_USER_UNIQUE_CONSTRAINT))
+                    .isTrue());
+  }
 }
