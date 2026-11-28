@@ -113,25 +113,30 @@ class ConcertTeamRepositoryTest {
         .containsExactly(host.getId(), second.getId(), noOrderFirst.getId(), noOrderSecond.getId());
   }
 
-  private boolean existsJoined(Concert concert, Collection<Long> bandIds) {
-    return concertTeamRepository.existsByConcertIdAndStatusAndBandIdIn(
-        concert.getId(), ConcertTeamStatus.JOINED, bandIds);
+  private List<Long> joinedBandIds(Concert concert, Collection<Long> bandIds) {
+    return concertTeamRepository
+        .findByConcertIdAndStatusAndBandIdIn(concert.getId(), ConcertTeamStatus.JOINED, bandIds)
+        .stream()
+        .map(ConcertTeam::getBandId)
+        .sorted()
+        .toList();
   }
 
   @Test
-  @DisplayName("밴드 중 하나라도 이 공연의 JOINED 팀이면 true이고 나간 팀·강퇴된 팀·다른 공연의 팀은 false")
-  void existsJoinedTeamOfBands() {
+  @DisplayName("밴드 중 이 공연의 JOINED 팀만 찾고 나간 팀·강퇴된 팀·다른 공연의 팀은 뺀다")
+  void findJoinedTeamsOfBands() {
     Concert concert = savedConcert();
     savedTeam(concert, 11L);
-    savedTeam(concert, 12L).leave();
-    savedTeam(concert, 13L).kick();
-    savedTeam(savedConcert(), 14L);
+    savedTeam(concert, 12L);
+    savedTeam(concert, 13L).leave();
+    savedTeam(concert, 14L).kick();
+    savedTeam(savedConcert(), 15L);
     concertTeamRepository.flush();
 
-    assertThat(existsJoined(concert, Set.of(11L, 99L))).isTrue();
-    assertThat(existsJoined(concert, Set.of(12L))).isFalse();
-    assertThat(existsJoined(concert, Set.of(13L))).isFalse();
-    assertThat(existsJoined(concert, Set.of(14L))).isFalse();
-    assertThat(existsJoined(concert, Set.of(99L))).isFalse();
+    assertThat(joinedBandIds(concert, Set.of(11L, 12L, 99L))).containsExactly(11L, 12L);
+    assertThat(joinedBandIds(concert, Set.of(13L))).isEmpty();
+    assertThat(joinedBandIds(concert, Set.of(14L))).isEmpty();
+    assertThat(joinedBandIds(concert, Set.of(15L))).isEmpty();
+    assertThat(joinedBandIds(concert, Set.of(99L))).isEmpty();
   }
 }

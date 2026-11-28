@@ -137,7 +137,7 @@ class ConcertServiceTest {
   private void givenNotParticipant() {
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
         .given(concertAccessChecker)
-        .checkParticipant(CONCERT_ID, USER_ID);
+        .findParticipantBandIds(CONCERT_ID, USER_ID);
   }
 
   @Test
@@ -160,7 +160,7 @@ class ConcertServiceTest {
 
     service.update(CONCERT_ID, USER_ID, updateRequest(FUTURE));
 
-    verify(concertAccessChecker).checkParticipant(CONCERT_ID, USER_ID);
+    verify(concertAccessChecker).findParticipantBandIds(CONCERT_ID, USER_ID);
     assertThat(concert.getTitle()).isEqualTo("봄 합동공연");
   }
 

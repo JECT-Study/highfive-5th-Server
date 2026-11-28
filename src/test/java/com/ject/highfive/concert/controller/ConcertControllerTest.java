@@ -2,25 +2,36 @@ package com.ject.highfive.concert.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ject.highfive.concert.dto.ConcertCreateResponse;
+import com.ject.highfive.concert.dto.ConcertDetailResponse;
 import com.ject.highfive.concert.dto.ConcertUpdateRequest;
+import com.ject.highfive.concert.entity.ConcertStatus;
+import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
+import com.ject.highfive.concert.service.ConcertQueryService;
 import com.ject.highfive.concert.service.ConcertService;
+import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.security.SecurityConfig;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.recruit.entity.RecruitPostStatus;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -48,6 +59,7 @@ class ConcertControllerTest {
   @Autowired MockMvc mockMvc;
   @Autowired JwtTokenProvider jwtTokenProvider;
   @MockitoBean ConcertService concertService;
+  @MockitoBean ConcertQueryService concertQueryService;
 
   private String bearer() {
     return "Bearer " + jwtTokenProvider.createAccessToken(7L);
@@ -304,5 +316,85 @@ class ConcertControllerTest {
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("AUTH_001"));
     verifyNoInteractions(concertService);
+  }
+
+  private ResultActions getConcert(String concertId) throws Exception {
+    return mockMvc.perform(get(URL + "/" + concertId).header(HttpHeaders.AUTHORIZATION, bearer()));
+  }
+
+  private ConcertDetailResponse detailResponse() {
+    return new ConcertDetailResponse(
+        12L,
+        "겨울 합동공연",
+        List.of(Genre.ROCK, Genre.INDIE),
+        3,
+        LocalDate.of(2999, 12, 20),
+        null,
+        null,
+        "홍대 롤링홀",
+        "서울 마포구 어울마당로 35",
+        "SEOUL",
+        500000,
+        null,
+        ConcertStatus.PREPARING,
+        3L,
+        List.of(3L),
+        new ConcertDetailResponse.MyPermissions(false, false),
+        new ConcertDetailResponse.Recruitment(
+            5L, RecruitPostStatus.RECRUITING, LocalDate.of(2999, 12, 1), 1, 3, 0),
+        3L,
+        LocalDateTime.of(2026, 11, 11, 14, 2));
+  }
+
+  @Test
+  @DisplayName("조회에 성공하면 200과 공연·내 권한·모집 현황을 돌려주고, 미정 값은 null로 내려간다")
+  void getReturns200() throws Exception {
+    given(concertQueryService.getDetail(12L, 7L)).willReturn(detailResponse());
+
+    getConcert("12")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("COMMON_000"))
+        .andExpect(jsonPath("$.data.concertId").value(12))
+        .andExpect(jsonPath("$.data.genres[0]").value("ROCK"))
+        .andExpect(jsonPath("$.data.startTime").value(nullValue()))
+        .andExpect(jsonPath("$.data.status").value("PREPARING"))
+        .andExpect(jsonPath("$.data.myBandIds[0]").value(3))
+        .andExpect(jsonPath("$.data.myPermissions.isHostLeader").value(false))
+        .andExpect(jsonPath("$.data.recruitment.status").value("RECRUITING"))
+        .andExpect(jsonPath("$.data.recruitment.newInquiryCount").value(0))
+        .andExpect(jsonPath("$.data.version").value(3))
+        .andExpect(jsonPath("$.data.updatedAt").value("2026-11-11T14:02:00"));
+  }
+
+  // 404·403 등 업무 오류가 그대로 내려가는지는 한 번만 본다 (226의 updateBusinessErrorPassesThrough와 같은 기준)
+  @Test
+  @DisplayName("조회 서비스의 업무 오류는 그 코드와 상태로 내려간다")
+  void getBusinessErrorPassesThrough() throws Exception {
+    given(concertQueryService.getDetail(12L, 7L))
+        .willThrow(new BusinessException(AuthErrorCode.FORBIDDEN));
+
+    getConcert("12")
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.status").value(403))
+        .andExpect(jsonPath("$.code").value("AUTH_005"));
+  }
+
+  @Test
+  @DisplayName("경로의 공연 ID가 숫자가 아니면 500이 아니라 400 COMMON_004")
+  void getNonNumericConcertIdIsBadRequest() throws Exception {
+    getConcert("abc")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+    verifyNoInteractions(concertQueryService);
+  }
+
+  @Test
+  @DisplayName("토큰 없이 조회하면 401 AUTH_001이고 서비스를 부르지 않는다")
+  void getWithoutTokenIsUnauthorized() throws Exception {
+    mockMvc
+        .perform(get(URL + "/12"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_001"));
+    verifyNoInteractions(concertQueryService);
   }
 }

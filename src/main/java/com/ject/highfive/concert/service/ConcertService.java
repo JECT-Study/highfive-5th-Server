@@ -55,7 +55,7 @@ public class ConcertService {
         concertRepository
             .findByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    concertAccessChecker.checkParticipant(concertId, userId);
+    concertAccessChecker.findParticipantBandIds(concertId, userId);
     // 수정 화면을 연 뒤 다른 멤버가 먼저 고쳤으면 옛 화면 값으로 덮어쓰지 않는다 (의사결정 D12)
     if (!request.version().equals(concert.getVersion())) {
       throw new BusinessException(ConcertErrorCode.CONCERT_MODIFIED_BY_OTHER);

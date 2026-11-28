@@ -40,4 +40,15 @@ class ConcertRepositoryTest {
     assertThat(concertRepository.findByIdAndDeletedAtIsNull(deleted.getId())).isEmpty();
     assertThat(concertRepository.findById(deleted.getId())).isPresent();
   }
+
+  @Test
+  @DisplayName("락 없는 조회도 삭제하지 않은 공연만 찾는다")
+  void findWithoutLockByIdAndDeletedAtIsNull() {
+    Concert live = savedConcert();
+    Concert deleted = savedConcert();
+    softDelete(deleted.getId());
+
+    assertThat(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(live.getId())).isPresent();
+    assertThat(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(deleted.getId())).isEmpty();
+  }
 }
