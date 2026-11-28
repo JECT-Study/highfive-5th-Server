@@ -122,8 +122,9 @@ public class RecruitPost extends BaseTimeEntity {
     this.status = RecruitPostStatus.CLOSED;
   }
 
-  public void delete() {
-    this.deletedAt = LocalDateTime.now();
+  // 시각은 서비스가 Clock으로 정해 넘긴다. 엔티티는 빈(Clock)에 의존하지 않는다
+  public void delete(LocalDateTime now) {
+    this.deletedAt = now;
     this.activeConcertId = null;
   }
 

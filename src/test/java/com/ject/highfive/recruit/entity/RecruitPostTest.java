@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.Genre;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +16,7 @@ class RecruitPostTest {
 
   // isClosed는 오늘을 인자로 받으므로 고정 날짜로 경계를 시험한다
   private static final LocalDate TODAY = LocalDate.of(2026, 11, 17);
+  private static final LocalDateTime DELETED_AT = LocalDateTime.of(2026, 11, 17, 14, 0);
 
   private Concert concert() {
     return Concert.builder()
@@ -153,13 +155,13 @@ class RecruitPostTest {
   }
 
   @Test
-  @DisplayName("삭제하면 삭제 시각만 기록하고 상태는 그대로다")
+  @DisplayName("삭제하면 받은 삭제 시각을 기록하고 상태는 그대로다")
   void deleteRecordsDeletedAt() {
     RecruitPost post = post(TODAY, TeamType.ANYONE);
 
-    post.delete();
+    post.delete(DELETED_AT);
 
-    assertThat(post.getDeletedAt()).isNotNull();
+    assertThat(post.getDeletedAt()).isEqualTo(DELETED_AT);
     assertThat(post.getStatus()).isEqualTo(RecruitPostStatus.RECRUITING);
   }
 }

@@ -2,7 +2,9 @@ package com.ject.highfive.concert.controller;
 
 import com.ject.highfive.concert.dto.ConcertCreateRequest;
 import com.ject.highfive.concert.dto.ConcertCreateResponse;
+import com.ject.highfive.concert.dto.ConcertDetailResponse;
 import com.ject.highfive.concert.dto.ConcertUpdateRequest;
+import com.ject.highfive.concert.service.ConcertQueryService;
 import com.ject.highfive.concert.service.ConcertService;
 import com.ject.highfive.global.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,6 +15,7 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -21,13 +24,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "합동공연", description = "합동공연 생성·수정")
+@Tag(name = "합동공연", description = "합동공연 생성·조회·수정")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/concerts")
 public class ConcertController {
 
   private final ConcertService concertService;
+  private final ConcertQueryService concertQueryService;
 
   @Operation(
       summary = "합동공연 생성",
@@ -43,6 +47,22 @@ public class ConcertController {
       @AuthenticationPrincipal Long userId, @RequestBody @Valid ConcertCreateRequest request) {
     // 본문 status는 ApiResponseStatusAdvice가 201로 맞춘다
     return ApiResponse.success(concertService.create(userId, request));
+  }
+
+  @Operation(
+      summary = "합동공연 페이지 조회(정보 탭)",
+      description =
+          "참여 팀 멤버가 합동공연 페이지에 들어올 때 부른다. 상단 정보, 내 밴드, 모집 현황 카드를 한 번에 준다. "
+              + "라인업은 별도 API다.\n\n"
+              + "에러: CONCERT_001(공연 없음), AUTH_005(참여 팀 멤버가 아님), COMMON_004(숫자가 아닌 공연 ID)\n\n"
+              + "**참여 팀 멤버는 밴드 정보가 없어 임시 목록으로 확인한다: 밴드 1~5의 멤버가 사용자 1~5**\n\n"
+              + "**아직 채우지 않는 값: myPermissions는 항상 false(대표자 판정 JECT-248), "
+              + "recruitment.newInquiryCount는 항상 0(문의 채팅 확정 전), customGenre는 없음(JECT-252)**")
+  @GetMapping("/{concertId}")
+  public ApiResponse<ConcertDetailResponse> get(
+      @Parameter(description = "공연 ID") @PathVariable Long concertId,
+      @AuthenticationPrincipal Long userId) {
+    return ApiResponse.success(concertQueryService.getDetail(concertId, userId));
   }
 
   @Operation(

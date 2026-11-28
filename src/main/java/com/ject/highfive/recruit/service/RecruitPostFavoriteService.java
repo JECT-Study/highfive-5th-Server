@@ -4,6 +4,7 @@ import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -19,12 +20,13 @@ public class RecruitPostFavoriteService {
 
   private final RecruitPostRepository recruitPostRepository;
   private final RecruitPostFavoriteRepository favoriteRepository;
+  private final Clock clock;
 
   public void favorite(Long recruitPostId, Long userId) {
     if (!recruitPostRepository.existsByIdAndDeletedAtIsNull(recruitPostId)) {
       throw new BusinessException(RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
     }
-    favoriteRepository.insertIfAbsent(userId, recruitPostId, LocalDateTime.now());
+    favoriteRepository.insertIfAbsent(userId, recruitPostId, LocalDateTime.now(clock));
   }
 
   // 공고를 보지 않는다. 찜하지 않았어도 성공하고, 삭제된 공고에 남은 찜도 지울 수 있다

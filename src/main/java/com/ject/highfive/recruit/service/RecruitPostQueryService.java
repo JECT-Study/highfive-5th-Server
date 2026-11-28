@@ -18,6 +18,7 @@ import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.recruit.repository.RecruitPostSpecifications;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,7 @@ public class RecruitPostQueryService {
   private final ConcertTeamRepository concertTeamRepository;
   private final RecruitPostFavoriteRepository favoriteRepository;
   private final DummyBandStore dummyBandStore;
+  private final Clock clock;
 
   public RecruitPostDetailResponse getDetail(Long recruitPostId, Long userId) {
     RecruitPost post =
@@ -61,13 +63,13 @@ public class RecruitPostQueryService {
         favoriteRepository
             .findRecruitPostIdsByUserId(userId, List.of(recruitPostId))
             .contains(recruitPostId);
-    return RecruitPostDetailResponse.from(post, teams, bands, favorite, LocalDate.now());
+    return RecruitPostDetailResponse.from(post, teams, bands, favorite, LocalDate.now(clock));
   }
 
   public PageResponse<RecruitPostSummaryResponse> search(
       RecruitPostSearchRequest request, int page, int size, Long userId) {
     // 마감 숨기기 조건과 응답 status를 같은 날짜로 계산한다
-    LocalDate today = LocalDate.now();
+    LocalDate today = LocalDate.now(clock);
     Page<RecruitPost> posts =
         recruitPostRepository.findAll(
             RecruitPostSpecifications.search(

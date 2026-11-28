@@ -1,5 +1,6 @@
 package com.ject.highfive.recruit.service;
 
+import static com.ject.highfive.support.TestClock.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -30,6 +31,8 @@ import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.TestClock;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -60,6 +63,7 @@ class RecruitPostQueryServiceTest {
   @Mock ConcertTeamRepository concertTeamRepository;
   @Mock RecruitPostFavoriteRepository favoriteRepository;
   @Spy DummyBandStore dummyBandStore = new DummyBandStore();
+  @Spy Clock clock = TestClock.fixed();
   @InjectMocks RecruitPostQueryService service;
 
   private RecruitPost post(Long postId, Long concertId, LocalDate deadline) {
@@ -199,7 +203,7 @@ class RecruitPostQueryServiceTest {
 
   private static final Long POST_ID = 5L;
   private static final Long CONCERT_ID = 12L;
-  private static final LocalDate OPEN_DEADLINE = LocalDate.now().plusDays(10);
+  private static final LocalDate OPEN_DEADLINE = TODAY.plusDays(10);
 
   private ConcertTeam team(Long id, Concert concert, Long bandId, Integer lineupOrder) {
     ConcertTeam team =
@@ -272,7 +276,7 @@ class RecruitPostQueryServiceTest {
   @DisplayName("마감일이 지났으면 CLOSED이고 문의할 수 없다")
   void closedPostCannotInquire() {
     RecruitPostDetailResponse response =
-        detail(post(POST_ID, CONCERT_ID, LocalDate.now().minusDays(1)), List.of());
+        detail(post(POST_ID, CONCERT_ID, TODAY.minusDays(1)), List.of());
 
     assertThat(response.status()).isEqualTo(RecruitPostStatus.CLOSED);
     assertThat(response.canInquire()).isFalse();
@@ -281,8 +285,7 @@ class RecruitPostQueryServiceTest {
   @Test
   @DisplayName("마감일이 오늘이면 아직 모집 중이고 문의할 수 있다 (D10)")
   void deadlineTodayStillRecruiting() {
-    RecruitPostDetailResponse response =
-        detail(post(POST_ID, CONCERT_ID, LocalDate.now()), List.of());
+    RecruitPostDetailResponse response = detail(post(POST_ID, CONCERT_ID, TODAY), List.of());
 
     assertThat(response.status()).isEqualTo(RecruitPostStatus.RECRUITING);
     assertThat(response.canInquire()).isTrue();

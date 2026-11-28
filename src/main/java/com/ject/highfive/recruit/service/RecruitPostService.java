@@ -9,7 +9,9 @@ import com.ject.highfive.recruit.dto.RecruitPostRequest;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +28,7 @@ public class RecruitPostService {
 
   private final RecruitPostRepository recruitPostRepository;
   private final ConcertRepository concertRepository;
+  private final Clock clock;
 
   public RecruitPostCreateResponse create(Long concertId, Long userId, RecruitPostRequest request) {
     validateDeadlineNotPast(request.deadline());
@@ -69,7 +72,7 @@ public class RecruitPostService {
     RecruitPost post = findPost(recruitPostId);
     // TODO: JECT-248 #58 머지 후 post.getConcert().getHostBandId()의 현재 대표자인지 확인한다 (403 AUTH_005)
 
-    post.delete();
+    post.delete(LocalDateTime.now(clock));
   }
 
   private RecruitPost findPost(Long recruitPostId) {
@@ -80,13 +83,13 @@ public class RecruitPostService {
 
   // 직접 마감과 기한 마감을 모두 본다 (의사결정 D10)
   private void validateNotClosed(RecruitPost post) {
-    if (post.isClosed(LocalDate.now())) {
+    if (post.isClosed(LocalDate.now(clock))) {
       throw new BusinessException(RecruitErrorCode.RECRUIT_POST_ALREADY_CLOSED);
     }
   }
 
   private void validateDeadlineNotPast(LocalDate deadline) {
-    if (deadline.isBefore(LocalDate.now())) {
+    if (deadline.isBefore(LocalDate.now(clock))) {
       throw new BusinessException(RecruitErrorCode.DEADLINE_BEFORE_TODAY);
     }
   }
@@ -94,7 +97,7 @@ public class RecruitPostService {
   // 공연 날짜가 미정이면 건너뛴다. 공연 당일은 허용
   private void validateConcertNotPerformed(Concert concert) {
     LocalDate performDate = concert.getPerformDate();
-    if (performDate != null && performDate.isBefore(LocalDate.now())) {
+    if (performDate != null && performDate.isBefore(LocalDate.now(clock))) {
       throw new BusinessException(RecruitErrorCode.CONCERT_ALREADY_PERFORMED);
     }
   }

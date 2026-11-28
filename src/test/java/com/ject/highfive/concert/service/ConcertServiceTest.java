@@ -1,5 +1,6 @@
 package com.ject.highfive.concert.service;
 
+import static com.ject.highfive.support.TestClock.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,6 +27,8 @@ import com.ject.highfive.recruit.entity.RecruitPostStatus;
 import com.ject.highfive.recruit.entity.TeamType;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.TestClock;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -36,6 +39,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -56,6 +60,7 @@ class ConcertServiceTest {
   @Mock ConcertTeamRepository concertTeamRepository;
   @Mock RecruitPostRepository recruitPostRepository;
   @Mock ConcertAccessChecker concertAccessChecker;
+  @Spy Clock clock = TestClock.fixed();
   @InjectMocks ConcertService service;
 
   private ConcertCreateRequest request(LocalDate performDate, LocalTime start, LocalTime end) {
@@ -137,7 +142,7 @@ class ConcertServiceTest {
   private void givenNotParticipant() {
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
         .given(concertAccessChecker)
-        .checkParticipant(CONCERT_ID, USER_ID);
+        .findParticipantBandIds(CONCERT_ID, USER_ID);
   }
 
   @Test
@@ -160,7 +165,7 @@ class ConcertServiceTest {
 
     service.update(CONCERT_ID, USER_ID, updateRequest(FUTURE));
 
-    verify(concertAccessChecker).checkParticipant(CONCERT_ID, USER_ID);
+    verify(concertAccessChecker).findParticipantBandIds(CONCERT_ID, USER_ID);
     assertThat(concert.getTitle()).isEqualTo("봄 합동공연");
   }
 
@@ -363,8 +368,7 @@ class ConcertServiceTest {
   void performDateTodayAllowed() {
     givenSaveAssignsId(12L);
 
-    assertThat(service.create(USER_ID, request(LocalDate.now(), START, END)).concertId())
-        .isEqualTo(12L);
+    assertThat(service.create(USER_ID, request(TODAY, START, END)).concertId()).isEqualTo(12L);
   }
 
   @Test

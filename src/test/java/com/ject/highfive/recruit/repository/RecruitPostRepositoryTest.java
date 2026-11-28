@@ -10,6 +10,7 @@ import com.ject.highfive.recruit.entity.TeamType;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.MySqlRepositoryTest;
+import com.ject.highfive.support.TestClock;
 import java.time.LocalDate;
 import java.util.List;
 import org.hibernate.Hibernate;
@@ -111,7 +112,7 @@ class RecruitPostRepositoryTest {
 
   private RecruitPost saveAndDelete(Concert concert) {
     RecruitPost post = recruitPostRepository.saveAndFlush(newPost(concert, TeamType.ANYONE));
-    post.delete();
+    post.delete(TestClock.TODAY.atStartOfDay());
     em.flush();
     return post;
   }
@@ -161,7 +162,7 @@ class RecruitPostRepositoryTest {
     Concert concert = savedConcert();
     RecruitPost deleted = recruitPostRepository.saveAndFlush(newPost(concert, TeamType.ANYONE));
 
-    deleted.delete();
+    deleted.delete(TestClock.TODAY.atStartOfDay());
     em.flush();
     em.clear();
     RecruitPost live = recruitPostRepository.saveAndFlush(newPost(savedConcert(), TeamType.ANYONE));
@@ -174,7 +175,9 @@ class RecruitPostRepositoryTest {
   @DisplayName("삭제하지 않은 공고만 findByConcertIdAndDeletedAtIsNull로 찾는다")
   void findByConcertIdAndDeletedAtIsNull() {
     Concert withDeletedPost = savedConcert();
-    recruitPostRepository.saveAndFlush(newPost(withDeletedPost, TeamType.ANYONE)).delete();
+    recruitPostRepository
+        .saveAndFlush(newPost(withDeletedPost, TeamType.ANYONE))
+        .delete(TestClock.TODAY.atStartOfDay());
     em.flush();
     em.clear();
     Concert withLivePost = savedConcert();
@@ -201,7 +204,7 @@ class RecruitPostRepositoryTest {
     closed.close();
     RecruitPost deleted =
         recruitPostRepository.saveAndFlush(newPost(savedConcert(), TeamType.ANYONE));
-    deleted.delete();
+    deleted.delete(TestClock.TODAY.atStartOfDay());
     em.flush();
     em.clear();
 
@@ -229,7 +232,7 @@ class RecruitPostRepositoryTest {
   @DisplayName("상세 조회는 삭제한 공고를 찾지 않는다")
   void deletedPostNotFound() {
     RecruitPost post = recruitPostRepository.saveAndFlush(newPost(savedConcert(), TeamType.ANYONE));
-    post.delete();
+    post.delete(TestClock.TODAY.atStartOfDay());
     em.flush();
     em.clear();
 
