@@ -9,6 +9,7 @@ import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.entity.TeamType;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.support.MySqlRepositoryTest;
+import com.ject.highfive.support.TestClock;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -135,7 +136,7 @@ class RecruitPostSpecificationsTest {
     RecruitPost closed = post(concert("마감", "SEOUL", Genre.ROCK));
     closed.close();
     RecruitPost deletedPost = post(concert("공고 삭제", "SEOUL", Genre.ROCK));
-    deletedPost.delete();
+    deletedPost.delete(TestClock.TODAY.atStartOfDay());
     Concert deletedConcert = concert("공연 삭제", "SEOUL", Genre.ROCK);
     post(deletedConcert);
     em.flush();

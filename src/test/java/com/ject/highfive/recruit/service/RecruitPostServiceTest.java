@@ -1,5 +1,6 @@
 package com.ject.highfive.recruit.service;
 
+import static com.ject.highfive.support.TestClock.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,6 +23,8 @@ import com.ject.highfive.recruit.entity.TeamType;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.TestClock;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +34,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -47,6 +51,7 @@ class RecruitPostServiceTest {
 
   @Mock RecruitPostRepository recruitPostRepository;
   @Mock ConcertRepository concertRepository;
+  @Spy Clock clock = TestClock.fixed();
   @InjectMocks RecruitPostService service;
 
   private Concert concert(LocalDate performDate) {
@@ -162,8 +167,7 @@ class RecruitPostServiceTest {
     givenConcert(concert(PERFORM_DATE));
     givenSaveAssignsId(5L);
 
-    assertThat(service.create(CONCERT_ID, USER_ID, request(LocalDate.now())).recruitPostId())
-        .isEqualTo(5L);
+    assertThat(service.create(CONCERT_ID, USER_ID, request(TODAY)).recruitPostId()).isEqualTo(5L);
   }
 
   @Test
@@ -214,10 +218,10 @@ class RecruitPostServiceTest {
   @Test
   @DisplayName("이미 지난 공연이면 RECRUIT_006이고 저장하지 않는다")
   void pastConcertRejected() {
-    givenConcert(concert(LocalDate.now().minusDays(1)));
+    givenConcert(concert(TODAY.minusDays(1)));
 
     assertError(
-        () -> service.create(CONCERT_ID, USER_ID, request(LocalDate.now())),
+        () -> service.create(CONCERT_ID, USER_ID, request(TODAY)),
         RecruitErrorCode.CONCERT_ALREADY_PERFORMED);
     verifyNoInteractions(recruitPostRepository);
   }
@@ -225,20 +229,19 @@ class RecruitPostServiceTest {
   @Test
   @DisplayName("공연 당일이고 마감일도 오늘이면 작성할 수 있다")
   void concertTodayAllowed() {
-    givenConcert(concert(LocalDate.now()));
+    givenConcert(concert(TODAY));
     givenSaveAssignsId(5L);
 
-    assertThat(service.create(CONCERT_ID, USER_ID, request(LocalDate.now())).recruitPostId())
-        .isEqualTo(5L);
+    assertThat(service.create(CONCERT_ID, USER_ID, request(TODAY)).recruitPostId()).isEqualTo(5L);
   }
 
   @Test
   @DisplayName("지난 공연에 공연 날짜보다 늦은 마감일을 보내도 RECRUIT_006이 먼저다")
   void pastConcertTakesPrecedenceOverDeadlineAfterPerformDate() {
-    givenConcert(concert(LocalDate.now().minusDays(1)));
+    givenConcert(concert(TODAY.minusDays(1)));
 
     assertError(
-        () -> service.create(CONCERT_ID, USER_ID, request(LocalDate.now().plusDays(5))),
+        () -> service.create(CONCERT_ID, USER_ID, request(TODAY.plusDays(5))),
         RecruitErrorCode.CONCERT_ALREADY_PERFORMED);
     verifyNoInteractions(recruitPostRepository);
   }
@@ -283,9 +286,9 @@ class RecruitPostServiceTest {
   void updateDeadlineTodayAllowed() {
     RecruitPost post = givenPost(PERFORM_DATE, OPEN_DEADLINE);
 
-    service.update(POST_ID, USER_ID, request(LocalDate.now()));
+    service.update(POST_ID, USER_ID, request(TODAY));
 
-    assertThat(post.getDeadline()).isEqualTo(LocalDate.now());
+    assertThat(post.getDeadline()).isEqualTo(TODAY);
   }
 
   @Test
@@ -311,11 +314,11 @@ class RecruitPostServiceTest {
   @Test
   @DisplayName("공연이 오늘이면 공고를 수정할 수 있다")
   void updateConcertTodayAllowed() {
-    RecruitPost post = givenPost(LocalDate.now(), OPEN_DEADLINE);
+    RecruitPost post = givenPost(TODAY, OPEN_DEADLINE);
 
-    service.update(POST_ID, USER_ID, request(LocalDate.now()));
+    service.update(POST_ID, USER_ID, request(TODAY));
 
-    assertThat(post.getDeadline()).isEqualTo(LocalDate.now());
+    assertThat(post.getDeadline()).isEqualTo(TODAY);
   }
 
   @Test
@@ -410,13 +413,13 @@ class RecruitPostServiceTest {
   }
 
   @Test
-  @DisplayName("삭제하면 삭제 시각이 기록된다")
+  @DisplayName("삭제하면 Clock 기준 지금 시각이 삭제 시각으로 기록된다")
   void deleteMarksPostDeleted() {
     RecruitPost post = givenPost(PERFORM_DATE, OPEN_DEADLINE);
 
     service.delete(POST_ID, USER_ID);
 
-    assertThat(post.getDeletedAt()).isNotNull();
+    assertThat(post.getDeletedAt()).isEqualTo(TODAY.atStartOfDay());
   }
 
   @Test

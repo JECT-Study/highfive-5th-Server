@@ -1,8 +1,7 @@
 package com.ject.highfive.recruit.service;
 
+import static com.ject.highfive.support.TestClock.TODAY;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -11,12 +10,14 @@ import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
-import java.time.LocalDateTime;
+import com.ject.highfive.support.TestClock;
+import java.time.Clock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,16 +28,17 @@ class RecruitPostFavoriteServiceTest {
 
   @Mock RecruitPostRepository recruitPostRepository;
   @Mock RecruitPostFavoriteRepository favoriteRepository;
+  @Spy Clock clock = TestClock.fixed();
   @InjectMocks RecruitPostFavoriteService service;
 
   @Test
-  @DisplayName("공고가 있으면 요청한 사용자·공고로 찜을 넣는다(이미 있으면 DB가 그대로 둔다)")
+  @DisplayName("공고가 있으면 요청한 사용자·공고와 Clock 기준 지금 시각으로 찜을 넣는다(이미 있으면 DB가 그대로 둔다)")
   void favoriteInsertsIfAbsent() {
     given(recruitPostRepository.existsByIdAndDeletedAtIsNull(POST_ID)).willReturn(true);
 
     service.favorite(POST_ID, USER_ID);
 
-    verify(favoriteRepository).insertIfAbsent(eq(USER_ID), eq(POST_ID), any(LocalDateTime.class));
+    verify(favoriteRepository).insertIfAbsent(USER_ID, POST_ID, TODAY.atStartOfDay());
   }
 
   @Test

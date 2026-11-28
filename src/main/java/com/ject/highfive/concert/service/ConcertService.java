@@ -11,6 +11,7 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Objects;
@@ -32,6 +33,7 @@ public class ConcertService {
   private final ConcertTeamRepository concertTeamRepository;
   private final RecruitPostRepository recruitPostRepository;
   private final ConcertAccessChecker concertAccessChecker;
+  private final Clock clock;
 
   public ConcertCreateResponse create(Long userId, ConcertCreateRequest request) {
     validatePerformTime(request.startTime(), request.endTime());
@@ -78,7 +80,7 @@ public class ConcertService {
   }
 
   private void validatePerformDateNotPast(LocalDate performDate) {
-    if (performDate != null && performDate.isBefore(LocalDate.now())) {
+    if (performDate != null && performDate.isBefore(LocalDate.now(clock))) {
       throw new BusinessException(ConcertErrorCode.PERFORM_DATE_BEFORE_TODAY);
     }
   }
@@ -92,7 +94,7 @@ public class ConcertService {
     boolean beforeDeadline =
         recruitPostRepository
             .findByConcertIdAndDeletedAtIsNull(concertId)
-            .filter(post -> !post.isClosed(LocalDate.now()))
+            .filter(post -> !post.isClosed(LocalDate.now(clock)))
             .filter(post -> post.getDeadline().isAfter(performDate))
             .isPresent();
     if (beforeDeadline) {

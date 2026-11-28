@@ -1,5 +1,6 @@
 package com.ject.highfive.concert.service;
 
+import static com.ject.highfive.support.TestClock.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
@@ -21,6 +22,8 @@ import com.ject.highfive.recruit.entity.RecruitPostStatus;
 import com.ject.highfive.recruit.entity.TeamType;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.TestClock;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -31,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -45,6 +49,7 @@ class ConcertQueryServiceTest {
   @Mock ConcertTeamRepository concertTeamRepository;
   @Mock RecruitPostRepository recruitPostRepository;
   @Mock ConcertAccessChecker concertAccessChecker;
+  @Spy Clock clock = TestClock.fixed();
   @InjectMocks ConcertQueryService service;
 
   private Concert givenConcert() {
@@ -151,7 +156,7 @@ class ConcertQueryServiceTest {
   void recruitingPost() {
     Concert concert = givenConcert();
     givenParticipating(3L);
-    givenPost(concert, LocalDate.now());
+    givenPost(concert, TODAY);
     givenJoinedGuestTeams(1);
 
     ConcertDetailResponse.Recruitment recruitment =
@@ -159,7 +164,7 @@ class ConcertQueryServiceTest {
 
     assertThat(recruitment.recruitPostId()).isEqualTo(5L);
     assertThat(recruitment.status()).isEqualTo(RecruitPostStatus.RECRUITING);
-    assertThat(recruitment.deadline()).isEqualTo(LocalDate.now());
+    assertThat(recruitment.deadline()).isEqualTo(TODAY);
     assertThat(recruitment.joinedTeamCount()).isEqualTo(1);
     assertThat(recruitment.recruitTeamCount()).isEqualTo(3);
     assertThat(recruitment.newInquiryCount()).isZero();
@@ -170,7 +175,7 @@ class ConcertQueryServiceTest {
   void closedPost() {
     Concert concert = givenConcert();
     givenParticipating(3L);
-    givenPost(concert, LocalDate.now().minusDays(1));
+    givenPost(concert, TODAY.minusDays(1));
     givenJoinedGuestTeams(0);
 
     assertThat(service.getDetail(CONCERT_ID, USER_ID).recruitment().status())

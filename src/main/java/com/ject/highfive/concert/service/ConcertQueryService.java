@@ -9,6 +9,7 @@ import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ public class ConcertQueryService {
   private final ConcertTeamRepository concertTeamRepository;
   private final RecruitPostRepository recruitPostRepository;
   private final ConcertAccessChecker concertAccessChecker;
+  private final Clock clock;
 
   public ConcertDetailResponse getDetail(Long concertId, Long userId) {
     Concert concert =
@@ -40,6 +42,7 @@ public class ConcertQueryService {
         (int)
             concertTeamRepository.countByConcertIdAndStatusAndBandIdNot(
                 concertId, ConcertTeamStatus.JOINED, concert.getHostBandId());
-    return ConcertDetailResponse.from(concert, myBandIds, post, joinedTeamCount, LocalDate.now());
+    return ConcertDetailResponse.from(
+        concert, myBandIds, post, joinedTeamCount, LocalDate.now(clock));
   }
 }
