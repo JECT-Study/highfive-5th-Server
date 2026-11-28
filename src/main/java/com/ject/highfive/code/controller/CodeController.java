@@ -2,8 +2,10 @@ package com.ject.highfive.code.controller;
 
 import com.ject.highfive.code.dto.CodeResponse;
 import com.ject.highfive.code.dto.CodeType;
+import com.ject.highfive.code.entity.CareerLevel;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.code.entity.PositionCode;
+import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.global.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -34,13 +36,23 @@ public class CodeController {
           CodeType.POSITION,
           Arrays.stream(PositionCode.values())
               .map(position -> new CodeResponse(position.name(), position.getDisplayName()))
+              .toList(),
+          CodeType.REGION,
+          Arrays.stream(RegionCode.values())
+              .map(region -> new CodeResponse(region.name(), region.getDisplayName()))
+              .toList(),
+          CodeType.CAREER_LEVEL,
+          Arrays.stream(CareerLevel.values())
+              .map(level -> new CodeResponse(level.name(), level.getDisplayName()))
               .toList());
 
   @Operation(
       summary = "코드 목록 조회",
       description =
-          "선호 장르·연주 포지션 선택지의 코드와 표시 이름을 돌려준다. 화면에는 name, 저장 API에는 code를 쓴다. "
-              + "장르 기타(ETC)·포지션 직접입력(CUSTOM)을 고르면 프로필 저장 때 직접 입력 값을 함께 보낸다.\n\n"
+          "선택지의 코드와 표시 이름을 돌려준다. 화면에는 name, 저장 API에는 code를 쓴다.\n\n"
+              + "- GENRE·POSITION: 개인 프로필·밴드의 장르·포지션. 기타(ETC)·직접입력(CUSTOM)을 고르면 "
+              + "직접 입력 값을 함께 보낸다\n"
+              + "- REGION: 밴드 활동 지역(시·도) / CAREER_LEVEL: 밴드 연주 기간\n\n"
               + "에러: COMMON_004(types 누락·빈 값·알 수 없는 타입)")
   @GetMapping
   public ApiResponse<Map<CodeType, List<CodeResponse>>> getCodes(
