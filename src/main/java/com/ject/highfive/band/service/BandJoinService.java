@@ -38,6 +38,8 @@ public class BandJoinService {
             .findById(userId)
             .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
     // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (결정 #53 FE 확인 후 공통 가드로 일괄 적용)
+    // TODO: 방 코드 무차별 대입 방어 (출시 전). 코드가 약 100만 가지이고 승인 없이 합류하므로,
+    //  회원별로 짧은 시간 안의 실패(BAND_002) 횟수를 Redis로 세어 넘으면 429로 막는다. 기준은 결정 로그에서 정한다
     Band band =
         bandRepository
             .findByInviteCodeAndStatus(request.normalizedInviteCode(), BandStatus.ACTIVE)
