@@ -13,6 +13,7 @@ import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +26,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
@@ -131,14 +133,72 @@ class BandJoinApiTest {
   }
 
   @Test
-  @DisplayName("방 코드가 비었거나 4자리 영문·숫자가 아니면 COMMON_004")
+  @DisplayName("복사해 붙인 탭·줄바꿈이 앞뒤에 있어도 합류한다")
+  void acceptsCopiedWhitespace() throws Exception {
+    String code = createBand(newUserWithProfile()).get("inviteCode").asText();
+
+    join(newUserWithProfile(), "\t\n" + code + "\n").andExpect(status().isOk());
+  }
+
+  @Test
+  @DisplayName("나갔던 밴드에 다시 합류하면 같은 행이 팀원(ACTIVE)으로 돌아오고 합류 시각이 바뀐다")
+  void rejoinRestoresLeftRow() throws Exception {
+    JsonNode band = createBand(newUserWithProfile());
+    long bandId = band.get("bandId").asLong();
+    String code = band.get("inviteCode").asText();
+    Long userId = newUserWithProfile();
+    join(userId, code).andExpect(status().isOk());
+    // 아직 나가기 API가 없어 DB에서 직접 나간 상태로 만든다
+    BandMember member = bandMemberRepository.findByBandIdAndUserId(bandId, userId).orElseThrow();
+    LocalDateTime oldJoinedAt = LocalDateTime.of(2020, 1, 1, 0, 0);
+    ReflectionTestUtils.setField(member, "status", BandMemberStatus.LEFT);
+    ReflectionTestUtils.setField(member, "joinedAt", oldJoinedAt);
+    ReflectionTestUtils.setField(member, "leftAt", oldJoinedAt.plusDays(1));
+    bandMemberRepository.saveAndFlush(member);
+
+    join(userId, code).andExpect(status().isOk());
+
+    BandMember rejoined = bandMemberRepository.findByBandIdAndUserId(bandId, userId).orElseThrow();
+    assertThat(rejoined.getId()).isEqualTo(member.getId());
+    assertThat(rejoined.getStatus()).isEqualTo(BandMemberStatus.ACTIVE);
+    assertThat(rejoined.getRole()).isEqualTo(BandRole.MEMBER);
+    assertThat(rejoined.getJoinedAt()).isAfter(oldJoinedAt);
+    assertThat(rejoined.getLeftAt()).isNull();
+  }
+
+  @Test
+  @DisplayName("없는 회원이면 USER_005")
+  void unknownUserIsNotFound() throws Exception {
+    String code = createBand(newUserWithProfile()).get("inviteCode").asText();
+
+    join(Long.MAX_VALUE, code)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("USER_005"));
+  }
+
+  @Test
+  @DisplayName("방 코드가 비었거나(공백만 포함) 4자리 영문·숫자가 아니면 COMMON_004")
   void invalidFormatIsBadRequest() throws Exception {
     Long userId = newUserWithProfile();
-    for (String code : new String[] {"", "ABC", "ABCDE", "AB-C"}) {
+    for (String code : new String[] {"", "   ", "ABC", "ABCDE", "AB-C", "AB CD", " ".repeat(30)}) {
       join(userId, code)
           .andExpect(status().isBadRequest())
           .andExpect(jsonPath("$.code").value("COMMON_004"))
           .andExpect(jsonPath("$.errors[0].field").value("inviteCode"));
     }
+  }
+
+  @Test
+  @DisplayName("방 코드 필드가 없으면 COMMON_004")
+  void missingCodeIsBadRequest() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/bands/join")
+                .header(HttpHeaders.AUTHORIZATION, bearer(newUserWithProfile()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("inviteCode"));
   }
 }

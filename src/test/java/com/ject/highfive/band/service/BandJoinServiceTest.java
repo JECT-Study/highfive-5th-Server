@@ -21,6 +21,7 @@ import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.code.entity.CareerLevel;
 import com.ject.highfive.code.entity.PositionCode;
 import com.ject.highfive.code.entity.RegionCode;
+import com.ject.highfive.global.config.ClockConfig;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
@@ -39,13 +40,17 @@ class BandJoinServiceTest {
 
   private static final long BAND_ID = 7L;
   private static final long USER_ID = 1L;
+  private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 9, 0);
 
   private final BandRepository bandRepository = mock(BandRepository.class);
   private final BandMemberRepository bandMemberRepository = mock(BandMemberRepository.class);
   private final UserRepository userRepository = mock(UserRepository.class);
   private final BandJoinService service =
       new BandJoinService(
-          bandRepository, bandMemberRepository, userRepository, Clock.systemDefaultZone());
+          bandRepository,
+          bandMemberRepository,
+          userRepository,
+          Clock.fixed(NOW.atZone(ClockConfig.SERVER_ZONE).toInstant(), ClockConfig.SERVER_ZONE));
 
   private Band band;
 
@@ -86,10 +91,37 @@ class BandJoinServiceTest {
     service.join(USER_ID, new BandJoinRequest("k7qx"));
 
     assertThat(left.getStatus()).isEqualTo(BandMemberStatus.ACTIVE);
+    assertThat(left.getJoinedAt()).isEqualTo(NOW);
     assertThat(left.getRole()).isEqualTo(BandRole.MEMBER);
     assertThat(left.getPositionCode()).isNull();
     assertThat(left.getLeftAt()).isNull();
     verify(bandMemberRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
+  @DisplayName("소속 중(ACTIVE)인 행에 rejoin을 부르면 대표자를 조용히 강등하지 않고 막는다")
+  void rejoinOnActiveMemberIsRejected() {
+    BandMember leader = BandMember.leader(band, User.signUp(), NOW.minusDays(1));
+
+    assertThatThrownBy(() -> leader.rejoin(NOW)).isInstanceOf(IllegalStateException.class);
+    assertThat(leader.getRole()).isEqualTo(BandRole.LEADER);
+  }
+
+  @Test
+  @DisplayName("새로 합류하면 주입한 Clock 시각으로 팀원 행을 저장한다")
+  void newJoinSavesMemberWithClockTime() {
+    given(bandMemberRepository.findByBandIdAndUserId(BAND_ID, USER_ID))
+        .willReturn(Optional.empty());
+
+    service.join(USER_ID, new BandJoinRequest("K7QX"));
+
+    verify(bandMemberRepository)
+        .saveAndFlush(
+            org.mockito.ArgumentMatchers.argThat(
+                member ->
+                    member.getRole() == BandRole.MEMBER
+                        && member.getJoinedAt().equals(NOW)
+                        && member.isActive()));
   }
 
   @Test
