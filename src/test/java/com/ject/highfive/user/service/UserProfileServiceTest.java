@@ -33,8 +33,8 @@ class UserProfileServiceTest {
           userRepository,
           mock(UserGenreRepository.class),
           mock(UserPositionRepository.class),
-          new NextStepResolver(termAgreementChecker, new ActiveBandChecker()),
-          new ActiveBandChecker(),
+          new NextStepResolver(termAgreementChecker, mock(ActiveBandChecker.class)),
+          mock(ActiveBandChecker.class),
           termAgreementChecker);
 
   // 따로 정하지 않으면 필수 약관에 모두 동의한 회원으로 본다
