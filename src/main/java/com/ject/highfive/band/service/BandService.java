@@ -65,6 +65,8 @@ public class BandService {
         userRepository
             .findById(userId)
             .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+    // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (결정 #53 FE 확인 후 공통 가드로 일괄 적용)
+    // TODO: profileImageUrl은 이미지 저장소(CloudFront) 주소만 허용한다 (JECT-247 저장소 구성 후)
     if (bandRepository.existsByActiveName(request.name())) {
       throw new BusinessException(BandErrorCode.NAME_DUPLICATED);
     }

@@ -36,6 +36,9 @@ create table band_members (
     status        enum ('ACTIVE','LEFT') not null,
     joined_at     datetime(6) not null,
     left_at       datetime(6),
+    -- 역할 위임·파트 지정·재합류로 바뀌는 행이라 생성·수정 시각을 남긴다
+    created_at    datetime(6) not null,
+    updated_at    datetime(6) not null,
     primary key (id),
     constraint uk_band_members_band_user unique (band_id, user_id),
     constraint fk_band_members_band foreign key (band_id) references bands (id),

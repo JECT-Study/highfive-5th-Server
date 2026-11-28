@@ -1,6 +1,7 @@
 package com.ject.highfive.band.entity;
 
 import com.ject.highfive.code.entity.PositionCode;
+import com.ject.highfive.global.common.entity.BaseTimeEntity;
 import com.ject.highfive.user.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -29,7 +30,7 @@ import lombok.NoArgsConstructor;
             name = "uk_band_members_band_user",
             columnNames = {"band_id", "user_id"}))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class BandMember {
+public class BandMember extends BaseTimeEntity {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
