@@ -1,12 +1,12 @@
-# 로컬 개발용. 기본값은 compose.yaml로 띄운 MySQL·Redis에 맞춰져 있다
-# MySQL을 직접 설치했다면 루트의 .env에 자기 값만 적으면 된다 (.env.example 참고)
+# 로컬 개발용. DB 계정·JWT 키는 레포에 두지 않고 루트의 .env에서만 읽는다 (.env.example 참고)
+# .env가 없거나 값이 비어 있으면 서버가 시작하지 않는다
 spring:
   config:
     import: optional:file:.env[.properties]
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:${DB_PORT:3306}/highfive?serverTimezone=Asia/Seoul&characterEncoding=UTF-8}
-    username: ${DB_USERNAME:highfive}
-    password: ${DB_PASSWORD:highfive}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -20,7 +20,3 @@ spring:
     properties:
       hibernate:
         format_sql: true
-
-# JWT_SECRET이 없으면 로컬 전용 키를 쓴다. dev·운영 서버에서는 반드시 환경변수로 따로 지정한다
-jwt:
-  secret: ${JWT_SECRET:aGlnaGZpdmUtbG9jYWwtZGV2LW9ubHktand0LXNlY3JldC1kby1ub3QtdXNlLWluLWRldi1vci1wcm9k}
