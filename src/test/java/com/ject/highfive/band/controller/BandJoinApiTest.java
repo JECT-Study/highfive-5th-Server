@@ -180,12 +180,24 @@ class BandJoinApiTest {
   @DisplayName("방 코드가 비었거나(공백만 포함) 4자리 영문·숫자가 아니면 COMMON_004")
   void invalidFormatIsBadRequest() throws Exception {
     Long userId = newUserWithProfile();
-    for (String code : new String[] {"", "   ", "ABC", "ABCDE", "AB-C", "AB CD", " ".repeat(30)}) {
+    for (String code : new String[] {"", "   ", "ABC", "ABCDE", "AB-C", "AB CD"}) {
       join(userId, code)
           .andExpect(status().isBadRequest())
           .andExpect(jsonPath("$.code").value("COMMON_004"))
           .andExpect(jsonPath("$.errors[0].field").value("inviteCode"));
     }
+  }
+
+  @Test
+  @DisplayName("형식은 맞아도 앞뒤 공백까지 20자를 넘으면 길이 제한(@Size)만으로 COMMON_004")
+  void tooLongInputIsBadRequest() throws Exception {
+    // 공백 20칸 + 코드 4자리 = 24자: 비어 있지 않고 정규식에도 맞아 길이 제한에서만 걸린다
+    join(newUserWithProfile(), " ".repeat(20) + "ABCD")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors.length()").value(1))
+        .andExpect(jsonPath("$.errors[0].field").value("inviteCode"))
+        .andExpect(jsonPath("$.errors[0].reason").value("방 코드는 영문·숫자 4자리여야 합니다."));
   }
 
   @Test
