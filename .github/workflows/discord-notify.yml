@@ -1,0 +1,39 @@
+# develop CI 실패를 Discord로 알린다 (CI가 실패하면 배포가 시작되지 않아서 이게 유일한 신호다)
+# 배포 성공·실패 알림은 deploy-dev.yml의 notify 잡이 보낸다
+# webhook URL은 레포 Settings → Secrets → Actions의 DISCORD_WEBHOOK_URL (없으면 알림만 건너뜀)
+name: Discord 알림
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    # develop push로 돈 CI가 실패했을 때만
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+    steps:
+      # workflow_run은 기본 브랜치(develop)를 받는다
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      # 커밋 메시지 등 사용자가 입력한 값은 스크립트에 직접 넣지 않고 환경변수로만 넘긴다
+      - name: CI 실패 알림
+        env:
+          KIND: ci_failed
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          COMMIT_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
+          ACTOR: ${{ github.event.workflow_run.actor.login }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: bash .github/scripts/discord-notify.sh

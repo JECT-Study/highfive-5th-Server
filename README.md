@@ -109,3 +109,13 @@ sudo CERTBOT_EMAIL=이메일 bash /home/ubuntu/app/nginx/setup.sh dev-api.exampl
 ```
 
 `./gradlew check`가 통과해야 PR을 올릴 수 있습니다. PR을 올리면 GitHub Actions(`.github/workflows/ci.yml`)가 같은 검사를 다시 돌립니다. 실패하면 Actions 탭의 `reports` 아티팩트에서 Checkstyle·테스트 리포트를 볼 수 있습니다.
+
+## Discord 알림
+
+PR마다 알리지 않고, 머지된 뒤 **dev 배포 결과**만 Discord 채널로 보냅니다. 머지된 PR 제목·작성자, 커밋, 소요 시간이 들어가고, PR 제목에 `JECT-123`이 있으면 Jira 링크도 붙습니다.
+
+- dev 배포 성공 · 실패 (`deploy-dev.yml`의 `notify` 잡). 실패하면 실패한 단계 이름이 함께 나옵니다. 더 새 커밋이 있어 건너뛴 배포와 취소된 배포는 알리지 않습니다
+- `develop`의 CI가 실패했을 때 (`discord-notify.yml`). CI가 실패하면 배포가 시작되지 않아서 이 알림이 유일한 신호입니다
+- 수동으로 배포를 실행했을 때도 결과를 알리고, 제목에 "수동 실행"이 붙습니다
+
+webhook URL은 레포 Settings → Secrets and variables → Actions의 `DISCORD_WEBHOOK_URL`에 둡니다. 등록하지 않으면 알림만 건너뛰고 워크플로는 성공합니다.
