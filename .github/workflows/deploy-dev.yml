@@ -119,3 +119,55 @@ jobs:
           # 실패하면 이 단계도 실패한다 (최대 약 30분 대기)
           aws deploy wait deployment-successful --deployment-id "$deployment_id"
           echo "배포 완료"
+
+  # 배포 결과(성공·실패)를 Discord로 알린다. 더 새 커밋이 있어 건너뛴 경우와 취소된 경우는 알리지 않는다
+  # DISCORD_WEBHOOK_URL 시크릿이 없으면 알림만 건너뛴다
+  notify:
+    needs: [gate, deploy]
+    if: >-
+      always() && (
+        needs.deploy.result == 'success' ||
+        needs.deploy.result == 'failure' ||
+        needs.gate.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # 알림 스크립트는 develop의 것을 쓴다 (수동 실행·오래된 커밋이어도 같은 스크립트)
+      - uses: actions/checkout@v7
+        with:
+          ref: develop
+          sparse-checkout: .github/scripts
+
+      # 커밋 메시지·PR 제목 등 사용자가 입력한 값은 스크립트에 직접 넣지 않고 환경변수로만 넘긴다
+      - name: 배포 결과 알림
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          TRIGGER: ${{ github.event_name }}
+          ACTOR: ${{ github.event.workflow_run.actor.login || github.actor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          COMMIT_MESSAGE=$(gh api "repos/$repo/commits/$COMMIT_SHA" --jq .commit.message)
+          # 이 커밋으로 머지된 PR (여러 개가 한 번에 배포돼도 모두 나온다)
+          PRS_TSV=$(gh api "repos/$repo/commits/$COMMIT_SHA/pulls" \
+            --jq '.[] | [.number, .title, .user.login] | @tsv' || true)
+          started=$(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          secs=$(( $(date -u +%s) - $(date -u -d "$started" +%s) ))
+          DURATION="$((secs / 60))분 $((secs % 60))초"
+          FAILED_STEP=""
+          if [[ "$DEPLOY_RESULT" == "success" ]]; then
+            KIND=deploy_success
+          else
+            KIND=deploy_failed
+            FAILED_STEP=$(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/jobs" \
+              --jq '[.jobs[] | select(.name == "gate" or .name == "deploy") | .steps[]?
+                | select(.conclusion == "failure") | .name][0] // ""' || true)
+          fi
+          export KIND COMMIT_MESSAGE PRS_TSV DURATION FAILED_STEP
+          bash .github/scripts/discord-notify.sh
