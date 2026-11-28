@@ -7,7 +7,18 @@
 
 ## 로컬 실행
 
-### 1. MySQL·Redis 준비
+### 1. `.env` 만들기
+
+DB 계정과 JWT 키는 레포에 없습니다. `.env.example`을 `.env`로 복사하고 `[필수]` 값을 채웁니다. 비어 있으면 `docker compose`와 서버가 시작하지 않습니다.
+
+```
+DB_USERNAME=아무_계정
+DB_PASSWORD=아무_비밀번호
+MYSQL_ROOT_PASSWORD=아무_비밀번호   # Docker를 쓸 때만
+JWT_SECRET=                         # openssl rand -base64 32 결과
+```
+
+### 2. MySQL·Redis 준비
 
 **Docker를 쓰는 경우**
 
@@ -15,7 +26,9 @@
 docker compose up -d
 ```
 
-`compose.yaml`이 MySQL과 Redis를 띄웁니다. DB(`highfive`)와 계정(`highfive` / `highfive`)이 자동으로 만들어져서 따로 설정할 것이 없습니다.
+`compose.yaml`이 MySQL과 Redis를 띄웁니다. 처음 실행할 때 DB(`highfive`)와 `.env`에 적은 계정이 만들어집니다.
+
+이미 Docker MySQL을 띄운 적이 있다면 계정은 그때 만들어진 값 그대로입니다. 예전 기본값(`highfive` / `highfive`)을 쓰던 경우 `.env`에 같은 값을 넣거나, `docker compose down -v`로 데이터를 지우고 다시 만듭니다.
 
 끌 때는 `docker compose down`을 실행합니다. 데이터는 볼륨에 남습니다.
 
@@ -27,7 +40,7 @@ MySQL 8.4, Redis 7로 버전을 맞추고, DB를 먼저 만듭니다.
 CREATE DATABASE highfive CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-그다음 `.env.example`을 `.env`로 복사하고 자기 계정과 포트를 적습니다.
+`.env`에는 자기 계정과 포트를 적습니다.
 
 ```
 DB_PORT=3306
@@ -35,13 +48,13 @@ DB_USERNAME=root
 DB_PASSWORD=내_비밀번호
 ```
 
-### 2. 서버 실행
+### 3. 서버 실행
 
 ```bash
 ./gradlew bootRun
 ```
 
-프로필을 지정하지 않으면 `local`로 실행됩니다. `local` 프로필은 루트의 `.env`를 읽고, 없으면 `compose.yaml`의 기본값으로 접속합니다.
+프로필을 지정하지 않으면 `local`로 실행됩니다. `local` 프로필은 루트의 `.env`에서 DB 계정과 JWT 키를 읽습니다.
 
 ### 포트가 겹칠 때
 

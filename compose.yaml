@@ -1,5 +1,5 @@
 # 로컬 개발용 MySQL·Redis. Spring은 IDE나 ./gradlew bootRun으로 따로 실행한다
-# 값은 루트의 .env에서 읽는다 (.env.example 참고). .env가 없으면 아래 기본값을 쓴다
+# 계정·비밀번호는 루트의 .env에서만 읽는다 (.env.example 참고). 비어 있으면 compose가 바로 멈춘다
 name: highfive
 
 services:
@@ -7,9 +7,9 @@ services:
     image: mysql:8.4
     environment:
       MYSQL_DATABASE: highfive
-      MYSQL_USER: ${DB_USERNAME:-highfive}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-highfive}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_USER: ${DB_USERNAME:?.env에 DB_USERNAME을 넣어 주세요}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?.env에 DB_PASSWORD를 넣어 주세요}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?.env에 MYSQL_ROOT_PASSWORD를 넣어 주세요}
       TZ: Asia/Seoul
     command:
       - --character-set-server=utf8mb4
