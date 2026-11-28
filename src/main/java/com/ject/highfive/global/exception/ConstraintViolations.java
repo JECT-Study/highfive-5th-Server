@@ -12,6 +12,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 // 이름이 다른 제약(uk_foo와 uk_foo_bar)은 구분한다
 public final class ConstraintViolations {
 
+  // H2가 자동 인덱스 이름 끝에 붙이는 번호는 16진수다 (_INDEX_4, _INDEX_A, _INDEX_1C …)
+  private static final String H2_INDEX_SUFFIX = "_index_[0-9a-f]+";
+
   private ConstraintViolations() {}
 
   public static boolean isViolationOf(DataIntegrityViolationException e, String constraintName) {
@@ -22,13 +25,15 @@ public final class ConstraintViolations {
     // Hibernate가 제약 이름을 알아냈으면 그 값만으로 판단한다
     for (Throwable cause = e; cause != null; cause = cause.getCause()) {
       if (cause instanceof ConstraintViolationException violation
-          && violation.getConstraintName() != null) {
+          && violation.getConstraintName() != null
+          && !violation.getConstraintName().isBlank()) {
         return sameConstraint(violation.getConstraintName(), target);
       }
     }
     // 이름을 못 알아낸 경우에만 메시지에서 제약 이름을 단어 단위로 찾는다
     Pattern inMessage =
-        Pattern.compile("(^|[^a-z0-9_])" + Pattern.quote(target) + "(_index_\\d+)?([^a-z0-9_]|$)");
+        Pattern.compile(
+            "(^|[^a-z0-9_])" + Pattern.quote(target) + "(" + H2_INDEX_SUFFIX + ")?([^a-z0-9_]|$)");
     for (Throwable cause = e; cause != null; cause = cause.getCause()) {
       String message = cause.getMessage();
       if (message != null && inMessage.matcher(message.toLowerCase(Locale.ROOT)).find()) {
@@ -41,6 +46,6 @@ public final class ConstraintViolations {
   private static boolean sameConstraint(String reported, String target) {
     String name = reported.toLowerCase(Locale.ROOT);
     name = name.substring(name.lastIndexOf('.') + 1);
-    return name.equals(target) || name.matches(Pattern.quote(target) + "_index_\\d+");
+    return name.equals(target) || name.matches(Pattern.quote(target) + H2_INDEX_SUFFIX);
   }
 }

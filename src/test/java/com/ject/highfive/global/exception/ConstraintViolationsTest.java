@@ -41,6 +41,23 @@ class ConstraintViolationsTest {
   }
 
   @Test
+  @DisplayName("H2 인덱스 번호가 16진수여도 같은 제약으로 보고, 빈 제약 이름은 메시지로 판단한다")
+  void handlesHexIndexSuffixAndBlankReportedName() {
+    assertThat(
+            ConstraintViolations.isViolationOf(
+                reported("PUBLIC.UK_BANDS_ACTIVE_NAME_INDEX_1C"), "uk_bands_active_name"))
+        .isTrue();
+    DataIntegrityViolationException blankName =
+        new DataIntegrityViolationException(
+            "could not execute statement",
+            new ConstraintViolationException(
+                "constraint violation",
+                new SQLException("Duplicate entry for key 'bands.uk_bands_active_name'"),
+                " "));
+    assertThat(ConstraintViolations.isViolationOf(blankName, "uk_bands_active_name")).isTrue();
+  }
+
+  @Test
   @DisplayName("이름이 앞부분만 겹치는 다른 제약(uk_foo와 uk_foo_bar)은 구분한다")
   void doesNotMatchPrefixOfOtherConstraint() {
     assertThat(ConstraintViolations.isViolationOf(reported("uk_foo_bar"), "uk_foo")).isFalse();
