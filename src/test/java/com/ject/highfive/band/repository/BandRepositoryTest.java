@@ -72,7 +72,15 @@ class BandRepositoryTest {
     assertThat(bandRepository.existsByInviteCode("EEEE")).isTrue();
     assertThat(bandRepository.existsByInviteCode("eeee")).isFalse();
     assertThatThrownBy(() -> bandRepository.saveAndFlush(band("다른밴드", "EEEE")))
-        .isInstanceOf(DataIntegrityViolationException.class);
+        .isInstanceOf(DataIntegrityViolationException.class)
+        // 실제 MySQL 오류에서도 방 코드 충돌을 이름 충돌(BAND_001)로 잘못 보지 않는다
+        .satisfies(
+            e ->
+                assertThat(
+                        ConstraintViolations.isViolationOf(
+                            (DataIntegrityViolationException) e,
+                            Band.ACTIVE_NAME_UNIQUE_CONSTRAINT))
+                    .isFalse());
   }
 
   @Test

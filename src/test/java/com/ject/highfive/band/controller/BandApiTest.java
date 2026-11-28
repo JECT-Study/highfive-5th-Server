@@ -3,20 +3,26 @@ package com.ject.highfive.band.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandPosition;
 import com.ject.highfive.band.entity.BandRole;
+import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandPositionRepository;
+import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.code.entity.CareerLevel;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.code.entity.PositionCode;
+import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
@@ -47,6 +53,7 @@ class BandApiTest {
   @Autowired MockMvc mockMvc;
   @Autowired JwtTokenProvider jwtTokenProvider;
   @Autowired UserRepository userRepository;
+  @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired BandGenreRepository bandGenreRepository;
   @Autowired BandPositionRepository bandPositionRepository;
@@ -111,10 +118,21 @@ class BandApiTest {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.status").value(201))
             .andExpect(jsonPath("$.data.name").value(name))
-            .andExpect(jsonPath("$.data.inviteCode").value(matchesPattern("^[A-Z2-9]{4}$")))
+            .andExpect(jsonPath("$.data.inviteCode").value(matchesPattern("^[A-HJ-NP-Z2-9]{4}$")))
             .andReturn();
     long bandId =
         JSON.readTree(result.getResponse().getContentAsString()).at("/data/bandId").asLong();
+
+    Band band = bandRepository.findById(bandId).orElseThrow();
+    assertThat(band.getStatus()).isEqualTo(BandStatus.ACTIVE);
+    assertThat(band.getActiveName()).isEqualTo(name);
+    assertThat(band.getCareerLevel()).isEqualTo(CareerLevel.Y1_TO_3);
+    assertThat(band.getDeclaredMemberCount()).isEqualTo(4);
+    assertThat(band.getRegionCode()).isEqualTo(RegionCode.SEOUL);
+    assertThat(band.getCreatedByUserId()).isEqualTo(userId);
+    // 공백만 보낸 소개·보내지 않은 사진은 null로 저장한다
+    assertThat(band.getIntroduction()).isNull();
+    assertThat(band.getProfileImageUrl()).isNull();
 
     assertThat(bandMemberRepository.findAll())
         .filteredOn(member -> member.getBand().getId() == bandId)
@@ -144,7 +162,21 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("이름 확인: 사용 가능, 이미 있음, 길이·문자 오류를 200 + 사유로 알려 준다")
+  @DisplayName("한 회원이 여러 밴드를 만들 수 있고 각각 대표자가 된다")
+  void oneUserCanCreateManyBands() throws Exception {
+    Long userId = newUserWithProfile();
+
+    create(userId, body(uniqueName())).andExpect(status().isCreated());
+    create(userId, body(uniqueName())).andExpect(status().isCreated());
+
+    assertThat(bandMemberRepository.findAll())
+        .filteredOn(member -> member.getUser().getId().equals(userId))
+        .extracting(BandMember::getRole)
+        .containsExactly(BandRole.LEADER, BandRole.LEADER);
+  }
+
+  @Test
+  @DisplayName("이름 확인: 사용 가능(1자 포함), 이미 있음, 길이·문자 오류를 200 + 사유로 알려 준다")
   void nameAvailability() throws Exception {
     Long userId = newUserWithProfile();
     String taken = uniqueName();
@@ -152,10 +184,43 @@ class BandApiTest {
 
     checkName(userId, uniqueName())
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.available").value(true));
+        .andExpect(jsonPath("$.data.available").value(true))
+        .andExpect(jsonPath("$.data.reason").value(nullValue()));
+    checkName(userId, "갈").andExpect(jsonPath("$.data.available").value(true));
     checkName(userId, taken).andExpect(jsonPath("$.data.reason").value("DUPLICATED"));
     checkName(userId, "열한글자짜리밴드이름임").andExpect(jsonPath("$.data.reason").value("INVALID_LENGTH"));
+    checkName(userId, "").andExpect(jsonPath("$.data.reason").value("INVALID_LENGTH"));
+    checkName(userId, "   ").andExpect(jsonPath("$.data.reason").value("INVALID_LENGTH"));
     checkName(userId, "새벽 세시").andExpect(jsonPath("$.data.reason").value("INVALID_CHARACTER"));
+  }
+
+  @Test
+  @DisplayName("이름 확인에 name 파라미터가 없으면 COMMON_004")
+  void nameAvailabilityRequiresName() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/v1/bands/name-availability")
+                .header(HttpHeaders.AUTHORIZATION, bearer(newUserWithProfile())))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+  }
+
+  @Test
+  @DisplayName("팀원 수 0, 소개 200자 초과, 직접입력(CUSTOM) 포지션의 값 누락은 COMMON_004")
+  void validatesBoundaries() throws Exception {
+    Map<String, Object> body = body(uniqueName());
+    body.put("memberCount", 0);
+    body.put("introduction", "가".repeat(201));
+    body.put("positionCodes", List.of("VOCAL", "CUSTOM"));
+
+    create(newUserWithProfile(), body)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(
+            jsonPath("$.errors[*].field")
+                .value(
+                    org.hamcrest.Matchers.containsInAnyOrder(
+                        "memberCount", "introduction", "positionCustomName")));
   }
 
   @Test
