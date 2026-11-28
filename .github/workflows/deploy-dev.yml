@@ -85,17 +85,39 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
 
       # ECR 태그는 변경 불가라서 같은 SHA를 다시 올리면 거부된다 (재실행 대비해 있으면 건너뜀)
-      - name: 이미지 빌드·푸시
+      - name: 이미지 존재 확인
+        id: image
         env:
           ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
           # 역할에 ecr:DescribeImages가 없어서, BatchGetImage 권한으로 되는 manifest 조회로 확인한다
           if docker manifest inspect "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" > /dev/null 2>&1; then
             echo "이미 있는 이미지라 푸시를 건너뜁니다: $IMAGE_TAG"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
           else
-            docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
-            docker push "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+            echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
+
+      # 매번 새 러너라 의존성을 Maven Central에서 처음부터 받으면 429(요청 과다)로 실패할 수 있다
+      # 도커 레이어를 GitHub Actions 캐시에 두어, build.gradle이 안 바뀌면 의존성 레이어를 재사용한다
+      - uses: docker/setup-buildx-action@v3
+        if: steps.image.outputs.exists == 'false'
+
+      - name: 이미지 빌드·푸시
+        if: steps.image.outputs.exists == 'false'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          provenance: false # 증명 메타데이터가 붙으면 이미지가 인덱스 형태가 되어, 기존과 같은 단일 이미지로 올린다
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_TAG }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 배포 이미지 정보 기록
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
           # 서버의 deploy.sh가 읽는 파일 (compose가 이미지 주소를 만든다)
           printf 'ECR_REGISTRY=%s\nIMAGE_TAG=%s\n' "$ECR_REGISTRY" "$IMAGE_TAG" > deploy/image.env
 
