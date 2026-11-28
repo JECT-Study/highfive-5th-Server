@@ -49,7 +49,7 @@ class SocialLoginServiceTest {
           signUpService,
           authService,
           // 약관 동의 기록이 없는 상태 (mock 기본값 false → 약관 미동의)
-          new NextStepResolver(mock(TermAgreementChecker.class), new ActiveBandChecker()));
+          new NextStepResolver(mock(TermAgreementChecker.class), mock(ActiveBandChecker.class)));
 
   private static User userWithId(long id) {
     User user = User.signUp();

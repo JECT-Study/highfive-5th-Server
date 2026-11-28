@@ -1,6 +1,7 @@
 package com.ject.highfive.user.service;
 
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.global.exception.ConstraintViolations;
 import com.ject.highfive.user.dto.MyInfoResponse;
 import com.ject.highfive.user.dto.NicknameAvailabilityResponse;
 import com.ject.highfive.user.dto.ProfileUpdateRequest;
@@ -12,10 +13,8 @@ import com.ject.highfive.user.exception.UserErrorCode;
 import com.ject.highfive.user.repository.UserGenreRepository;
 import com.ject.highfive.user.repository.UserPositionRepository;
 import com.ject.highfive.user.repository.UserRepository;
-import java.util.Locale;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -107,16 +106,7 @@ public class UserProfileService {
   }
 
   public static boolean isNicknameConflict(DataIntegrityViolationException e) {
-    for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-      String name =
-          cause instanceof ConstraintViolationException violation
-              ? violation.getConstraintName()
-              : cause.getMessage();
-      if (name != null && name.toLowerCase(Locale.ROOT).contains(User.NICKNAME_UNIQUE_CONSTRAINT)) {
-        return true;
-      }
-    }
-    return false;
+    return ConstraintViolations.isViolationOf(e, User.NICKNAME_UNIQUE_CONSTRAINT);
   }
 
   private User findUser(Long userId) {

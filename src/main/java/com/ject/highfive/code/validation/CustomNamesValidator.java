@@ -1,4 +1,4 @@
-package com.ject.highfive.user.dto;
+package com.ject.highfive.code.validation;
 
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.code.entity.PositionCode;
@@ -9,13 +9,13 @@ import java.util.regex.Pattern;
 
 // 직접 입력 값 규칙 (PM 11/19): 앞뒤 공백을 뺀 1~10자, 한글·영문·숫자만 (닉네임과 같은 문자 규칙).
 // 해당 코드를 골랐으면 필수, 고르지 않았으면 보내지 않는다 (null 또는 빈 값)
-class CustomNamesValidator implements ConstraintValidator<ValidCustomNames, ProfileUpdateRequest> {
+class CustomNamesValidator implements ConstraintValidator<ValidCustomNames, CustomNameHolder> {
 
   static final int MAX_LENGTH = 10;
   private static final Pattern ALLOWED = Pattern.compile("^[가-힣a-zA-Z0-9]+$");
 
   @Override
-  public boolean isValid(ProfileUpdateRequest request, ConstraintValidatorContext context) {
+  public boolean isValid(CustomNameHolder request, ConstraintValidatorContext context) {
     context.disableDefaultConstraintViolation();
     boolean genreValid =
         check(
