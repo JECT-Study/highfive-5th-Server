@@ -1,11 +1,11 @@
 package com.ject.highfive.chat.service;
 
 import com.ject.highfive.chat.entity.ChatRoom;
+import com.ject.highfive.chat.entity.InquiryStatus;
 import com.ject.highfive.chat.exception.ChatErrorCode;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import java.util.List;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -19,19 +19,20 @@ public class ChatAccessChecker {
 
   // 방의 두 밴드 중 하나의 멤버면 볼 수 있다
   public void checkReadable(ChatRoom room, Long userId) {
-    Set<Long> myBandIds = chatBandReader.findBandIds(userId);
-    if (myBandIds.stream().noneMatch(room::hasBand)) {
+    if (findMyBandIds(room, userId).isEmpty()) {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
     }
+  }
+
+  // 방의 두 밴드 중 내가 속한 밴드. 방 상세의 myBandIds
+  public List<Long> findMyBandIds(ChatRoom room, Long userId) {
+    return chatBandReader.findBandIds(userId).stream().filter(room::hasBand).sorted().toList();
   }
 
   // 메시지를 보낼 밴드를 정한다. 방의 두 밴드 중 내가 대표자인 밴드만 보낼 수 있다.
   // 양쪽 밴드의 대표자면 requestedBandId로 고른다
   public Long resolveWritableBand(ChatRoom room, Long userId, Long requestedBandId) {
-    List<Long> writable =
-        room.getBandIds().stream()
-            .filter(bandId -> chatBandReader.isLeader(userId, bandId))
-            .toList();
+    List<Long> writable = findWritableBandIds(room, userId);
     if (writable.isEmpty()) {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
     }
@@ -47,10 +48,27 @@ public class ChatAccessChecker {
     return writable.get(0);
   }
 
+  // 입력창을 열지 (아니면 "대표자만 메시지를 보낼 수 있어요" 안내)
+  public boolean canWrite(ChatRoom room, Long userId) {
+    return !findWritableBandIds(room, userId).isEmpty();
+  }
+
+  // 수락·거절 버튼을 보여 줄지
+  public boolean canAnswer(ChatRoom room, Long userId) {
+    return room.getInquiryStatus() == InquiryStatus.PENDING
+        && chatBandReader.isLeader(userId, room.getTargetBandId());
+  }
+
   // 수락·거절은 공고를 올린 밴드의 현재 대표자만 할 수 있다
   public void checkTargetLeader(ChatRoom room, Long userId) {
     if (!chatBandReader.isLeader(userId, room.getTargetBandId())) {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
     }
+  }
+
+  private List<Long> findWritableBandIds(ChatRoom room, Long userId) {
+    return room.getBandIds().stream()
+        .filter(bandId -> chatBandReader.isLeader(userId, bandId))
+        .toList();
   }
 }

@@ -80,14 +80,13 @@ class ChatRoomRepositoryTest {
 
   @Test
   @DisplayName("메시지를 저장하면 생성 시각이 채워지고 방의 마지막 메시지로 기록된다")
-  void saveMessagesAndRecordLast() {
+  void saveMessagesAndUpdateLast() {
     ChatRoom room = chatRoomRepository.saveAndFlush(inquiry(savedPost(), INQUIRER_BAND_ID));
     ChatMessage text =
         chatMessageRepository.saveAndFlush(ChatMessage.text(room, 2L, INQUIRER_BAND_ID, "안녕하세요"));
     ChatMessage system =
         chatMessageRepository.saveAndFlush(ChatMessage.system(room, SystemMessageType.ACCEPTED));
-    room.recordLastMessage(system);
-    chatRoomRepository.saveAndFlush(room);
+    chatRoomRepository.updateLastMessage(room.getId(), system.getId(), system.getCreatedAt());
     em.clear();
 
     ChatRoom found = chatRoomRepository.findById(room.getId()).orElseThrow();
@@ -100,5 +99,26 @@ class ChatRoomRepositoryTest {
     assertThat(foundSystem.getSenderUserId()).isNull();
     assertThat(found.getLastMessageId()).isEqualTo(system.getId());
     assertThat(found.getLastMessageAt()).isNotNull();
+  }
+
+  @Test
+  @DisplayName("이전 메시지로는 마지막 메시지를 덮어쓰지 않고, 버전도 올리지 않는다")
+  void updateLastMessageKeepsNewest() {
+    ChatRoom room = chatRoomRepository.saveAndFlush(inquiry(savedPost(), INQUIRER_BAND_ID));
+    final Long version = room.getVersion();
+    ChatMessage older =
+        chatMessageRepository.saveAndFlush(ChatMessage.text(room, 2L, INQUIRER_BAND_ID, "첫 번째"));
+    ChatMessage newer =
+        chatMessageRepository.saveAndFlush(ChatMessage.text(room, 2L, INQUIRER_BAND_ID, "두 번째"));
+
+    chatRoomRepository.updateLastMessage(room.getId(), newer.getId(), newer.getCreatedAt());
+    int updated =
+        chatRoomRepository.updateLastMessage(room.getId(), older.getId(), older.getCreatedAt());
+    em.clear();
+
+    ChatRoom found = chatRoomRepository.findById(room.getId()).orElseThrow();
+    assertThat(updated).isZero();
+    assertThat(found.getLastMessageId()).isEqualTo(newer.getId());
+    assertThat(found.getVersion()).isEqualTo(version);
   }
 }

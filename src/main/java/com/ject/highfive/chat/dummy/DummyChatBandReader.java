@@ -1,8 +1,13 @@
 package com.ject.highfive.chat.dummy;
 
 import com.ject.highfive.chat.service.ChatBandReader;
+import com.ject.highfive.chat.service.ChatBandSummary;
+import com.ject.highfive.concert.dummy.DummyBand;
 import com.ject.highfive.concert.dummy.DummyBandStore;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -23,5 +28,15 @@ public class DummyChatBandReader implements ChatBandReader {
   @Override
   public boolean isLeader(Long userId, Long bandId) {
     return findBandIds(userId).contains(bandId);
+  }
+
+  @Override
+  public Map<Long, ChatBandSummary> findSummaries(Collection<Long> bandIds) {
+    return dummyBandStore.findAllByIds(bandIds).values().stream()
+        .collect(Collectors.toMap(DummyBand::id, DummyChatBandReader::toSummary));
+  }
+
+  private static ChatBandSummary toSummary(DummyBand band) {
+    return new ChatBandSummary(band.id(), band.name(), band.profileImageUrl());
   }
 }

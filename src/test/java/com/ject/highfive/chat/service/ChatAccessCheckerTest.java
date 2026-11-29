@@ -8,6 +8,7 @@ import com.ject.highfive.chat.entity.ChatRoom;
 import com.ject.highfive.chat.exception.ChatErrorCode;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -99,6 +100,12 @@ class ChatAccessCheckerTest {
       leaders.computeIfAbsent(userId, id -> new HashSet<>()).add(bandId);
     }
 
+    // 권한 확인 테스트에서는 밴드 이름을 쓰지 않는다
+    @Override
+    public Map<Long, ChatBandSummary> findSummaries(Collection<Long> bandIds) {
+      return Map.of();
+    }
+
     @Override
     public Set<Long> findBandIds(Long userId) {
       return members.getOrDefault(userId, Set.of());
@@ -108,5 +115,31 @@ class ChatAccessCheckerTest {
     public boolean isLeader(Long userId, Long bandId) {
       return leaders.getOrDefault(userId, Set.of()).contains(bandId);
     }
+  }
+
+  @Test
+  @DisplayName("방의 두 밴드 중 내가 속한 밴드만 myBandIds로 돌려준다")
+  void findMyBandIds() {
+    reader.member(10L, INQUIRER_BAND);
+    reader.member(10L, OTHER_BAND);
+
+    assertThat(checker.findMyBandIds(room, 10L)).containsExactly(INQUIRER_BAND);
+  }
+
+  @Test
+  @DisplayName("대표자만 입력할 수 있고, 수락 버튼은 PENDING일 때 공고 밴드 대표자에게만 보인다")
+  void canWriteAndCanAnswer() {
+    reader.leader(10L, TARGET_BAND);
+    reader.leader(11L, INQUIRER_BAND);
+    reader.member(12L, INQUIRER_BAND);
+
+    assertThat(checker.canWrite(room, 10L)).isTrue();
+    assertThat(checker.canWrite(room, 11L)).isTrue();
+    assertThat(checker.canWrite(room, 12L)).isFalse();
+    assertThat(checker.canAnswer(room, 10L)).isTrue();
+    assertThat(checker.canAnswer(room, 11L)).isFalse();
+
+    room.accept();
+    assertThat(checker.canAnswer(room, 10L)).isFalse();
   }
 }

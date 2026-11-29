@@ -62,7 +62,8 @@ public class ChatRoom extends BaseTimeEntity {
   @Column(name = "inquiry_status", length = 20)
   private InquiryStatus inquiryStatus;
 
-  // 메시지함 정렬용. 방과 메시지가 서로를 참조하지 않도록 FK 없이 id만 둔다
+  // 메시지함 정렬용. 방과 메시지가 서로를 참조하지 않도록 FK 없이 id만 둔다.
+  // 동시에 보낸 메시지끼리 @Version 충돌이 나지 않도록 ChatRoomRepository.updateLastMessage로만 바꾼다
   @Column(name = "last_message_id")
   private Long lastMessageId;
 
@@ -115,12 +116,6 @@ public class ChatRoom extends BaseTimeEntity {
   public void reject() {
     checkPending();
     this.inquiryStatus = InquiryStatus.REJECTED;
-  }
-
-  // 메시지를 저장(persist)한 뒤 불러야 id와 생성 시각이 있다
-  public void recordLastMessage(ChatMessage message) {
-    this.lastMessageId = message.getId();
-    this.lastMessageAt = message.getCreatedAt();
   }
 
   public List<Long> getBandIds() {
