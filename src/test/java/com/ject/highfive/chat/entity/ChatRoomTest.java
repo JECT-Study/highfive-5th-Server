@@ -1,0 +1,75 @@
+package com.ject.highfive.chat.entity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.ject.highfive.chat.exception.ChatErrorCode;
+import com.ject.highfive.global.exception.BusinessException;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class ChatRoomTest {
+
+  private ChatRoom pendingRoom() {
+    return ChatRoom.inquiry(100L, 200L, 1L, 2L);
+  }
+
+  @Test
+  @DisplayName("공고 문의방은 PENDING으로 시작한다")
+  void inquiryStartsPending() {
+    ChatRoom room = pendingRoom();
+
+    assertThat(room.getType()).isEqualTo(ChatRoomType.INQUIRY);
+    assertThat(room.getInquiryStatus()).isEqualTo(InquiryStatus.PENDING);
+    assertThat(room.getBandIds()).containsExactly(1L, 2L);
+  }
+
+  @Test
+  @DisplayName("공고를 올린 밴드와 같은 밴드로는 문의방을 만들 수 없다")
+  void sameBandInquiry() {
+    assertThatThrownBy(() -> ChatRoom.inquiry(100L, 200L, 1L, 1L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ChatErrorCode.SAME_BAND_INQUIRY);
+  }
+
+  @Test
+  @DisplayName("PENDING이면 수락·거절할 수 있다")
+  void acceptAndReject() {
+    ChatRoom accepted = pendingRoom();
+    accepted.accept();
+    ChatRoom rejected = pendingRoom();
+    rejected.reject();
+
+    assertThat(accepted.getInquiryStatus()).isEqualTo(InquiryStatus.ACCEPTED);
+    assertThat(rejected.getInquiryStatus()).isEqualTo(InquiryStatus.REJECTED);
+  }
+
+  @Test
+  @DisplayName("이미 답한 문의는 다시 수락·거절할 수 없다")
+  void alreadyAnswered() {
+    ChatRoom room = pendingRoom();
+    room.accept();
+
+    assertThatThrownBy(room::accept)
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ChatErrorCode.ALREADY_ANSWERED);
+    assertThatThrownBy(room::reject)
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ChatErrorCode.ALREADY_ANSWERED);
+  }
+
+  @Test
+  @DisplayName("방의 두 밴드만 hasBand가 참이다")
+  void hasBand() {
+    ChatRoom room = pendingRoom();
+
+    assertThat(room.hasBand(1L)).isTrue();
+    assertThat(room.hasBand(2L)).isTrue();
+    assertThat(room.hasBand(3L)).isFalse();
+    assertThat(room.isTargetBand(1L)).isTrue();
+    assertThat(room.isTargetBand(2L)).isFalse();
+  }
+}

@@ -1,0 +1,21 @@
+package com.ject.highfive.chat.exception;
+
+import com.ject.highfive.global.exception.ErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+@Getter
+@RequiredArgsConstructor
+public enum ChatErrorCode implements ErrorCode {
+  ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "CHAT_001", "채팅방을 찾을 수 없습니다."),
+  SAME_BAND_INQUIRY(HttpStatus.BAD_REQUEST, "CHAT_002", "우리 밴드의 공고에는 문의할 수 없습니다."),
+  ALREADY_ANSWERED(HttpStatus.CONFLICT, "CHAT_003", "이미 수락 또는 거절한 문의입니다."),
+  POST_NOT_INQUIRABLE(HttpStatus.BAD_REQUEST, "CHAT_004", "문의할 수 없는 공고입니다."),
+  // 양쪽 밴드의 대표자라 어느 밴드로 보낼지 정할 수 없음
+  SENDER_BAND_REQUIRED(HttpStatus.BAD_REQUEST, "CHAT_005", "메시지를 보낼 밴드를 선택해 주세요.");
+
+  private final HttpStatus status;
+  private final String code;
+  private final String message;
+}
