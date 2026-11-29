@@ -144,4 +144,14 @@ public class ChatRoomService {
             room ->
                 ChatRoomSummaryResponse.of(room, myBandIds, bands, concertTitles, lastMessages)));
   }
+
+  // WebSocket 구독(/topic/chat-rooms/{roomId}) 권한. REST 조회와 같은 기준(두 밴드의 멤버)
+  @Transactional(readOnly = true)
+  public void checkSubscribable(Long roomId, Long userId) {
+    ChatRoom room =
+        chatRoomRepository
+            .findById(roomId)
+            .orElseThrow(() -> new BusinessException(ChatErrorCode.ROOM_NOT_FOUND));
+    chatAccessChecker.checkReadable(room, userId);
+  }
 }

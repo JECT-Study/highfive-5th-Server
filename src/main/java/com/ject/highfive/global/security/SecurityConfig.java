@@ -32,7 +32,9 @@ public class SecurityConfig {
     "/v3/api-docs/**",
     // 배포 헬스 체크용 (actuator는 JECT-242에서 추가)
     "/actuator/health",
-    "/error"
+    "/error",
+    // WebSocket 핸드셰이크. 인증은 STOMP CONNECT에서 한다 (StompAuthChannelInterceptor)
+    "/ws",
   };
 
   @Bean

@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,7 @@ public class ChatMessageService {
   private final ChatMessageRepository chatMessageRepository;
   private final ChatAccessChecker chatAccessChecker;
   private final UserRepository userRepository;
+  private final ApplicationEventPublisher eventPublisher;
 
   @Transactional
   public ChatMessageResponse send(Long roomId, Long userId, ChatMessageSendRequest request) {
@@ -40,7 +42,10 @@ public class ChatMessageService {
     ChatMessage message =
         chatMessageRepository.save(ChatMessage.text(room, userId, bandId, request.content()));
     chatRoomRepository.updateLastMessage(room.getId(), message.getId(), message.getCreatedAt());
-    return ChatMessageResponse.of(message, userRepository.findById(userId).orElse(null));
+    ChatMessageResponse response =
+        ChatMessageResponse.of(message, userRepository.findById(userId).orElse(null));
+    eventPublisher.publishEvent(new ChatMessageCreatedEvent(response));
+    return response;
   }
 
   // pageSize는 컨트롤러가 1~100으로 맞춰 넘긴다
@@ -89,6 +94,8 @@ public class ChatMessageService {
   public ChatMessageResponse saveSystem(ChatRoom room, SystemMessageType type) {
     ChatMessage message = chatMessageRepository.save(ChatMessage.system(room, type));
     chatRoomRepository.updateLastMessage(room.getId(), message.getId(), message.getCreatedAt());
-    return ChatMessageResponse.of(message, null);
+    ChatMessageResponse response = ChatMessageResponse.of(message, null);
+    eventPublisher.publishEvent(new ChatMessageCreatedEvent(response));
+    return response;
   }
 }
