@@ -4,6 +4,7 @@ import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -32,4 +33,7 @@ public interface ConcertTeamRepository extends JpaRepository<ConcertTeam, Long> 
           + " order by t.lineupOrder asc nulls last, t.id asc")
   List<ConcertTeam> findLineup(
       @Param("concertId") Long concertId, @Param("status") ConcertTeamStatus status);
+
+  // 문의 수락(JECT-82). (concert_id, band_id)가 UNIQUE라 나간·내보낸 팀도 이 행으로 다시 합류한다
+  Optional<ConcertTeam> findByConcertIdAndBandId(Long concertId, Long bandId);
 }

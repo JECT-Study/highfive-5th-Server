@@ -1,0 +1,145 @@
+package com.ject.highfive.chat.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.ject.highfive.chat.entity.ChatRoom;
+import com.ject.highfive.chat.exception.ChatErrorCode;
+import com.ject.highfive.global.exception.AuthErrorCode;
+import com.ject.highfive.global.exception.BusinessException;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class ChatAccessCheckerTest {
+
+  private static final Long TARGET_BAND = 1L;
+  private static final Long INQUIRER_BAND = 2L;
+  private static final Long OTHER_BAND = 3L;
+
+  private final FakeChatBandReader reader = new FakeChatBandReader();
+  private final ChatAccessChecker checker = new ChatAccessChecker(reader);
+  private final ChatRoom room = ChatRoom.inquiry(100L, 200L, TARGET_BAND, INQUIRER_BAND);
+
+  @Test
+  @DisplayName("방의 밴드 멤버는 볼 수 있고, 아니면 FORBIDDEN")
+  void checkReadable() {
+    reader.member(10L, INQUIRER_BAND);
+    reader.member(11L, OTHER_BAND);
+
+    assertThatCode(() -> checker.checkReadable(room, 10L)).doesNotThrowAnyException();
+    assertForbidden(() -> checker.checkReadable(room, 11L));
+  }
+
+  @Test
+  @DisplayName("멤버지만 대표자가 아니면 보낼 수 없다")
+  void memberCannotWrite() {
+    reader.member(10L, INQUIRER_BAND);
+
+    assertForbidden(() -> checker.resolveWritableBand(room, 10L, null));
+  }
+
+  @Test
+  @DisplayName("한쪽 밴드의 대표자면 그 밴드로 보낸다")
+  void oneLeaderBand() {
+    reader.leader(10L, INQUIRER_BAND);
+
+    assertThat(checker.resolveWritableBand(room, 10L, null)).isEqualTo(INQUIRER_BAND);
+    assertThat(checker.resolveWritableBand(room, 10L, INQUIRER_BAND)).isEqualTo(INQUIRER_BAND);
+    assertForbidden(() -> checker.resolveWritableBand(room, 10L, TARGET_BAND));
+  }
+
+  @Test
+  @DisplayName("양쪽 밴드의 대표자면 bandId로 골라야 한다")
+  void bothLeaderBands() {
+    reader.leader(10L, TARGET_BAND);
+    reader.leader(10L, INQUIRER_BAND);
+
+    assertThat(checker.resolveWritableBand(room, 10L, TARGET_BAND)).isEqualTo(TARGET_BAND);
+    assertThatThrownBy(() -> checker.resolveWritableBand(room, 10L, null))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ChatErrorCode.SENDER_BAND_REQUIRED);
+    assertForbidden(() -> checker.resolveWritableBand(room, 10L, OTHER_BAND));
+  }
+
+  @Test
+  @DisplayName("수락·거절은 공고 밴드의 대표자만 할 수 있다")
+  void checkTargetLeader() {
+    reader.leader(10L, TARGET_BAND);
+    reader.leader(11L, INQUIRER_BAND);
+
+    assertThatCode(() -> checker.checkTargetLeader(room, 10L)).doesNotThrowAnyException();
+    assertForbidden(() -> checker.checkTargetLeader(room, 11L));
+  }
+
+  private void assertForbidden(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+    assertThatThrownBy(call)
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
+  }
+
+  // 사용자별 소속 밴드와 대표자 밴드를 직접 정하는 가짜 구현
+  private static class FakeChatBandReader implements ChatBandReader {
+
+    private final Map<Long, Set<Long>> members = new HashMap<>();
+    private final Map<Long, Set<Long>> leaders = new HashMap<>();
+
+    void member(Long userId, Long bandId) {
+      members.computeIfAbsent(userId, id -> new HashSet<>()).add(bandId);
+    }
+
+    void leader(Long userId, Long bandId) {
+      member(userId, bandId);
+      leaders.computeIfAbsent(userId, id -> new HashSet<>()).add(bandId);
+    }
+
+    // 권한 확인 테스트에서는 밴드 이름을 쓰지 않는다
+    @Override
+    public Map<Long, ChatBandSummary> findSummaries(Collection<Long> bandIds) {
+      return Map.of();
+    }
+
+    @Override
+    public Set<Long> findBandIds(Long userId) {
+      return members.getOrDefault(userId, Set.of());
+    }
+
+    @Override
+    public boolean isLeader(Long userId, Long bandId) {
+      return leaders.getOrDefault(userId, Set.of()).contains(bandId);
+    }
+  }
+
+  @Test
+  @DisplayName("방의 두 밴드 중 내가 속한 밴드만 myBandIds로 돌려준다")
+  void findMyBandIds() {
+    reader.member(10L, INQUIRER_BAND);
+    reader.member(10L, OTHER_BAND);
+
+    assertThat(checker.findMyBandIds(room, 10L)).containsExactly(INQUIRER_BAND);
+  }
+
+  @Test
+  @DisplayName("대표자만 입력할 수 있고, 수락 버튼은 PENDING일 때 공고 밴드 대표자에게만 보인다")
+  void canWriteAndCanAnswer() {
+    reader.leader(10L, TARGET_BAND);
+    reader.leader(11L, INQUIRER_BAND);
+    reader.member(12L, INQUIRER_BAND);
+
+    assertThat(checker.canWrite(room, 10L)).isTrue();
+    assertThat(checker.canWrite(room, 11L)).isTrue();
+    assertThat(checker.canWrite(room, 12L)).isFalse();
+    assertThat(checker.canAnswer(room, 10L)).isTrue();
+    assertThat(checker.canAnswer(room, 11L)).isFalse();
+
+    room.accept();
+    assertThat(checker.canAnswer(room, 10L)).isFalse();
+  }
+}
