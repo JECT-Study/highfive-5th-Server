@@ -20,6 +20,6 @@ public class ChatMessageBroadcaster {
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void broadcast(ChatMessageCreatedEvent event) {
     messagingTemplate.convertAndSend(
-      ROOM_TOPIC_PREFIX + event.message().chatRoomId(), event.message());
+        ROOM_TOPIC_PREFIX + event.message().chatRoomId(), event.message());
   }
 }

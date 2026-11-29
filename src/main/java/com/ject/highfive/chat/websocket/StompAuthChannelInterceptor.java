@@ -28,7 +28,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
 
   private static final String BEARER_PREFIX = "Bearer ";
   private static final Pattern CHAT_ROOM_TOPIC =
-    Pattern.compile("^" + ChatMessageBroadcaster.ROOM_TOPIC_PREFIX + "(\\d{1,18})$");
+      Pattern.compile("^" + ChatMessageBroadcaster.ROOM_TOPIC_PREFIX + "(\\d{1,18})$");
 
   private final JwtTokenProvider jwtTokenProvider;
   private final ChatRoomService chatRoomService;
@@ -36,7 +36,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
   @Override
   public Message<?> preSend(Message<?> message, MessageChannel channel) {
     StompHeaderAccessor accessor =
-      MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
+        MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
     // heartbeat 등 명령이 없는 프레임
     if (accessor == null || accessor.getCommand() == null) {
       return message;
@@ -62,7 +62,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
       throw new BusinessException(AuthErrorCode.INVALID_TOKEN);
     }
     Long userId =
-      jwtTokenProvider.parse(header.substring(BEARER_PREFIX.length()).trim(), TokenType.ACCESS);
+        jwtTokenProvider.parse(header.substring(BEARER_PREFIX.length()).trim(), TokenType.ACCESS);
     return UsernamePasswordAuthenticationToken.authenticated(userId, null, List.of());
   }
 
@@ -79,7 +79,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
   // CONNECT에서 넣은 사용자. Spring이 같은 세션의 다음 프레임에 붙여 준다
   private static Long userIdOf(Principal user) {
     if (user instanceof UsernamePasswordAuthenticationToken authentication
-      && authentication.getPrincipal() instanceof Long userId) {
+        && authentication.getPrincipal() instanceof Long userId) {
       return userId;
     }
     throw new BusinessException(AuthErrorCode.TOKEN_MISSING);
