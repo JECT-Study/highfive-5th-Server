@@ -315,6 +315,51 @@ class ChatApiTest {
     assertThat(rejoined.getStatus()).isEqualTo(ConcertTeamStatus.JOINED);
   }
 
+  @Test
+  @DisplayName("메시지함: 공고 밴드에는 받은 문의, 문의 밴드에는 보낸 문의로 상대 밴드와 함께 보인다")
+  void listDirection() throws Exception {
+    Long roomId = newRoomId();
+
+    listRooms(HOST_USER)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(roomId))
+        .andExpect(jsonPath("$.data.content[0].direction").value("RECEIVED"))
+        .andExpect(jsonPath("$.data.content[0].counterpartBand.bandId").value(INQUIRER_BAND))
+        .andExpect(jsonPath("$.data.content[0].counterpartBand.name").value("노을"))
+        .andExpect(jsonPath("$.data.content[0].inquiryStatus").value("PENDING"))
+        .andExpect(jsonPath("$.data.content[0].concertTitle").value("겨울 합동공연"))
+        .andExpect(jsonPath("$.data.content[0].lastMessage").doesNotExist());
+
+    listRooms(INQUIRER_USER)
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(roomId))
+        .andExpect(jsonPath("$.data.content[0].direction").value("SENT"))
+        .andExpect(jsonPath("$.data.content[0].counterpartBand.name").value("소음공장"));
+  }
+
+  @Test
+  @DisplayName("메시지함은 최근 활동순이고, 마지막 메시지를 함께 보여 준다")
+  void listOrderByLastActivity() throws Exception {
+    Long older = newRoomId();
+    Long newer = newRoomId();
+    send(HOST_USER, older, "먼저 만든 방에 답장");
+
+    listRooms(INQUIRER_USER)
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(older))
+        .andExpect(jsonPath("$.data.content[0].lastMessage.type").value("TEXT"))
+        .andExpect(jsonPath("$.data.content[0].lastMessage.content").value("먼저 만든 방에 답장"))
+        .andExpect(jsonPath("$.data.content[1].chatRoomId").value(newer));
+  }
+
+  @Test
+  @DisplayName("밴드가 없는 사용자의 메시지함은 비어 있다")
+  void listEmptyWithoutBand() throws Exception {
+    listRooms(99L)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.content").isEmpty())
+        .andExpect(jsonPath("$.data.page").value(1))
+        .andExpect(jsonPath("$.data.totalElements").value(0));
+  }
+
   private record Inquiry(Long roomId, Long concertId) {}
 
   private Inquiry newInquiry() throws Exception {
@@ -329,5 +374,10 @@ class ChatApiTest {
     return mockMvc.perform(
         post("/api/v1/chat-rooms/{roomId}/{action}", roomId, action)
             .header(HttpHeaders.AUTHORIZATION, bearer(userId)));
+  }
+
+  private ResultActions listRooms(Long userId) throws Exception {
+    return mockMvc.perform(
+        get("/api/v1/chat-rooms").header(HttpHeaders.AUTHORIZATION, bearer(userId)));
   }
 }

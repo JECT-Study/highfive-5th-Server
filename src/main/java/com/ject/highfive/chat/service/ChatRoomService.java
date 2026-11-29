@@ -2,13 +2,17 @@ package com.ject.highfive.chat.service;
 
 import com.ject.highfive.chat.dto.ChatRoomDetailResponse;
 import com.ject.highfive.chat.dto.ChatRoomDetailResponse.BandResponse;
+import com.ject.highfive.chat.dto.ChatRoomSummaryResponse;
 import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.dto.InquiryCreateResponse;
+import com.ject.highfive.chat.entity.ChatMessage;
 import com.ject.highfive.chat.entity.ChatRoom;
 import com.ject.highfive.chat.exception.ChatErrorCode;
+import com.ject.highfive.chat.repository.ChatMessageRepository;
 import com.ject.highfive.chat.repository.ChatRoomRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.exception.ConstraintViolations;
@@ -17,10 +21,17 @@ import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +46,7 @@ public class ChatRoomService {
   private final ChatBandReader chatBandReader;
   private final ChatAccessChecker chatAccessChecker;
   private final Clock clock;
+  private final ChatMessageRepository chatMessageRepository;
 
   @Transactional
   public InquiryCreateResponse createInquiry(Long userId, InquiryCreateRequest request) {
@@ -96,5 +108,40 @@ public class ChatRoomService {
         chatAccessChecker.findMyBandIds(room, userId),
         chatAccessChecker.canWrite(room, userId),
         chatAccessChecker.canAnswer(room, userId));
+  }
+
+  // 메시지함 (전체). 안 읽은 수·알림 끄기·나가기·탭 필터는 다음 단계에서 붙인다
+  @Transactional(readOnly = true)
+  public PageResponse<ChatRoomSummaryResponse> list(Long userId, int page, int size) {
+    PageRequest pageable = PageRequest.of(page - 1, size);
+    Set<Long> myBandIds = chatBandReader.findBandIds(userId);
+    // 밴드가 없으면 볼 방도 없다. 빈 IN ()은 쿼리 오류라 미리 돌려준다
+    if (myBandIds.isEmpty()) {
+      return PageResponse.from(Page.empty(pageable));
+    }
+    Page<ChatRoom> rooms = chatRoomRepository.findVisibleRooms(myBandIds, pageable);
+    List<ChatRoom> content = rooms.getContent();
+
+    // 방마다 따로 조회하지 않고 페이지 단위로 한 번에 읽는다
+    Map<Long, ChatMessage> lastMessages =
+        chatMessageRepository
+            .findAllById(
+                content.stream().map(ChatRoom::getLastMessageId).filter(Objects::nonNull).toList())
+            .stream()
+            .collect(Collectors.toMap(ChatMessage::getId, Function.identity()));
+    Map<Long, String> concertTitles =
+        concertRepository
+            .findAllById(
+                content.stream().map(ChatRoom::getConcertId).filter(Objects::nonNull).toList())
+            .stream()
+            .collect(Collectors.toMap(Concert::getId, Concert::getTitle));
+    Map<Long, ChatBandSummary> bands =
+        chatBandReader.findSummaries(
+            content.stream().flatMap(room -> room.getBandIds().stream()).distinct().toList());
+
+    return PageResponse.from(
+        rooms.map(
+            room ->
+                ChatRoomSummaryResponse.of(room, myBandIds, bands, concertTitles, lastMessages)));
   }
 }

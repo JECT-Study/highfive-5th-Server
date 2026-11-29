@@ -4,16 +4,19 @@ import com.ject.highfive.chat.dto.ChatMessageListResponse;
 import com.ject.highfive.chat.dto.ChatMessageResponse;
 import com.ject.highfive.chat.dto.ChatMessageSendRequest;
 import com.ject.highfive.chat.dto.ChatRoomDetailResponse;
+import com.ject.highfive.chat.dto.ChatRoomSummaryResponse;
 import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.dto.InquiryCreateResponse;
 import com.ject.highfive.chat.service.ChatInquiryAnswerService;
 import com.ject.highfive.chat.service.ChatMessageService;
 import com.ject.highfive.chat.service.ChatRoomService;
 import com.ject.highfive.global.common.response.ApiResponse;
+import com.ject.highfive.global.common.response.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +38,8 @@ public class ChatRoomController {
 
   private static final int DEFAULT_MESSAGE_PAGE_SIZE = 30;
   private static final int MAX_MESSAGE_PAGE_SIZE = 100;
+  private static final int DEFAULT_ROOM_PAGE_SIZE = 20;
+  private static final int MAX_ROOM_PAGE_SIZE = 100;
 
   private final ChatRoomService chatRoomService;
   private final ChatMessageService chatMessageService;
@@ -91,7 +96,7 @@ public class ChatRoomController {
               + "- size 기본 30, 최대 100(넘으면 100)\n\n"
               + "에러: CHAT_001(없는 방), AUTH_005(두 밴드의 멤버가 아님)")
   @GetMapping("/{roomId}/messages")
-  public ApiResponse<ChatMessageListResponse> list(
+  public ApiResponse<ChatMessageListResponse> listMessages(
       @PathVariable Long roomId,
       @Parameter(description = "이 id보다 이전 메시지. 없으면 최신부터") @RequestParam(required = false)
           Long before,
@@ -122,6 +127,32 @@ public class ChatRoomController {
   public ApiResponse<ChatMessageResponse> reject(
       @PathVariable Long roomId, @AuthenticationPrincipal Long userId) {
     return ApiResponse.success(chatInquiryAnswerService.reject(roomId, userId));
+  }
+
+  @Operation(
+      summary = "메시지함 (채팅방 목록)",
+      description =
+          "내 밴드가 참여한 채팅방을 최근 활동순(마지막 메시지, 없으면 방을 만든 시각)으로 돌려준다.\n\n"
+              + "- direction: RECEIVED 받은 문의, SENT 보낸 문의\n"
+              + "- counterpartBand: 상대 밴드\n"
+              + "- page는 1부터(1보다 작으면 1)·최대 10000, size 기본 20·최대 100(넘으면 100)\n\n"
+              + "**안 읽은 수·알림 끄기·나가기·탭 필터는 아직 없다**")
+  @GetMapping
+  public ApiResponse<PageResponse<ChatRoomSummaryResponse>> listRooms(
+      @Parameter(description = "페이지(1부터, 최대 10000)")
+          @RequestParam(defaultValue = "1")
+          @Max(value = 10000, message = "페이지는 10000 이하여야 합니다.")
+          int page,
+      @Parameter(description = "페이지 크기(기본 20, 최대 100)") @RequestParam(defaultValue = "20") int size,
+      @AuthenticationPrincipal Long userId) {
+    return ApiResponse.success(chatRoomService.list(userId, Math.max(page, 1), roomPageSize(size)));
+  }
+
+  private static int roomPageSize(int size) {
+    if (size < 1) {
+      return DEFAULT_ROOM_PAGE_SIZE;
+    }
+    return Math.min(size, MAX_ROOM_PAGE_SIZE);
   }
 
   private static int pageSize(int size) {

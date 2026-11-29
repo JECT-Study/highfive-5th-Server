@@ -3,7 +3,10 @@ package com.ject.highfive.chat.repository;
 import com.ject.highfive.chat.entity.ChatRoom;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -30,4 +33,15 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
   // findForUpdate…의 ForUpdate는 Spring Data가 무시하는 부분으로, 락 없는 findById와 이름으로 구분한다
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<ChatRoom> findForUpdateById(Long id);
+
+  // 메시지함. 내 밴드가 공고 쪽이든 문의 쪽이든 참여한 방. 메시지가 없는 방은 만든 시각으로 정렬한다
+  @Query(
+      value =
+          "select r from ChatRoom r"
+              + " where r.targetBandId in :bandIds or r.inquirerBandId in :bandIds"
+              + " order by coalesce(r.lastMessageAt, r.createdAt) desc, r.id desc",
+      countQuery =
+          "select count(r) from ChatRoom r"
+              + " where r.targetBandId in :bandIds or r.inquirerBandId in :bandIds")
+  Page<ChatRoom> findVisibleRooms(@Param("bandIds") Collection<Long> bandIds, Pageable pageable);
 }
