@@ -1,5 +1,6 @@
 package com.ject.highfive.chat.controller;
 
+import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -7,7 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.ject.highfive.concert.entity.Concert;
+import com.ject.highfive.concert.entity.ConcertTeam;
+import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.support.ConcertFixture;
@@ -36,9 +40,14 @@ class ChatApiTest {
   private static final Long OUTSIDER_USER = 4L;
 
   @Autowired MockMvc mockMvc;
+
   @Autowired JwtTokenProvider jwtTokenProvider;
+
   @Autowired ConcertRepository concertRepository;
+
   @Autowired RecruitPostRepository recruitPostRepository;
+
+  @Autowired ConcertTeamRepository concertTeamRepository;
 
   private Long savedPostId() {
     Concert concert = concertRepository.save(ConcertFixture.concert());
@@ -216,5 +225,109 @@ class ChatApiTest {
                 .header(HttpHeaders.AUTHORIZATION, bearer(INQUIRER_USER)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("CHAT_001"));
+  }
+
+  @Test
+  @DisplayName("수락하면 문의한 밴드가 참여 팀이 되고, 수락 시스템 메시지가 남는다")
+  void accept() throws Exception {
+    Inquiry inquiry = newInquiry();
+
+    answer(HOST_USER, inquiry.roomId(), "accept")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.type").value("SYSTEM"))
+        .andExpect(jsonPath("$.data.systemType").value("ACCEPTED"))
+        .andExpect(jsonPath("$.data.senderUserId").doesNotExist());
+
+    ConcertTeam team =
+        concertTeamRepository
+            .findByConcertIdAndBandId(inquiry.concertId(), INQUIRER_BAND)
+            .orElseThrow();
+    assertThat(team.getStatus()).isEqualTo(ConcertTeamStatus.JOINED);
+    assertThat(team.getLineupOrder()).isNull();
+
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", inquiry.roomId())
+                .header(HttpHeaders.AUTHORIZATION, bearer(HOST_USER)))
+        .andExpect(jsonPath("$.data.inquiryStatus").value("ACCEPTED"))
+        .andExpect(jsonPath("$.data.canAnswer").value(false));
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}/messages", inquiry.roomId())
+                .header(HttpHeaders.AUTHORIZATION, bearer(INQUIRER_USER)))
+        .andExpect(jsonPath("$.data.messages[0].systemType").value("ACCEPTED"));
+  }
+
+  @Test
+  @DisplayName("거절하면 거절 시스템 메시지만 남고 참여 팀은 생기지 않는다")
+  void reject() throws Exception {
+    Inquiry inquiry = newInquiry();
+
+    answer(HOST_USER, inquiry.roomId(), "reject")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.systemType").value("REJECTED"));
+
+    assertThat(concertTeamRepository.findByConcertIdAndBandId(inquiry.concertId(), INQUIRER_BAND))
+        .isEmpty();
+  }
+
+  @Test
+  @DisplayName("이미 답한 문의는 다시 수락·거절할 수 없다 (409 CHAT_003)")
+  void alreadyAnswered() throws Exception {
+    Long roomId = newInquiry().roomId();
+    answer(HOST_USER, roomId, "accept").andExpect(status().isOk());
+
+    answer(HOST_USER, roomId, "accept")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHAT_003"));
+    answer(HOST_USER, roomId, "reject")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHAT_003"));
+  }
+
+  @Test
+  @DisplayName("공고 밴드의 대표자가 아니면 수락·거절할 수 없다 (403)")
+  void onlyTargetLeaderAnswers() throws Exception {
+    Long roomId = newInquiry().roomId();
+
+    answer(INQUIRER_USER, roomId, "accept").andExpect(status().isForbidden());
+    answer(OUTSIDER_USER, roomId, "reject").andExpect(status().isForbidden());
+  }
+
+  @Test
+  @DisplayName("예전에 나간 밴드를 수락하면 같은 참여 팀 행으로 다시 합류한다")
+  void acceptRejoins() throws Exception {
+    Inquiry inquiry = newInquiry();
+    Concert concert = concertRepository.findById(inquiry.concertId()).orElseThrow();
+    ConcertTeam left =
+        concertTeamRepository.save(
+            ConcertTeam.builder().concert(concert).bandId(INQUIRER_BAND).build());
+    left.leave();
+    concertTeamRepository.save(left);
+
+    answer(HOST_USER, inquiry.roomId(), "accept").andExpect(status().isOk());
+
+    ConcertTeam rejoined =
+        concertTeamRepository
+            .findByConcertIdAndBandId(inquiry.concertId(), INQUIRER_BAND)
+            .orElseThrow();
+    assertThat(rejoined.getId()).isEqualTo(left.getId());
+    assertThat(rejoined.getStatus()).isEqualTo(ConcertTeamStatus.JOINED);
+  }
+
+  private record Inquiry(Long roomId, Long concertId) {}
+
+  private Inquiry newInquiry() throws Exception {
+    Concert concert = concertRepository.save(ConcertFixture.concert());
+    Long postId = recruitPostRepository.save(RecruitPostFixture.recruitPost(concert)).getId();
+    Long roomId =
+        longAt(inquire(INQUIRER_USER, postId, INQUIRER_BAND).andReturn(), "$.data.chatRoomId");
+    return new Inquiry(roomId, concert.getId());
+  }
+
+  private ResultActions answer(Long userId, Long roomId, String action) throws Exception {
+    return mockMvc.perform(
+        post("/api/v1/chat-rooms/{roomId}/{action}", roomId, action)
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId)));
   }
 }

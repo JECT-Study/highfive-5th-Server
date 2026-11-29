@@ -5,6 +5,7 @@ import com.ject.highfive.chat.dto.ChatMessageResponse;
 import com.ject.highfive.chat.dto.ChatMessageSendRequest;
 import com.ject.highfive.chat.entity.ChatMessage;
 import com.ject.highfive.chat.entity.ChatRoom;
+import com.ject.highfive.chat.entity.SystemMessageType;
 import com.ject.highfive.chat.exception.ChatErrorCode;
 import com.ject.highfive.chat.repository.ChatMessageRepository;
 import com.ject.highfive.chat.repository.ChatRoomRepository;
@@ -81,5 +82,13 @@ public class ChatMessageService {
             .toList();
     return userRepository.findAllById(senderIds).stream()
         .collect(Collectors.toMap(User::getId, Function.identity()));
+  }
+
+  // 수락·거절 안내 같은 시스템 메시지. 부른 쪽 트랜잭션 안에서 저장한다
+  @Transactional
+  public ChatMessageResponse saveSystem(ChatRoom room, SystemMessageType type) {
+    ChatMessage message = chatMessageRepository.save(ChatMessage.system(room, type));
+    chatRoomRepository.updateLastMessage(room.getId(), message.getId(), message.getCreatedAt());
+    return ChatMessageResponse.of(message, null);
   }
 }

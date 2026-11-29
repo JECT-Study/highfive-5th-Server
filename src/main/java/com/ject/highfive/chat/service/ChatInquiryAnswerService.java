@@ -1,0 +1,68 @@
+package com.ject.highfive.chat.service;
+
+import com.ject.highfive.chat.dto.ChatMessageResponse;
+import com.ject.highfive.chat.entity.ChatRoom;
+import com.ject.highfive.chat.entity.SystemMessageType;
+import com.ject.highfive.chat.exception.ChatErrorCode;
+import com.ject.highfive.chat.repository.ChatRoomRepository;
+import com.ject.highfive.concert.entity.Concert;
+import com.ject.highfive.concert.entity.ConcertTeam;
+import com.ject.highfive.concert.exception.ConcertErrorCode;
+import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.concert.repository.ConcertTeamRepository;
+import com.ject.highfive.global.exception.BusinessException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 문의 수락·거절 (JECT-82, 수락과 자동 합류). 공고를 올린 밴드의 현재 대표자만 할 수 있다
+@Service
+@RequiredArgsConstructor
+public class ChatInquiryAnswerService {
+
+  private final ChatRoomRepository chatRoomRepository;
+  private final ConcertRepository concertRepository;
+  private final ConcertTeamRepository concertTeamRepository;
+  private final ChatAccessChecker chatAccessChecker;
+  private final ChatMessageService chatMessageService;
+
+  // 수락하면 문의한 밴드가 공연의 참여 팀이 된다. 모집 팀 수가 찼는지는 아직 보지 않는다 (기획 확인 후)
+  @Transactional
+  public ChatMessageResponse accept(Long roomId, Long userId) {
+    ChatRoom room = findRoomForUpdate(roomId, userId);
+    room.accept();
+    // 공연 수정(모집 팀 수 확인)과 차례로 처리되도록 공연도 잠근다 (의사결정 D12)
+    Concert concert =
+        concertRepository
+            .findByIdAndDeletedAtIsNull(room.getConcertId())
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    concertTeamRepository
+        .findByConcertIdAndBandId(concert.getId(), room.getInquirerBandId())
+        .ifPresentOrElse(
+            ConcertTeam::rejoin,
+            () ->
+                concertTeamRepository.save(
+                    ConcertTeam.builder()
+                        .concert(concert)
+                        .bandId(room.getInquirerBandId())
+                        .build()));
+    return chatMessageService.saveSystem(room, SystemMessageType.ACCEPTED);
+  }
+
+  @Transactional
+  public ChatMessageResponse reject(Long roomId, Long userId) {
+    ChatRoom room = findRoomForUpdate(roomId, userId);
+    room.reject();
+    return chatMessageService.saveSystem(room, SystemMessageType.REJECTED);
+  }
+
+  // 권한을 상태보다 먼저 본다. 대표자가 아니면 이미 답한 문의여도 403이다
+  private ChatRoom findRoomForUpdate(Long roomId, Long userId) {
+    ChatRoom room =
+        chatRoomRepository
+            .findForUpdateById(roomId)
+            .orElseThrow(() -> new BusinessException(ChatErrorCode.ROOM_NOT_FOUND));
+    chatAccessChecker.checkTargetLeader(room, userId);
+    return room;
+  }
+}

@@ -1,9 +1,11 @@
 package com.ject.highfive.chat.repository;
 
 import com.ject.highfive.chat.entity.ChatRoom;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -23,4 +25,9 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
       @Param("roomId") Long roomId,
       @Param("messageId") Long messageId,
       @Param("createdAt") LocalDateTime createdAt);
+
+  // 수락·거절이 동시에 오면 차례로 처리한다. 뒤 요청은 앞 요청이 바꾼 상태를 보고 CHAT_003이 된다.
+  // findForUpdate…의 ForUpdate는 Spring Data가 무시하는 부분으로, 락 없는 findById와 이름으로 구분한다
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  Optional<ChatRoom> findForUpdateById(Long id);
 }

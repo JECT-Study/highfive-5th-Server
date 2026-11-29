@@ -6,6 +6,7 @@ import com.ject.highfive.chat.dto.ChatMessageSendRequest;
 import com.ject.highfive.chat.dto.ChatRoomDetailResponse;
 import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.dto.InquiryCreateResponse;
+import com.ject.highfive.chat.service.ChatInquiryAnswerService;
 import com.ject.highfive.chat.service.ChatMessageService;
 import com.ject.highfive.chat.service.ChatRoomService;
 import com.ject.highfive.global.common.response.ApiResponse;
@@ -26,7 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "채팅", description = "문의 채팅방 만들기·상세, 메시지 보내기·조회")
+@Tag(name = "채팅", description = "문의 채팅방 만들기·상세, 메시지 보내기·조회, 문의 수락·거절")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/chat-rooms")
@@ -37,6 +38,7 @@ public class ChatRoomController {
 
   private final ChatRoomService chatRoomService;
   private final ChatMessageService chatMessageService;
+  private final ChatInquiryAnswerService chatInquiryAnswerService;
 
   @Operation(
       summary = "공고 문의하기",
@@ -96,6 +98,30 @@ public class ChatRoomController {
       @Parameter(description = "가져올 개수(기본 30, 최대 100)") @RequestParam(defaultValue = "30") int size,
       @AuthenticationPrincipal Long userId) {
     return ApiResponse.success(chatMessageService.list(roomId, userId, before, pageSize(size)));
+  }
+
+  @Operation(
+      summary = "문의 수락",
+      description =
+          "문의한 밴드를 공연의 참여 팀으로 추가하고, 채팅방에 수락 시스템 메시지(ACCEPTED)를 남긴다. "
+              + "응답은 그 시스템 메시지다. 클라이언트는 합동공연 페이지 바로가기를 함께 보여 준다.\n\n"
+              + "에러: CHAT_001(없는 방), AUTH_005(공고 밴드의 대표자가 아님), "
+              + "CHAT_003(이미 수락·거절함), CONCERT_001(공연이 삭제됨)")
+  @PostMapping("/{roomId}/accept")
+  public ApiResponse<ChatMessageResponse> accept(
+      @PathVariable Long roomId, @AuthenticationPrincipal Long userId) {
+    return ApiResponse.success(chatInquiryAnswerService.accept(roomId, userId));
+  }
+
+  @Operation(
+      summary = "문의 거절",
+      description =
+          "채팅방에 거절 시스템 메시지(REJECTED)를 남긴다. 응답은 그 시스템 메시지다.\n\n"
+              + "에러: CHAT_001(없는 방), AUTH_005(공고 밴드의 대표자가 아님), CHAT_003(이미 수락·거절함)")
+  @PostMapping("/{roomId}/reject")
+  public ApiResponse<ChatMessageResponse> reject(
+      @PathVariable Long roomId, @AuthenticationPrincipal Long userId) {
+    return ApiResponse.success(chatInquiryAnswerService.reject(roomId, userId));
   }
 
   private static int pageSize(int size) {
