@@ -17,6 +17,7 @@ import com.ject.highfive.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -116,6 +117,59 @@ class BandRepositoryTest {
             bandMemberRepository.existsByUserIdAndStatusAndBandStatus(
                 user.getId() + 1, BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
         .isFalse();
+  }
+
+  @Test
+  @DisplayName("내 밴드 조회: 합류 시각 순이고, 나간 밴드·삭제된 밴드는 빠진다")
+  void myBandsQuery() {
+    User user = userRepository.saveAndFlush(User.signUp());
+    LocalDateTime base = LocalDateTime.of(2026, 11, 1, 9, 0);
+    // 저장 순서와 합류 시각을 일부러 반대로 둔다
+    Band later = bandRepository.saveAndFlush(band("나중밴드", "NNNN"));
+    bandMemberRepository.saveAndFlush(BandMember.member(later, user, base.plusDays(2)));
+    Band earlier = bandRepository.saveAndFlush(band("먼저밴드", "PPPP"));
+    bandMemberRepository.saveAndFlush(BandMember.leader(earlier, user, base));
+    Band left = bandRepository.saveAndFlush(band("나간밴드", "QQQQ"));
+    BandMember leftMembership =
+        bandMemberRepository.saveAndFlush(BandMember.member(left, user, base.plusDays(1)));
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        leftMembership, "status", BandMemberStatus.LEFT);
+    bandMemberRepository.saveAndFlush(leftMembership);
+    Band deleted = band("지운밴드2", "RRRR");
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        deleted, "status", BandStatus.DELETED);
+    bandRepository.saveAndFlush(deleted);
+    bandMemberRepository.saveAndFlush(BandMember.member(deleted, user, base.plusDays(3)));
+
+    assertThat(
+            bandMemberRepository.findMyBands(
+                user.getId(), BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
+        .extracting(member -> member.getBand().getName())
+        .containsExactly("먼저밴드", "나중밴드");
+  }
+
+  @Test
+  @DisplayName("내 밴드 조회: 합류 시각이 같으면 행 순서, 다른 회원의 밴드는 빠지고 밴드는 함께 읽힌다")
+  void myBandsTieBreakIsolationAndFetch() {
+    User user = userRepository.saveAndFlush(User.signUp());
+    User other = userRepository.saveAndFlush(User.signUp());
+    LocalDateTime sameTime = LocalDateTime.of(2026, 11, 1, 9, 0);
+    Band first = bandRepository.saveAndFlush(band("첫밴드", "SSSS"));
+    bandMemberRepository.saveAndFlush(BandMember.member(first, user, sameTime));
+    Band second = bandRepository.saveAndFlush(band("둘째밴드", "TTTT"));
+    bandMemberRepository.saveAndFlush(BandMember.member(second, user, sameTime));
+    Band othersBand = bandRepository.saveAndFlush(band("남의밴드", "UUUU"));
+    bandMemberRepository.saveAndFlush(BandMember.leader(othersBand, other, sameTime));
+    // 영속성 컨텍스트를 비워, 밴드가 조회 쿼리에서 함께 읽혔는지 확인한다
+    entityManager.clear();
+
+    var myBands =
+        bandMemberRepository.findMyBands(user.getId(), BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
+
+    assertThat(myBands).allMatch(member -> Hibernate.isInitialized(member.getBand()));
+    assertThat(myBands)
+        .extracting(member -> member.getBand().getName())
+        .containsExactly("첫밴드", "둘째밴드");
   }
 
   @Test
