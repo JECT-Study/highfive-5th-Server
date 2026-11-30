@@ -3,9 +3,11 @@ package com.ject.highfive.concert.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
+import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.MySqlRepositoryTest;
 import java.util.Collection;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,9 +25,31 @@ class ConcertTeamRepositoryTest {
 
   @Autowired ConcertRepository concertRepository;
   @Autowired ConcertTeamRepository concertTeamRepository;
+  @Autowired BandRepository bandRepository;
+
+  // 테스트가 쓰는 밴드 id. 주최 밴드 하나와 참여 팀 밴드 다섯
+  private record Bands(Long host, Long team1, Long team2, Long team3, Long team4, Long team5) {}
+
+  private Bands bands;
+
+  @BeforeEach
+  void saveBands() {
+    bands =
+        new Bands(
+            savedBandId(),
+            savedBandId(),
+            savedBandId(),
+            savedBandId(),
+            savedBandId(),
+            savedBandId());
+  }
+
+  private Long savedBandId() {
+    return bandRepository.saveAndFlush(BandFixture.band()).getId();
+  }
 
   private Concert savedConcert() {
-    return concertRepository.saveAndFlush(ConcertFixture.concert());
+    return concertRepository.saveAndFlush(ConcertFixture.concert(bands.host()));
   }
 
   private ConcertTeam savedTeam(Concert concert, Long bandId) {
@@ -41,17 +66,17 @@ class ConcertTeamRepositoryTest {
   @DisplayName("합류 수에서 주최 팀, 나간 팀, 강퇴된 팀, 다른 공연의 팀은 빠진다")
   void countJoinedGuestTeams() {
     Concert concert = savedConcert();
-    savedTeam(concert, ConcertFixture.HOST_BAND_ID);
-    savedTeam(concert, 11L);
-    savedTeam(concert, 12L);
-    savedTeam(concert, 13L).leave();
-    savedTeam(concert, 14L).kick();
-    savedTeam(savedConcert(), 11L);
+    savedTeam(concert, bands.host());
+    savedTeam(concert, bands.team1());
+    savedTeam(concert, bands.team2());
+    savedTeam(concert, bands.team3()).leave();
+    savedTeam(concert, bands.team4()).kick();
+    savedTeam(savedConcert(), bands.team1());
     concertTeamRepository.flush();
 
     assertThat(
             concertTeamRepository.countByConcertIdAndStatusAndBandIdNot(
-                concert.getId(), ConcertTeamStatus.JOINED, ConcertFixture.HOST_BAND_ID))
+                concert.getId(), ConcertTeamStatus.JOINED, bands.host()))
         .isEqualTo(2);
   }
 
@@ -59,15 +84,15 @@ class ConcertTeamRepositoryTest {
   @DisplayName("공연별 합류 팀 수는 주최 팀·나간 팀·강퇴된 팀을 빼고 세며, 팀이 없는 공연은 결과에 없다")
   void countGuestTeamsByConcertIds() {
     Concert first = savedConcert();
-    savedTeam(first, ConcertFixture.HOST_BAND_ID);
-    savedTeam(first, 11L);
-    savedTeam(first, 12L);
-    savedTeam(first, 13L).leave();
-    savedTeam(first, 14L).kick();
+    savedTeam(first, bands.host());
+    savedTeam(first, bands.team1());
+    savedTeam(first, bands.team2());
+    savedTeam(first, bands.team3()).leave();
+    savedTeam(first, bands.team4()).kick();
     Concert second = savedConcert();
-    savedTeam(second, 11L);
+    savedTeam(second, bands.team1());
     Concert empty = savedConcert();
-    savedTeam(savedConcert(), 15L); // 목록에 없는 공연
+    savedTeam(savedConcert(), bands.team5()); // 목록에 없는 공연
     concertTeamRepository.flush();
 
     Map<Long, Long> counts =
@@ -87,30 +112,31 @@ class ConcertTeamRepositoryTest {
   void findLineupJoinedOnly() {
     Concert concert = savedConcert();
     // 선언과 사용 사이가 멀어 Checkstyle(VariableDeclarationUsageDistance)을 피하려고 final
-    final ConcertTeam host = savedTeam(concert, ConcertFixture.HOST_BAND_ID, 1);
-    final ConcertTeam guest = savedTeam(concert, 11L, 2);
-    savedTeam(concert, 12L, 3).leave();
-    savedTeam(concert, 13L, 4).kick();
-    savedTeam(savedConcert(), 11L, 1);
+    final ConcertTeam hostTeam = savedTeam(concert, bands.host(), 1);
+    final ConcertTeam guest = savedTeam(concert, bands.team1(), 2);
+    savedTeam(concert, bands.team2(), 3).leave();
+    savedTeam(concert, bands.team3(), 4).kick();
+    savedTeam(savedConcert(), bands.team1(), 1);
     concertTeamRepository.flush();
 
     assertThat(concertTeamRepository.findLineup(concert.getId(), ConcertTeamStatus.JOINED))
         .extracting(ConcertTeam::getId)
-        .containsExactly(host.getId(), guest.getId());
+        .containsExactly(hostTeam.getId(), guest.getId());
   }
 
   @Test
   @DisplayName("라인업은 순서 번호 오름차순이고, 번호가 없는 팀은 뒤에 저장 순서(id)로 나온다")
   void findLineupNullsLast() {
     Concert concert = savedConcert();
-    final ConcertTeam noOrderFirst = savedTeam(concert, 11L);
-    final ConcertTeam second = savedTeam(concert, 12L, 2);
-    final ConcertTeam noOrderSecond = savedTeam(concert, 13L);
-    final ConcertTeam host = savedTeam(concert, ConcertFixture.HOST_BAND_ID, 1);
+    final ConcertTeam noOrderFirst = savedTeam(concert, bands.team1());
+    final ConcertTeam second = savedTeam(concert, bands.team2(), 2);
+    final ConcertTeam noOrderSecond = savedTeam(concert, bands.team3());
+    final ConcertTeam hostTeam = savedTeam(concert, bands.host(), 1);
 
     assertThat(concertTeamRepository.findLineup(concert.getId(), ConcertTeamStatus.JOINED))
         .extracting(ConcertTeam::getId)
-        .containsExactly(host.getId(), second.getId(), noOrderFirst.getId(), noOrderSecond.getId());
+        .containsExactly(
+            hostTeam.getId(), second.getId(), noOrderFirst.getId(), noOrderSecond.getId());
   }
 
   private List<Long> joinedBandIds(Concert concert, Collection<Long> bandIds) {
@@ -126,17 +152,18 @@ class ConcertTeamRepositoryTest {
   @DisplayName("밴드 중 이 공연의 JOINED 팀만 찾고 나간 팀·강퇴된 팀·다른 공연의 팀은 뺀다")
   void findJoinedTeamsOfBands() {
     Concert concert = savedConcert();
-    savedTeam(concert, 11L);
-    savedTeam(concert, 12L);
-    savedTeam(concert, 13L).leave();
-    savedTeam(concert, 14L).kick();
-    savedTeam(savedConcert(), 15L);
+    savedTeam(concert, bands.team1());
+    savedTeam(concert, bands.team2());
+    savedTeam(concert, bands.team3()).leave();
+    savedTeam(concert, bands.team4()).kick();
+    savedTeam(savedConcert(), bands.team5());
     concertTeamRepository.flush();
 
-    assertThat(joinedBandIds(concert, Set.of(11L, 12L, 99L))).containsExactly(11L, 12L);
-    assertThat(joinedBandIds(concert, Set.of(13L))).isEmpty();
-    assertThat(joinedBandIds(concert, Set.of(14L))).isEmpty();
-    assertThat(joinedBandIds(concert, Set.of(15L))).isEmpty();
-    assertThat(joinedBandIds(concert, Set.of(99L))).isEmpty();
+    assertThat(joinedBandIds(concert, Set.of(bands.team1(), bands.team2(), 0L)))
+        .containsExactly(bands.team1(), bands.team2());
+    assertThat(joinedBandIds(concert, Set.of(bands.team3()))).isEmpty();
+    assertThat(joinedBandIds(concert, Set.of(bands.team4()))).isEmpty();
+    assertThat(joinedBandIds(concert, Set.of(bands.team5()))).isEmpty();
+    assertThat(joinedBandIds(concert, Set.of(0L))).isEmpty();
   }
 }

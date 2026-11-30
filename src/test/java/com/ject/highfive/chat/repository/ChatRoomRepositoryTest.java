@@ -19,9 +19,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.context.jdbc.Sql;
 
 // Flyway(V4)를 적용한 MySQL에 ddl-auto=validate로 뜨므로, 통과하면 SQL과 엔티티가 맞는 것이다
+// V6의 공연 주최 밴드 FK 때문에 주최 밴드 3을 SQL로 넣는다 (JECT-253). 채팅을 실제 밴드로 바꿀 때 지운다
 @MySqlRepositoryTest
+@Sql("/sql/chat-host-band.sql")
 class ChatRoomRepositoryTest {
 
   private static final Long INQUIRER_BAND_ID = 2L;
