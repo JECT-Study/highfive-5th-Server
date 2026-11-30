@@ -115,6 +115,35 @@ class BandRepositoryTest {
   }
 
   @Test
+  @DisplayName("내 밴드 조회: 합류 시각 순이고, 나간 밴드·삭제된 밴드는 빠진다")
+  void myBandsQuery() {
+    User user = userRepository.saveAndFlush(User.signUp());
+    LocalDateTime base = LocalDateTime.of(2026, 11, 1, 9, 0);
+    // 저장 순서와 합류 시각을 일부러 반대로 둔다
+    Band later = bandRepository.saveAndFlush(band("나중밴드", "NNNN"));
+    bandMemberRepository.saveAndFlush(BandMember.member(later, user, base.plusDays(2)));
+    Band earlier = bandRepository.saveAndFlush(band("먼저밴드", "PPPP"));
+    bandMemberRepository.saveAndFlush(BandMember.leader(earlier, user, base));
+    Band left = bandRepository.saveAndFlush(band("나간밴드", "QQQQ"));
+    BandMember leftMembership =
+        bandMemberRepository.saveAndFlush(BandMember.member(left, user, base.plusDays(1)));
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        leftMembership, "status", BandMemberStatus.LEFT);
+    bandMemberRepository.saveAndFlush(leftMembership);
+    Band deleted = band("지운밴드2", "RRRR");
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        deleted, "status", BandStatus.DELETED);
+    bandRepository.saveAndFlush(deleted);
+    bandMemberRepository.saveAndFlush(BandMember.member(deleted, user, base.plusDays(3)));
+
+    assertThat(
+            bandMemberRepository.findAllByUserIdAndStatusAndBandStatusOrderByJoinedAtAscIdAsc(
+                user.getId(), BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
+        .extracting(member -> member.getBand().getName())
+        .containsExactly("먼저밴드", "나중밴드");
+  }
+
+  @Test
   @DisplayName("방 코드 합류 조회: 대소문자를 구분하고 삭제된 밴드의 코드는 찾지 않는다")
   void findByInviteCodeForJoin() {
     bandRepository.saveAndFlush(band("합류밴드", "GGGG"));

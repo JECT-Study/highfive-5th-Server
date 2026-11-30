@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "밴드", description = "밴드 생성·방 코드 합류")
+@Tag(name = "밴드", description = "밴드 생성·방 코드 합류·내 밴드")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/bands")
