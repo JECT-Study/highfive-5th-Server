@@ -1,6 +1,5 @@
 package com.ject.highfive.band.entity;
 
-import com.ject.highfive.code.entity.PositionCode;
 import com.ject.highfive.global.common.entity.BaseTimeEntity;
 import com.ject.highfive.user.entity.User;
 import jakarta.persistence.Column;
@@ -20,7 +19,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-// 회원과 밴드를 잇는 소속 + 역할(대표자/팀원) + 밴드 안 파트. 합동공연·티켓·채팅 권한 판단의 시작점
+// 회원과 밴드를 잇는 소속 + 역할(대표자/팀원). 합동공연·티켓·채팅 권한 판단의 시작점
+// 팀원 파트는 따로 두지 않고 개인 프로필 포지션을 보여 준다 (결정 #92)
 @Getter
 @Entity
 @Table(
@@ -49,11 +49,6 @@ public class BandMember extends BaseTimeEntity {
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 10)
   private BandRole role;
-
-  // 이 밴드에서 맡은 파트. 대표자가 지정하고 지정 전에는 null (개인 프로필 포지션과 별개)
-  @Enumerated(EnumType.STRING)
-  @Column(name = "position_code", length = 20)
-  private PositionCode positionCode;
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 10)
@@ -88,14 +83,13 @@ public class BandMember extends BaseTimeEntity {
   }
 
   // 나갔던 밴드에 방 코드로 다시 합류하면 새 행 대신 이 행을 팀원으로 되돌린다.
-  // 예전 역할·파트는 이어지지 않는다 (대표자였어도 위임 후 나갔으므로 팀원으로 돌아온다)
+  // 예전 역할은 이어지지 않는다 (대표자였어도 위임 후 나갔으므로 팀원으로 돌아온다)
   public void rejoin(LocalDateTime joinedAt) {
     // 소속 중인 행에 부르면 대표자가 조용히 팀원으로 바뀌므로 막는다 (합류 서비스는 먼저 BAND_003으로 거른다)
     if (isActive()) {
       throw new IllegalStateException("이미 소속 중인 회원은 다시 합류할 수 없습니다.");
     }
     this.role = BandRole.MEMBER;
-    this.positionCode = null;
     this.status = BandMemberStatus.ACTIVE;
     this.joinedAt = joinedAt;
     this.leftAt = null;

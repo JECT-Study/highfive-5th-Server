@@ -3,7 +3,6 @@ package com.ject.highfive.band.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.matchesPattern;
-import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -42,7 +41,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
-// 밴드 생성·이름 확인을 실제 DB(H2)까지 거쳐 확인한다. 테스트끼리 DB를 공유하므로 이름은 테스트마다 다르게 만든다
+// 밴드 생성을 실제 DB(H2)까지 거쳐 확인한다
 @SpringBootTest
 @AutoConfigureMockMvc
 class BandApiTest {
@@ -83,7 +82,7 @@ class BandApiTest {
     body.put("careerLevel", "Y1_TO_3");
     body.put("memberCount", 4);
     body.put("regionCode", "SEOUL");
-    body.put("introduction", "  ");
+    body.put("introduction", "  주말마다 합주해요 ");
     body.put("profileImageUrl", null);
     return body;
   }
@@ -94,13 +93,6 @@ class BandApiTest {
             .header(HttpHeaders.AUTHORIZATION, bearer(userId))
             .contentType(MediaType.APPLICATION_JSON)
             .content(JSON.writeValueAsString(body)));
-  }
-
-  private ResultActions checkName(Long userId, String name) throws Exception {
-    return mockMvc.perform(
-        get("/api/v1/bands/name-availability")
-            .header(HttpHeaders.AUTHORIZATION, bearer(userId))
-            .param("name", name));
   }
 
   @Test
@@ -125,13 +117,12 @@ class BandApiTest {
 
     Band band = bandRepository.findById(bandId).orElseThrow();
     assertThat(band.getStatus()).isEqualTo(BandStatus.ACTIVE);
-    assertThat(band.getActiveName()).isEqualTo(name);
     assertThat(band.getCareerLevel()).isEqualTo(CareerLevel.Y1_TO_3);
     assertThat(band.getDeclaredMemberCount()).isEqualTo(4);
     assertThat(band.getRegionCode()).isEqualTo(RegionCode.SEOUL);
     assertThat(band.getCreatedByUserId()).isEqualTo(userId);
-    // 공백만 보낸 소개·보내지 않은 사진은 null로 저장한다
-    assertThat(band.getIntroduction()).isNull();
+    // 소개는 앞뒤 공백을 지워 저장하고, 보내지 않은 사진은 null로 저장한다
+    assertThat(band.getIntroduction()).isEqualTo("주말마다 합주해요");
     assertThat(band.getProfileImageUrl()).isNull();
 
     assertThat(bandMemberRepository.findAll())
@@ -151,14 +142,12 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("살아 있는 밴드와 같은 이름이면 409 BAND_001")
-  void duplicateNameIsConflict() throws Exception {
+  @DisplayName("다른 밴드와 이름이 같아도 만들 수 있다 (결정 #90)")
+  void sameNameIsAllowed() throws Exception {
     String name = uniqueName();
     create(newUserWithProfile(), body(name)).andExpect(status().isCreated());
 
-    create(newUserWithProfile(), body(name))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("BAND_001"));
+    create(newUserWithProfile(), body(name)).andExpect(status().isCreated());
   }
 
   @Test
@@ -176,33 +165,62 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("이름 확인: 사용 가능(1자 포함), 이미 있음, 길이·문자 오류를 200 + 사유로 알려 준다")
-  void nameAvailability() throws Exception {
-    Long userId = newUserWithProfile();
-    String taken = uniqueName();
-    create(userId, body(taken)).andExpect(status().isCreated());
+  @DisplayName("이름은 공백 포함 20자까지 되고, 앞뒤 공백은 지워 저장한다")
+  void nameAllowsSpacesUpTo20() throws Exception {
+    String twenty = "가나다라마바사아자 ABCDEFGHI1";
+    assertThat(twenty).hasSize(20);
+    create(newUserWithProfile(), body(twenty))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.name").value(twenty));
 
-    checkName(userId, uniqueName())
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.available").value(true))
-        .andExpect(jsonPath("$.data.reason").value(nullValue()));
-    checkName(userId, "갈").andExpect(jsonPath("$.data.available").value(true));
-    checkName(userId, taken).andExpect(jsonPath("$.data.reason").value("DUPLICATED"));
-    checkName(userId, "열한글자짜리밴드이름임").andExpect(jsonPath("$.data.reason").value("INVALID_LENGTH"));
-    checkName(userId, "").andExpect(jsonPath("$.data.reason").value("INVALID_LENGTH"));
-    checkName(userId, "   ").andExpect(jsonPath("$.data.reason").value("INVALID_LENGTH"));
-    checkName(userId, "새벽 세시").andExpect(jsonPath("$.data.reason").value("INVALID_CHARACTER"));
+    MvcResult result =
+        create(newUserWithProfile(), body(" 새벽 세시 "))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.name").value("새벽 세시"))
+            .andReturn();
+
+    long bandId =
+        JSON.readTree(result.getResponse().getContentAsString()).at("/data/bandId").asLong();
+    assertThat(bandRepository.findById(bandId).orElseThrow().getName()).isEqualTo("새벽 세시");
   }
 
   @Test
-  @DisplayName("이름 확인에 name 파라미터가 없으면 COMMON_004")
-  void nameAvailabilityRequiresName() throws Exception {
-    mockMvc
-        .perform(
-            get("/api/v1/bands/name-availability")
-                .header(HttpHeaders.AUTHORIZATION, bearer(newUserWithProfile())))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("COMMON_004"));
+  @DisplayName("이름이 공백만이거나 20자를 넘거나 특수문자·이모지가 있으면 COMMON_004")
+  void invalidNameIsBadRequest() throws Exception {
+    Long userId = newUserWithProfile();
+    String[] names = {
+      null, "", "   ", "가".repeat(21), "새벽-세시", "새벽세시!", "밴드😀", "새벽\t세시", "새벽\n세시", "ㅋㅋㅋ"
+    };
+    for (String name : names) {
+      create(userId, body(name))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("COMMON_004"))
+          .andExpect(jsonPath("$.errors[0].field").value("name"));
+    }
+  }
+
+  @Test
+  @DisplayName("팀원 수는 99명까지 된다 (결정 #42)")
+  void memberCountUpTo99() throws Exception {
+    Map<String, Object> body = body(uniqueName());
+    body.put("memberCount", Band.MEMBER_COUNT_MAX);
+
+    create(newUserWithProfile(), body).andExpect(status().isCreated());
+  }
+
+  @Test
+  @DisplayName("소개가 없거나 공백만이면 COMMON_004 (결정 #91)")
+  void introductionIsRequired() throws Exception {
+    Long userId = newUserWithProfile();
+    for (String introduction : new String[] {null, "", "   "}) {
+      Map<String, Object> body = body(uniqueName());
+      body.put("introduction", introduction);
+
+      create(userId, body)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("COMMON_004"))
+          .andExpect(jsonPath("$.errors[0].field").value("introduction"));
+    }
   }
 
   @Test
@@ -227,7 +245,7 @@ class BandApiTest {
   @DisplayName("팀원 수 범위·없는 지역 코드·기타 장르의 직접 입력 누락은 COMMON_004 + 필드별 사유")
   void validatesFields() throws Exception {
     Map<String, Object> body = body(uniqueName());
-    body.put("memberCount", 21);
+    body.put("memberCount", 100);
     body.put("regionCode", "MARS");
     body.put("genreCustomName", null);
 
@@ -242,7 +260,7 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("코드 목록에 활동 지역(시·도 17개)과 연주 기간(3개)이 있다")
+  @DisplayName("코드 목록에 활동 지역(시·도 17개)과 연주 기간(4개)이 있다")
   void codesIncludeRegionAndCareerLevel() throws Exception {
     mockMvc
         .perform(
@@ -254,6 +272,7 @@ class BandApiTest {
         .andExpect(jsonPath("$.data.REGION[0].code").value("SEOUL"))
         .andExpect(
             jsonPath("$.data.CAREER_LEVEL[*].code")
-                .value(org.hamcrest.Matchers.contains("UNDER_1Y", "Y1_TO_3", "OVER_3Y")));
+                .value(
+                    org.hamcrest.Matchers.contains("UNDER_1Y", "Y1_TO_3", "OVER_3Y", "OVER_5Y")));
   }
 }

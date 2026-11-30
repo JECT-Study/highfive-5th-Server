@@ -19,7 +19,6 @@ import com.ject.highfive.band.exception.BandErrorCode;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.code.entity.CareerLevel;
-import com.ject.highfive.code.entity.PositionCode;
 import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.global.config.ClockConfig;
 import com.ject.highfive.global.exception.BusinessException;
@@ -79,11 +78,10 @@ class BandJoinServiceTest {
   }
 
   @Test
-  @DisplayName("나갔던 밴드에 다시 합류하면 새 행 없이 같은 행을 팀원(ACTIVE)으로 되돌리고 예전 역할·파트는 지운다")
+  @DisplayName("나갔던 밴드에 다시 합류하면 새 행 없이 같은 행을 팀원(ACTIVE)으로 되돌리고 예전 역할은 이어지지 않는다")
   void rejoinRestoresSameRowAsMember() {
     BandMember left = BandMember.leader(band, User.signUp(), LocalDateTime.now().minusDays(30));
     ReflectionTestUtils.setField(left, "status", BandMemberStatus.LEFT);
-    ReflectionTestUtils.setField(left, "positionCode", PositionCode.DRUM);
     ReflectionTestUtils.setField(left, "leftAt", LocalDateTime.now().minusDays(1));
     given(bandMemberRepository.findByBandIdAndUserId(BAND_ID, USER_ID))
         .willReturn(Optional.of(left));
@@ -93,7 +91,6 @@ class BandJoinServiceTest {
     assertThat(left.getStatus()).isEqualTo(BandMemberStatus.ACTIVE);
     assertThat(left.getJoinedAt()).isEqualTo(NOW);
     assertThat(left.getRole()).isEqualTo(BandRole.MEMBER);
-    assertThat(left.getPositionCode()).isNull();
     assertThat(left.getLeftAt()).isNull();
     verify(bandMemberRepository, never()).saveAndFlush(any());
   }
