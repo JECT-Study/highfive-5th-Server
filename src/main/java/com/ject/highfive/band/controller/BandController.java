@@ -4,7 +4,9 @@ import com.ject.highfive.band.dto.BandCreateRequest;
 import com.ject.highfive.band.dto.BandCreateResponse;
 import com.ject.highfive.band.dto.BandJoinRequest;
 import com.ject.highfive.band.dto.BandJoinResponse;
+import com.ject.highfive.band.dto.BandProfileResponse;
 import com.ject.highfive.band.service.BandJoinService;
+import com.ject.highfive.band.service.BandProfileService;
 import com.ject.highfive.band.service.BandService;
 import com.ject.highfive.global.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,13 +15,15 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "밴드", description = "밴드 생성·방 코드 합류·내 밴드")
+@Tag(name = "밴드", description = "밴드 생성·방 코드 합류·내 밴드·밴드 프로필")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/bands")
@@ -27,6 +31,7 @@ public class BandController {
 
   private final BandService bandService;
   private final BandJoinService bandJoinService;
+  private final BandProfileService bandProfileService;
 
   @Operation(
       summary = "방 코드로 밴드 합류",
@@ -56,5 +61,19 @@ public class BandController {
       @AuthenticationPrincipal Long userId, @RequestBody @Valid BandCreateRequest request) {
     // 본문 status는 ApiResponseStatusAdvice가 201로 맞춘다
     return ApiResponse.success(bandService.create(userId, request));
+  }
+
+  @Operation(
+      summary = "밴드 프로필 조회",
+      description =
+          "밴드 정보·장르·포지션·SNS 링크·사진·영상 링크와 지금 속한 팀원 목록을 돌려준다. "
+              + "로그인한 회원이면 누구나 볼 수 있다(모집 공고·참여 팀 정보에서도 연다). "
+              + "팀원 포지션은 개인 프로필 포지션이다. "
+              + "isMyBand가 true면 내 밴드이고(문의하기 버튼 숨김), 방 코드는 팀원에게만 준다.\n\n"
+              + "에러: BAND_004(없는 밴드·삭제된 밴드, 404), COMMON_004(bandId가 숫자가 아님)")
+  @GetMapping("/{bandId}")
+  public ApiResponse<BandProfileResponse> getProfile(
+      @AuthenticationPrincipal Long userId, @PathVariable Long bandId) {
+    return ApiResponse.success(bandProfileService.getProfile(userId, bandId));
   }
 }

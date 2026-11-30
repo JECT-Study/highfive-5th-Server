@@ -2,10 +2,14 @@ package com.ject.highfive.band.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandMedia;
+import com.ject.highfive.band.entity.BandMediaType;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandSnsLink;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.code.entity.CareerLevel;
 import com.ject.highfive.code.entity.RegionCode;
@@ -23,12 +27,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 
-// V3·V5 마이그레이션의 밴드 테이블 제약을 실제 MySQL에서 확인한다
+// V3·V5·V7 마이그레이션의 밴드 테이블 제약을 실제 MySQL에서 확인한다
 @MySqlRepositoryTest
 class BandRepositoryTest {
 
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
+  @Autowired BandSnsLinkRepository bandSnsLinkRepository;
+  @Autowired BandMediaRepository bandMediaRepository;
   @Autowired UserRepository userRepository;
   @Autowired EntityManager entityManager;
 
@@ -229,6 +235,53 @@ class BandRepositoryTest {
             bandMemberRepository.findBandIdsByUserIdAndStatusAndBandStatus(
                 user.getId(), BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
         .containsExactlyInAnyOrder(first.getId(), second.getId());
+  }
+
+  @Test
+  @DisplayName("V7 SNS 링크·사진·영상: 표시 순서대로 읽고, 같은 순서 번호는 막는다")
+  void snsLinksAndMediaFromV7() {
+    Band band = bandRepository.saveAndFlush(BandFixture.band());
+    bandSnsLinkRepository.saveAndFlush(new BandSnsLink(band, "https://b.example", 1));
+    bandSnsLinkRepository.saveAndFlush(new BandSnsLink(band, "https://a.example", 0));
+    bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.VIDEO, "https://v", 0));
+    bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.PHOTO, "https://p1", 1));
+    bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.PHOTO, "https://p0", 0));
+
+    assertThat(bandSnsLinkRepository.findAllByBandIdOrderBySortOrderAsc(band.getId()))
+        .extracting(BandSnsLink::getUrl)
+        .containsExactly("https://a.example", "https://b.example");
+    assertThat(bandMediaRepository.findAllByBandIdOrderByMediaTypeAscSortOrderAsc(band.getId()))
+        .extracting(BandMedia::getMediaType, BandMedia::getUrl)
+        .containsExactly(
+            tuple(BandMediaType.PHOTO, "https://p0"),
+            tuple(BandMediaType.PHOTO, "https://p1"),
+            tuple(BandMediaType.VIDEO, "https://v"));
+    assertThatThrownBy(
+            () -> bandSnsLinkRepository.saveAndFlush(new BandSnsLink(band, "https://c", 0)))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("밴드 프로필 팀원 조회: ACTIVE 팀원만 합류 순서로, 회원을 함께 읽는다")
+  void membersWithUserQuery() {
+    Band band = bandRepository.saveAndFlush(BandFixture.band());
+    LocalDateTime base = LocalDateTime.of(2026, 11, 1, 9, 0);
+    User later = userRepository.saveAndFlush(User.signUp());
+    bandMemberRepository.saveAndFlush(BandMember.member(band, later, base.plusDays(1)));
+    User leader = userRepository.saveAndFlush(User.signUp());
+    bandMemberRepository.saveAndFlush(BandMember.leader(band, leader, base));
+    User left = userRepository.saveAndFlush(User.signUp());
+    bandMemberRepository.saveAndFlush(BandMember.member(band, left, base.plusDays(2)));
+    nativeUpdate("update band_members set status = 'LEFT' where user_id = :id", left.getId());
+    entityManager.clear();
+
+    List<BandMember> members =
+        bandMemberRepository.findMembersWithUser(band.getId(), BandMemberStatus.ACTIVE);
+
+    assertThat(members).allMatch(member -> Hibernate.isInitialized(member.getUser()));
+    assertThat(members)
+        .extracting(member -> member.getUser().getId())
+        .containsExactly(leader.getId(), later.getId());
   }
 
   private void nativeUpdate(String sql, Long id) {

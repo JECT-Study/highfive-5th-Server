@@ -16,4 +16,7 @@ public interface BandRepository extends JpaRepository<Band, Long>, JpaSpecificat
   Optional<Band> findByInviteCodeAndStatus(String inviteCode, BandStatus status);
 
   List<Band> findAllByIdInAndStatus(Collection<Long> ids, BandStatus status);
+
+  // 밴드 프로필: 삭제된 밴드는 없는 밴드로 본다
+  Optional<Band> findByIdAndStatus(Long id, BandStatus status);
 }
