@@ -260,7 +260,7 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("코드 목록에 활동 지역(시·도 17개)과 연주 기간(3개)이 있다")
+  @DisplayName("코드 목록에 활동 지역(시·도 17개)과 연주 기간(4개)이 있다")
   void codesIncludeRegionAndCareerLevel() throws Exception {
     mockMvc
         .perform(
@@ -272,6 +272,7 @@ class BandApiTest {
         .andExpect(jsonPath("$.data.REGION[0].code").value("SEOUL"))
         .andExpect(
             jsonPath("$.data.CAREER_LEVEL[*].code")
-                .value(org.hamcrest.Matchers.contains("UNDER_1Y", "Y1_TO_3", "OVER_3Y")));
+                .value(
+                    org.hamcrest.Matchers.contains("UNDER_1Y", "Y1_TO_3", "OVER_3Y", "OVER_5Y")));
   }
 }

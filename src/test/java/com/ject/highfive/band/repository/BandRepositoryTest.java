@@ -51,6 +51,25 @@ class BandRepositoryTest {
   }
 
   @Test
+  @DisplayName("V5 이후 연주 기간 5년 이상(OVER_5Y)도 저장된다 (결정 #42)")
+  void over5YearsCareerLevelIsStored() {
+    Band band =
+        Band.builder()
+            .name("오년밴드")
+            .careerLevel(CareerLevel.OVER_5Y)
+            .declaredMemberCount(4)
+            .regionCode(RegionCode.SEOUL)
+            .introduction("소개")
+            .inviteCode("MMMM")
+            .createdByUserId(1L)
+            .build();
+    bandRepository.saveAndFlush(band);
+
+    assertThat(bandRepository.findById(band.getId()).orElseThrow().getCareerLevel())
+        .isEqualTo(CareerLevel.OVER_5Y);
+  }
+
+  @Test
   @DisplayName("V5 이후 소개는 NOT NULL이라 비우면 저장되지 않는다 (결정 #91)")
   void introductionIsNotNull() {
     Band noIntroduction =
