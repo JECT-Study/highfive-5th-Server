@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 
-// V3 마이그레이션의 밴드 테이블 제약을 실제 MySQL에서 확인한다 (utf8mb4_bin, UNIQUE)
+// V3·V5 마이그레이션의 밴드 테이블 제약을 실제 MySQL에서 확인한다
 @MySqlRepositoryTest
 class BandRepositoryTest {
 
@@ -33,35 +33,38 @@ class BandRepositoryTest {
         .careerLevel(CareerLevel.Y1_TO_3)
         .declaredMemberCount(4)
         .regionCode(RegionCode.SEOUL)
+        .introduction("소개")
         .inviteCode(inviteCode)
         .createdByUserId(1L)
         .build();
   }
 
   @Test
-  @DisplayName("밴드 이름은 대소문자를 구분한다: Rock과 rock은 둘 다 만들 수 있다")
-  void nameIsCaseSensitive() {
-    bandRepository.saveAndFlush(band("Rock", "AAAA"));
-    bandRepository.saveAndFlush(band("rock", "BBBB"));
+  @DisplayName("V5 이후 이름이 같은 밴드도, 공백 포함 20자 이름도 저장된다 (결정 #90)")
+  void sameNameAndTwentyCharsAreAllowed() {
+    String twenty = "가나다라마바사아자 ABCDEFGHI1";
+    bandRepository.saveAndFlush(band("새벽세시", "CCCC"));
+    bandRepository.saveAndFlush(band("새벽세시", "DDDD"));
+    Band saved = bandRepository.saveAndFlush(band(twenty, "KKKK"));
 
-    assertThat(bandRepository.existsByActiveName("Rock")).isTrue();
-    assertThat(bandRepository.existsByActiveName("ROCK")).isFalse();
+    assertThat(bandRepository.findById(saved.getId()).orElseThrow().getName()).isEqualTo(twenty);
   }
 
   @Test
-  @DisplayName("살아 있는 밴드끼리 같은 이름은 active_name UNIQUE로 막히고, 서비스가 이름 충돌로 알아본다")
-  void sameActiveNameIsUnique() {
-    bandRepository.saveAndFlush(band("새벽세시", "CCCC"));
+  @DisplayName("V5 이후 소개는 NOT NULL이라 비우면 저장되지 않는다 (결정 #91)")
+  void introductionIsNotNull() {
+    Band noIntroduction =
+        Band.builder()
+            .name("소개없음")
+            .careerLevel(CareerLevel.Y1_TO_3)
+            .declaredMemberCount(4)
+            .regionCode(RegionCode.SEOUL)
+            .inviteCode("LLLL")
+            .createdByUserId(1L)
+            .build();
 
-    assertThatThrownBy(() -> bandRepository.saveAndFlush(band("새벽세시", "DDDD")))
-        .isInstanceOf(DataIntegrityViolationException.class)
-        .satisfies(
-            e ->
-                assertThat(
-                        ConstraintViolations.isViolationOf(
-                            (DataIntegrityViolationException) e,
-                            Band.ACTIVE_NAME_UNIQUE_CONSTRAINT))
-                    .isTrue());
+    assertThatThrownBy(() -> bandRepository.saveAndFlush(noIntroduction))
+        .isInstanceOf(DataIntegrityViolationException.class);
   }
 
   @Test
@@ -72,15 +75,7 @@ class BandRepositoryTest {
     assertThat(bandRepository.existsByInviteCode("EEEE")).isTrue();
     assertThat(bandRepository.existsByInviteCode("eeee")).isFalse();
     assertThatThrownBy(() -> bandRepository.saveAndFlush(band("다른밴드", "EEEE")))
-        .isInstanceOf(DataIntegrityViolationException.class)
-        // 실제 MySQL 오류에서도 방 코드 충돌을 이름 충돌(BAND_001)로 잘못 보지 않는다
-        .satisfies(
-            e ->
-                assertThat(
-                        ConstraintViolations.isViolationOf(
-                            (DataIntegrityViolationException) e,
-                            Band.ACTIVE_NAME_UNIQUE_CONSTRAINT))
-                    .isFalse());
+        .isInstanceOf(DataIntegrityViolationException.class);
   }
 
   @Test

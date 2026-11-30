@@ -24,19 +24,19 @@ import lombok.NoArgsConstructor;
 @Table(
     name = "bands",
     uniqueConstraints = {
-      @UniqueConstraint(name = Band.ACTIVE_NAME_UNIQUE_CONSTRAINT, columnNames = "active_name"),
       @UniqueConstraint(name = "uk_bands_invite_code", columnNames = "invite_code")
     })
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Band extends BaseTimeEntity {
 
-  // 밴드 이름 규칙 (결정 #90): 한글·영문·숫자 1~10자, 살아 있는 밴드끼리 중복 불가, 대소문자 구분
-  public static final int NAME_MAX_LENGTH = 10;
-  public static final String NAME_REGEX = "^[가-힣a-zA-Z0-9]+$";
-  public static final String ACTIVE_NAME_UNIQUE_CONSTRAINT = "uk_bands_active_name";
+  // 밴드 이름 규칙 (결정 #90): 한글·영문·숫자·공백 최대 20자, 공백만으로는 불가. 이름 중복은 허용한다
+  public static final int NAME_MAX_LENGTH = 20;
+  public static final String NAME_REGEX = "^[가-힣a-zA-Z0-9 ]+$";
+  // 밴드 소개는 필수, 최대 200자 (결정 #91)
   public static final int INTRODUCTION_MAX_LENGTH = 200;
   public static final int MEMBER_COUNT_MIN = 1;
-  public static final int MEMBER_COUNT_MAX = 20;
+  // 팀원 수는 정책상 제한이 없어 입력 실수만 막을 만큼 넉넉하게 둔다 (결정 #42)
+  public static final int MEMBER_COUNT_MAX = 99;
   public static final int URL_MAX_LENGTH = 500;
   public static final int INVITE_CODE_LENGTH = 4;
 
@@ -44,13 +44,8 @@ public class Band extends BaseTimeEntity {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
-  @Column(nullable = false, columnDefinition = "varchar(10) collate utf8mb4_bin")
+  @Column(nullable = false, length = NAME_MAX_LENGTH)
   private String name;
-
-  // 살아 있는 밴드만 이름 값을 갖는다. MySQL에 부분 UNIQUE가 없어 이 컬럼의 UNIQUE로 살아 있는 밴드끼리의
-  // 이름 중복을 막고, 삭제하면 NULL로 비워 그 이름을 다시 쓸 수 있게 한다 (공고 active_concert_id와 같은 방식)
-  @Column(name = "active_name", columnDefinition = "varchar(10) collate utf8mb4_bin")
-  private String activeName;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "career_level", nullable = false, length = 20)
@@ -64,7 +59,7 @@ public class Band extends BaseTimeEntity {
   @Column(name = "region_code", nullable = false, length = 20)
   private RegionCode regionCode;
 
-  @Column(name = "introduction", length = INTRODUCTION_MAX_LENGTH)
+  @Column(name = "introduction", nullable = false, length = INTRODUCTION_MAX_LENGTH)
   private String introduction;
 
   @Column(name = "profile_image_url", length = URL_MAX_LENGTH)
@@ -101,7 +96,6 @@ public class Band extends BaseTimeEntity {
       String inviteCode,
       Long createdByUserId) {
     this.name = name;
-    this.activeName = name;
     this.careerLevel = careerLevel;
     this.declaredMemberCount = declaredMemberCount;
     this.regionCode = regionCode;

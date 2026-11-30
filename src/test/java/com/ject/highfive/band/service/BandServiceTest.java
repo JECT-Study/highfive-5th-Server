@@ -2,15 +2,12 @@ package com.ject.highfive.band.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 
 import com.ject.highfive.band.dto.BandCreateRequest;
 import com.ject.highfive.band.dto.BandCreateResponse;
-import com.ject.highfive.band.exception.BandErrorCode;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandPositionRepository;
@@ -19,15 +16,12 @@ import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.exception.UserErrorCode;
 import com.ject.highfive.user.repository.UserRepository;
-import java.sql.SQLException;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
-import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataIntegrityViolationException;
 
 class BandServiceTest {
 
@@ -46,14 +40,7 @@ class BandServiceTest {
 
   private static BandCreateRequest request() {
     return new BandCreateRequest(
-        "새벽세시", List.of("ROCK"), List.of("VOCAL"), null, null, "Y1_TO_3", 4, "SEOUL", null, null);
-  }
-
-  private static DataIntegrityViolationException violation(String constraintName) {
-    return new DataIntegrityViolationException(
-        "could not execute statement",
-        new ConstraintViolationException(
-            "constraint violation", new SQLException("duplicate"), constraintName));
+        "새벽세시", List.of("ROCK"), List.of("VOCAL"), null, null, "Y1_TO_3", 4, "SEOUL", "소개", null);
   }
 
   @BeforeEach
@@ -80,26 +67,6 @@ class BandServiceTest {
 
     assertThatThrownBy(() -> service.create(1L, request()))
         .isInstanceOf(IllegalStateException.class);
-  }
-
-  @Test
-  @DisplayName("저장 순간 다른 밴드가 같은 이름을 먼저 쓰면(active_name UNIQUE) BAND_001")
-  void nameConflictAtSaveIsBand001() {
-    willThrow(violation("uk_bands_active_name")).given(bandRepository).saveAndFlush(any());
-
-    assertThatThrownBy(() -> service.create(1L, request()))
-        .isInstanceOf(BusinessException.class)
-        .extracting(e -> ((BusinessException) e).getErrorCode())
-        .isEqualTo(BandErrorCode.NAME_DUPLICATED);
-  }
-
-  @Test
-  @DisplayName("이름이 아닌 무결성 오류는 BAND_001로 숨기지 않는다(500)")
-  void otherIntegrityErrorIsRethrown() {
-    willThrow(violation("uk_bands_invite_code")).given(bandRepository).saveAndFlush(any());
-
-    assertThatThrownBy(() -> service.create(1L, request()))
-        .isInstanceOf(DataIntegrityViolationException.class);
   }
 
   @Test
