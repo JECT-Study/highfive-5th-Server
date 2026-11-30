@@ -55,7 +55,6 @@ public class ConcertController {
           "참여 팀 멤버가 합동공연 페이지에 들어올 때 부른다. 상단 정보, 내 밴드, 모집 현황 카드를 한 번에 준다. "
               + "라인업은 별도 API다.\n\n"
               + "에러: CONCERT_001(공연 없음), AUTH_005(참여 팀 멤버가 아님), COMMON_004(숫자가 아닌 공연 ID)\n\n"
-              + "**참여 팀 멤버는 밴드 정보가 없어 임시 목록으로 확인한다: 밴드 1~5의 멤버가 사용자 1~5**\n\n"
               + "**아직 채우지 않는 값: myPermissions는 항상 false(대표자 판정 JECT-248), "
               + "recruitment.newInquiryCount는 항상 0(문의 채팅 확정 전), customGenre는 없음(JECT-252)**")
   @GetMapping("/{concertId}")
@@ -77,8 +76,7 @@ public class ConcertController {
               + "CONCERT_002(공연 날짜를 오늘 이전으로 바꿈), "
               + "CONCERT_011(공연 날짜가 진행 중인 모집 공고 마감일보다 빠름), "
               + "CONCERT_003(모집 팀 수가 주최 팀을 뺀 합류 팀 수보다 적음), "
-              + "AUTH_005(참여 팀 멤버가 아님)\n\n"
-              + "**참여 팀 멤버는 밴드 정보가 없어 임시 목록으로 확인한다: 밴드 1~5의 멤버가 사용자 1~5**")
+              + "AUTH_005(참여 팀 멤버가 아님)")
   @PutMapping("/{concertId}")
   public ApiResponse<Map<String, Object>> update(
       @Parameter(description = "공연 ID") @PathVariable Long concertId,

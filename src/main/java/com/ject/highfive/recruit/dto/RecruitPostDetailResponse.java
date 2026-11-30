@@ -1,6 +1,7 @@
 package com.ject.highfive.recruit.dto;
 
-import com.ject.highfive.concert.dummy.DummyBand;
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.Genre;
@@ -29,11 +30,13 @@ public record RecruitPostDetailResponse(
     @Schema(description = "내가 주최 대표자인 공고. 지금은 항상 false") boolean isMine,
     @Schema(description = "문의하기 버튼 활성 여부. 지금은 마감이 아니면 true") boolean canInquire) {
 
-  // teams는 라인업 순서로 정렬된 JOINED 팀. DummyBand에 없는 팀은 teams에서 빼지만 합류 팀 수는 concert_teams 기준으로 센다
+  // teams는 라인업 순서로 정렬된 JOINED 팀, bands는 그중 살아 있는 밴드. 삭제된 밴드의 팀은 teams에서 빼지만
+  // 합류 팀 수는 concert_teams 기준으로 센다
   public static RecruitPostDetailResponse from(
       RecruitPost post,
       List<ConcertTeam> teams,
-      Map<Long, DummyBand> bands,
+      Map<Long, Band> bands,
+      Map<Long, List<GenreCode>> bandGenres,
       boolean favorite,
       LocalDate today) {
     Concert concert = post.getConcert();
@@ -46,7 +49,10 @@ public record RecruitPostDetailResponse(
             .filter(team -> bands.containsKey(team.getBandId()))
             .map(
                 team ->
-                    TeamInfo.from(bands.get(team.getBandId()), team.getBandId().equals(hostBandId)))
+                    TeamInfo.from(
+                        bands.get(team.getBandId()),
+                        bandGenres.getOrDefault(team.getBandId(), List.of()),
+                        team.getBandId().equals(hostBandId)))
             .toList();
     return new RecruitPostDetailResponse(
         post.getId(),
@@ -100,8 +106,8 @@ public record RecruitPostDetailResponse(
       BandInfo band,
       @Schema(description = "셋리스트. 셋리스트 기능(JECT-234) 전까지 항상 빈 목록") List<SetlistSong> setlist) {
 
-    static TeamInfo from(DummyBand band, boolean host) {
-      return new TeamInfo(host, BandInfo.from(band), List.of());
+    static TeamInfo from(Band band, List<GenreCode> genres, boolean host) {
+      return new TeamInfo(host, BandInfo.from(band, genres), List.of());
     }
   }
 
@@ -109,12 +115,16 @@ public record RecruitPostDetailResponse(
       Long bandId,
       String name,
       String profileImageUrl,
-      List<Genre> genres,
+      List<GenreCode> genres,
       @Schema(description = "밴드를 만들 때 입력한 팀원 수") int memberCount) {
 
-    static BandInfo from(DummyBand band) {
+    static BandInfo from(Band band, List<GenreCode> genres) {
       return new BandInfo(
-          band.id(), band.name(), band.profileImageUrl(), band.genres(), band.memberCount());
+          band.getId(),
+          band.getName(),
+          band.getProfileImageUrl(),
+          genres,
+          band.getDeclaredMemberCount());
     }
   }
 

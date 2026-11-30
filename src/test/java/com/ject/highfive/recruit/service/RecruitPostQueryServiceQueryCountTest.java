@@ -2,18 +2,26 @@ package com.ject.highfive.recruit.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandGenre;
+import com.ject.highfive.band.repository.BandGenreRepository;
+import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.common.response.PageResponse;
+import com.ject.highfive.recruit.dto.BandSearchRequest;
+import com.ject.highfive.recruit.dto.BandSummaryResponse;
 import com.ject.highfive.recruit.dto.RecruitPostSearchRequest;
 import com.ject.highfive.recruit.dto.RecruitPostSummaryResponse;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.entity.RecruitPostFavorite;
 import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.MySqlContainerConfig;
 import com.ject.highfive.support.RecruitPostFixture;
 import jakarta.persistence.EntityManagerFactory;
@@ -46,6 +54,8 @@ class RecruitPostQueryServiceQueryCountTest {
   @Autowired RecruitPostFavoriteRepository favoriteRepository;
   @Autowired ConcertRepository concertRepository;
   @Autowired ConcertTeamRepository concertTeamRepository;
+  @Autowired BandRepository bandRepository;
+  @Autowired BandGenreRepository bandGenreRepository;
   @Autowired EntityManagerFactory entityManagerFactory;
 
   @AfterEach
@@ -106,5 +116,51 @@ class RecruitPostQueryServiceQueryCountTest {
     // 공고+공연, 개수, 장르, 합류 팀 수, 찜 (결과가 size만큼 차서 개수 쿼리도 나간다)
     assertThat(small).isEqualTo(5);
     assertThat(large).isEqualTo(small);
+  }
+
+  // 같은 컨테이너의 다른 테스트가 만든 밴드와 섞이지 않게 이름 검색어로 이 테스트의 밴드만 찾는다
+  private static final String BAND_KEYWORD = "쿼리수";
+
+  private void saveBands(int count) {
+    for (int i = 0; i < count; i++) {
+      Band band = bandRepository.saveAndFlush(BandFixture.band(BAND_KEYWORD + i));
+      bandGenreRepository.saveAndFlush(new BandGenre(band, GenreCode.ROCK, null));
+      bandGenreRepository.saveAndFlush(new BandGenre(band, GenreCode.INDIE, null));
+    }
+  }
+
+  private long bandSearchStatementsFor(int size) {
+    Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    statistics.clear();
+    PageResponse<BandSummaryResponse> result =
+        queryService.searchBands(new BandSearchRequest(BAND_KEYWORD, null, null, null), 1, size);
+    assertThat(result.content()).hasSize(size);
+    assertThat(result.content())
+        .allSatisfy(
+            band -> assertThat(band.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE));
+    return statistics.getPrepareStatementCount();
+  }
+
+  @Test
+  @DisplayName("팀 검색은 밴드 2개를 읽을 때와 8개를 읽을 때 쿼리 수가 같고 3번이다")
+  void bandSearchStatementCountDoesNotGrowWithPageSize() {
+    saveBands(10);
+    try {
+      long small = bandSearchStatementsFor(2);
+      long large = bandSearchStatementsFor(8);
+
+      // 밴드, 개수, 밴드 장르
+      assertThat(small).isEqualTo(3);
+      assertThat(large).isEqualTo(small);
+    } finally {
+      List<Band> bands =
+          bandRepository.findAll().stream()
+              .filter(band -> band.getName().startsWith(BAND_KEYWORD))
+              .toList();
+      bandGenreRepository.deleteAll(
+          bandGenreRepository.findAllByBandIdInOrderByIdAsc(
+              bands.stream().map(Band::getId).toList()));
+      bandRepository.deleteAll(bands);
+    }
   }
 }

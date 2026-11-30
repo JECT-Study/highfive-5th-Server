@@ -17,6 +17,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ject.highfive.code.entity.CareerLevel;
+import com.ject.highfive.code.entity.GenreCode;
+import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.BusinessException;
@@ -412,7 +415,7 @@ class RecruitPostControllerTest {
     RecruitPostDetailResponse.TeamInfo host =
         new RecruitPostDetailResponse.TeamInfo(
             true,
-            new RecruitPostDetailResponse.BandInfo(3L, "소음공장", null, List.of(Genre.ROCK), 4),
+            new RecruitPostDetailResponse.BandInfo(3L, "소음공장", null, List.of(GenreCode.ROCK), 4),
             List.of());
     return new RecruitPostDetailResponse(
         5L,
@@ -504,16 +507,16 @@ class RecruitPostControllerTest {
             1L,
             "새벽세시",
             null,
-            List.of(Genre.ROCK, Genre.INDIE),
-            WantedCareerLevel.Y1_TO_3,
-            "SEOUL",
+            List.of(GenreCode.ROCK, GenreCode.INDIE),
+            CareerLevel.Y1_TO_3,
+            RegionCode.SEOUL,
             4);
     given(
             recruitPostQueryService.searchBands(
                 new BandSearchRequest(
                     "새벽",
                     "SEOUL",
-                    List.of(Genre.ROCK, Genre.INDIE),
+                    List.of(GenreCode.ROCK, GenreCode.INDIE),
                     List.of(WantedCareerLevel.ANY, WantedCareerLevel.Y1_TO_3)),
                 2,
                 20))
@@ -557,6 +560,15 @@ class RecruitPostControllerTest {
 
     verify(recruitPostQueryService)
         .searchBands(new BandSearchRequest(null, null, null, null), 1, 10);
+  }
+
+  @Test
+  @DisplayName("팀 검색에 목록에 없는 region 코드는 400이 아니라 그대로 넘긴다 (빈 결과는 조회 조건이 만든다)")
+  void searchBandsUnknownRegionPassedThrough() throws Exception {
+    getBands("?region=MARS").andExpect(status().isOk());
+
+    verify(recruitPostQueryService)
+        .searchBands(new BandSearchRequest(null, "MARS", null, null), 1, 10);
   }
 
   @Test

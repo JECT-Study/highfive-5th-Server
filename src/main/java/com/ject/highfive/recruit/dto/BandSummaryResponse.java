@@ -1,8 +1,9 @@
 package com.ject.highfive.recruit.dto;
 
-import com.ject.highfive.concert.dummy.DummyBand;
-import com.ject.highfive.concert.entity.Genre;
-import com.ject.highfive.recruit.entity.WantedCareerLevel;
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.code.entity.CareerLevel;
+import com.ject.highfive.code.entity.GenreCode;
+import com.ject.highfive.code.entity.RegionCode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
@@ -11,19 +12,19 @@ public record BandSummaryResponse(
     Long bandId,
     String name,
     String profileImageUrl,
-    List<Genre> genres,
-    @Schema(description = "밴드 연주 기간. ANY는 오지 않는다") WantedCareerLevel careerLevel,
-    @Schema(description = "밴드 지역 코드") String region,
+    List<GenreCode> genres,
+    @Schema(description = "밴드 연주 기간") CareerLevel careerLevel,
+    @Schema(description = "밴드 지역 코드") RegionCode region,
     @Schema(description = "밴드를 만들 때 입력한 팀원 수") int memberCount) {
 
-  public static BandSummaryResponse from(DummyBand band) {
+  public static BandSummaryResponse from(Band band, List<GenreCode> genres) {
     return new BandSummaryResponse(
-        band.id(),
-        band.name(),
-        band.profileImageUrl(),
-        band.genres(),
-        band.careerLevel(),
-        band.region(),
-        band.memberCount());
+        band.getId(),
+        band.getName(),
+        band.getProfileImageUrl(),
+        genres,
+        band.getCareerLevel(),
+        band.getRegionCode(),
+        band.getDeclaredMemberCount());
   }
 }
