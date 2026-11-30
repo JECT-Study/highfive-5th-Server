@@ -188,12 +188,24 @@ class BandApiTest {
   @DisplayName("이름이 공백만이거나 20자를 넘거나 특수문자·이모지가 있으면 COMMON_004")
   void invalidNameIsBadRequest() throws Exception {
     Long userId = newUserWithProfile();
-    for (String name : new String[] {"", "   ", "가".repeat(21), "새벽-세시", "새벽세시!", "밴드😀"}) {
+    String[] names = {
+      null, "", "   ", "가".repeat(21), "새벽-세시", "새벽세시!", "밴드😀", "새벽\t세시", "새벽\n세시", "ㅋㅋㅋ"
+    };
+    for (String name : names) {
       create(userId, body(name))
           .andExpect(status().isBadRequest())
           .andExpect(jsonPath("$.code").value("COMMON_004"))
           .andExpect(jsonPath("$.errors[0].field").value("name"));
     }
+  }
+
+  @Test
+  @DisplayName("팀원 수는 99명까지 된다 (결정 #42)")
+  void memberCountUpTo99() throws Exception {
+    Map<String, Object> body = body(uniqueName());
+    body.put("memberCount", Band.MEMBER_COUNT_MAX);
+
+    create(newUserWithProfile(), body).andExpect(status().isCreated());
   }
 
   @Test
