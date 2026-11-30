@@ -14,9 +14,11 @@ import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.time.LocalDateTime;
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 
 // V3·V5 마이그레이션의 밴드 테이블 제약을 실제 MySQL에서 확인한다
@@ -26,6 +28,7 @@ class BandRepositoryTest {
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired UserRepository userRepository;
+  @Autowired TestEntityManager entityManager;
 
   private static Band band(String name, String inviteCode) {
     return Band.builder()
@@ -137,10 +140,34 @@ class BandRepositoryTest {
     bandMemberRepository.saveAndFlush(BandMember.member(deleted, user, base.plusDays(3)));
 
     assertThat(
-            bandMemberRepository.findAllByUserIdAndStatusAndBandStatusOrderByJoinedAtAscIdAsc(
+            bandMemberRepository.findMyBands(
                 user.getId(), BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
         .extracting(member -> member.getBand().getName())
         .containsExactly("먼저밴드", "나중밴드");
+  }
+
+  @Test
+  @DisplayName("내 밴드 조회: 합류 시각이 같으면 행 순서, 다른 회원의 밴드는 빠지고 밴드는 함께 읽힌다")
+  void myBandsTieBreakIsolationAndFetch() {
+    User user = userRepository.saveAndFlush(User.signUp());
+    User other = userRepository.saveAndFlush(User.signUp());
+    LocalDateTime sameTime = LocalDateTime.of(2026, 11, 1, 9, 0);
+    Band first = bandRepository.saveAndFlush(band("첫밴드", "SSSS"));
+    bandMemberRepository.saveAndFlush(BandMember.member(first, user, sameTime));
+    Band second = bandRepository.saveAndFlush(band("둘째밴드", "TTTT"));
+    bandMemberRepository.saveAndFlush(BandMember.member(second, user, sameTime));
+    Band othersBand = bandRepository.saveAndFlush(band("남의밴드", "UUUU"));
+    bandMemberRepository.saveAndFlush(BandMember.leader(othersBand, other, sameTime));
+    // 영속성 컨텍스트를 비워, 밴드가 조회 쿼리에서 함께 읽혔는지 확인한다
+    entityManager.clear();
+
+    var myBands =
+        bandMemberRepository.findMyBands(user.getId(), BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
+
+    assertThat(myBands).allMatch(member -> Hibernate.isInitialized(member.getBand()));
+    assertThat(myBands)
+        .extracting(member -> member.getBand().getName())
+        .containsExactly("첫밴드", "둘째밴드");
   }
 
   @Test

@@ -103,6 +103,8 @@ class MyBandApiTest {
     JsonNode mine = createBand(userId, "https://cdn.example.com/bands/1.jpg");
     JsonNode other = createBand(newUserWithProfile(), null);
     join(userId, other.get("inviteCode").asText());
+    // 합류하지 않은 다른 회원의 밴드는 나오지 않는다
+    createBand(newUserWithProfile(), null);
 
     myBands(userId)
         .andExpect(status().isOk())

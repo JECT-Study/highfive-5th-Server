@@ -5,8 +5,9 @@ import com.ject.highfive.band.entity.BandMemberStatus;
 import com.ject.highfive.band.entity.BandStatus;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
 
@@ -17,8 +18,14 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
   // 나간 행(LEFT)도 찾는다: 다시 합류할 때 같은 행을 되돌리려고 (UNIQUE(band_id, user_id))
   Optional<BandMember> findByBandIdAndUserId(Long bandId, Long userId);
 
-  // 내 밴드 목록: 밴드를 함께 읽어 카드마다 밴드를 다시 조회하지 않는다. 합류한 순서(같으면 행 순서)
-  @EntityGraph(attributePaths = "band")
-  List<BandMember> findAllByUserIdAndStatusAndBandStatusOrderByJoinedAtAscIdAsc(
-      Long userId, BandMemberStatus status, BandStatus bandStatus);
+  // 내 밴드 목록: 밴드를 한 번의 조인으로 함께 읽어 카드마다 다시 조회하지 않는다. 합류한 순서(같으면 행 순서).
+  // @EntityGraph + 파생 쿼리는 조건용·fetch용으로 bands를 두 번 조인해서 join fetch로 쓴다
+  @Query(
+      "select bm from BandMember bm join fetch bm.band b"
+          + " where bm.user.id = :userId and bm.status = :status and b.status = :bandStatus"
+          + " order by bm.joinedAt asc, bm.id asc")
+  List<BandMember> findMyBands(
+      @Param("userId") Long userId,
+      @Param("status") BandMemberStatus status,
+      @Param("bandStatus") BandStatus bandStatus);
 }
