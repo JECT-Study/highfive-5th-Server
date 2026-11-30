@@ -10,15 +10,17 @@ import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.code.entity.CareerLevel;
 import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.global.exception.ConstraintViolations;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.hibernate.Hibernate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 
 // V3·V5 마이그레이션의 밴드 테이블 제약을 실제 MySQL에서 확인한다
@@ -28,7 +30,7 @@ class BandRepositoryTest {
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired UserRepository userRepository;
-  @Autowired TestEntityManager entityManager;
+  @Autowired EntityManager entityManager;
 
   private static Band band(String name, String inviteCode) {
     return Band.builder()
@@ -203,5 +205,33 @@ class BandRepositoryTest {
                             (DataIntegrityViolationException) e,
                             BandMember.BAND_USER_UNIQUE_CONSTRAINT))
                     .isTrue());
+  }
+
+  @Test
+  @DisplayName("내 밴드 id는 살아 있는 밴드에 ACTIVE로 속한 것만 찾고, 나간 밴드·삭제된 밴드·남의 밴드는 뺀다")
+  void activeBandIdsOfUser() {
+    User user = userRepository.saveAndFlush(User.signUp());
+    User other = userRepository.saveAndFlush(User.signUp());
+    Band first = bandRepository.saveAndFlush(BandFixture.band());
+    Band second = bandRepository.saveAndFlush(BandFixture.band());
+    Band left = bandRepository.saveAndFlush(BandFixture.band());
+    Band deleted = bandRepository.saveAndFlush(BandFixture.band());
+    Band others = bandRepository.saveAndFlush(BandFixture.band());
+    for (Band band : List.of(first, second, left, deleted)) {
+      bandMemberRepository.saveAndFlush(BandMember.leader(band, user, LocalDateTime.now()));
+    }
+    bandMemberRepository.saveAndFlush(BandMember.leader(others, other, LocalDateTime.now()));
+    // 나가기·밴드 삭제 API가 아직 없어 상태를 직접 바꾼다
+    nativeUpdate("update band_members set status = 'LEFT' where band_id = :id", left.getId());
+    nativeUpdate("update bands set status = 'DELETED' where id = :id", deleted.getId());
+
+    assertThat(
+            bandMemberRepository.findBandIdsByUserIdAndStatusAndBandStatus(
+                user.getId(), BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
+        .containsExactlyInAnyOrder(first.getId(), second.getId());
+  }
+
+  private void nativeUpdate(String sql, Long id) {
+    entityManager.createNativeQuery(sql).setParameter("id", id).executeUpdate();
   }
 }

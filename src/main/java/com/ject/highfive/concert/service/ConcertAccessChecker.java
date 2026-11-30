@@ -1,6 +1,8 @@
 package com.ject.highfive.concert.service;
 
-import com.ject.highfive.concert.dummy.DummyBandStore;
+import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandStatus;
+import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
@@ -12,17 +14,19 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 // 합동공연 페이지 API의 "참여 팀 멤버만" 검사. 공연이 있는지는 보지 않으니 호출자가 404를 먼저 낸다.
-// 멤버십은 band_members가 없어 DummyBand에서 가져온다(JECT-253). JECT-72 공통 권한 로직이 나오면 교체
+// JECT-72 공통 권한 로직이 나오면 교체
 @Component
 @RequiredArgsConstructor
 public class ConcertAccessChecker {
 
-  private final DummyBandStore dummyBandStore;
+  private final BandMemberRepository bandMemberRepository;
   private final ConcertTeamRepository concertTeamRepository;
 
   // 사용자가 속한 밴드 중 이 공연의 JOINED 참여 팀인 밴드 id. 하나도 없으면 참여 팀 멤버가 아니다
   public Set<Long> findParticipantBandIds(Long concertId, Long userId) {
-    Set<Long> myBandIds = dummyBandStore.findBandIdsByUserId(userId);
+    Set<Long> myBandIds =
+        bandMemberRepository.findBandIdsByUserIdAndStatusAndBandStatus(
+            userId, BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
     if (myBandIds.isEmpty()) {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
     }

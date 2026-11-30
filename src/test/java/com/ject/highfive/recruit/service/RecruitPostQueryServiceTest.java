@@ -10,7 +10,14 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import com.ject.highfive.concert.dummy.DummyBandStore;
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandGenre;
+import com.ject.highfive.band.entity.BandStatus;
+import com.ject.highfive.band.repository.BandGenreRepository;
+import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.code.entity.CareerLevel;
+import com.ject.highfive.code.entity.GenreCode;
+import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
@@ -31,9 +38,11 @@ import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.TestClock;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -62,9 +71,13 @@ class RecruitPostQueryServiceTest {
   @Mock RecruitPostRepository recruitPostRepository;
   @Mock ConcertTeamRepository concertTeamRepository;
   @Mock RecruitPostFavoriteRepository favoriteRepository;
-  @Spy DummyBandStore dummyBandStore = new DummyBandStore();
+  @Mock BandRepository bandRepository;
+  @Mock BandGenreRepository bandGenreRepository;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks RecruitPostQueryService service;
+
+  // band(...)로 만든 밴드의 장르 행. 밴드 장르 조회가 이 목록을 돌려준다
+  private final List<BandGenre> bandGenres = new ArrayList<>();
 
   private RecruitPost post(Long postId, Long concertId, LocalDate deadline) {
     Concert concert =
@@ -212,12 +225,30 @@ class RecruitPostQueryServiceTest {
     return team;
   }
 
-  private RecruitPostDetailResponse detail(RecruitPost post, List<ConcertTeam> teams) {
+  // 장르는 넘긴 순서대로 BandGenre 행이 된다
+  private Band band(Long id, String name, GenreCode... genres) {
+    Band band = BandFixture.band(name);
+    ReflectionTestUtils.setField(band, "id", id);
+    for (GenreCode genre : genres) {
+      bandGenres.add(new BandGenre(band, genre, null));
+    }
+    return band;
+  }
+
+  // bands는 살아 있는 밴드 조회 결과. 삭제된 밴드는 넘기지 않는다
+  private RecruitPostDetailResponse detail(
+      RecruitPost post, List<ConcertTeam> teams, Band... bands) {
     given(
             recruitPostRepository.findWithConcertByIdAndDeletedAtIsNullAndConcertDeletedAtIsNull(
                 POST_ID))
         .willReturn(Optional.of(post));
     given(concertTeamRepository.findLineup(CONCERT_ID, ConcertTeamStatus.JOINED)).willReturn(teams);
+    given(bandRepository.findAllByIdInAndStatus(anyCollection(), eq(BandStatus.ACTIVE)))
+        .willReturn(List.of(bands));
+    if (bands.length > 0) {
+      given(bandGenreRepository.findAllByBandIdInOrderByIdAsc(anyCollection()))
+          .willReturn(bandGenres);
+    }
     return service.getDetail(POST_ID, USER_ID);
   }
 
@@ -234,7 +265,11 @@ class RecruitPostQueryServiceTest {
                 team(21L, concert, 3L, 1),
                 team(24L, concert, 4L, 2),
                 team(22L, concert, 1L, null),
-                team(23L, concert, 2L, null)));
+                team(23L, concert, 2L, null)),
+            band(1L, "새벽세시"),
+            band(2L, "노을"),
+            band(3L, "소음공장", GenreCode.ROCK, GenreCode.INDIE),
+            band(4L, "블루노트"));
 
     assertThat(response.teams()).extracting(t -> t.band().bandId()).containsExactly(3L, 4L, 1L, 2L);
     assertThat(response.teams())
@@ -242,8 +277,9 @@ class RecruitPostQueryServiceTest {
         .containsExactly(true, false, false, false);
     RecruitPostDetailResponse.BandInfo host = response.teams().get(0).band();
     assertThat(host.name()).isEqualTo("소음공장");
-    assertThat(host.genres()).containsExactly(Genre.ROCK);
+    assertThat(host.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
     assertThat(host.memberCount()).isEqualTo(4);
+    assertThat(response.teams().get(1).band().genres()).isEmpty();
   }
 
   @Test
@@ -253,20 +289,25 @@ class RecruitPostQueryServiceTest {
     Concert concert = post.getConcert();
 
     RecruitPostDetailResponse response =
-        detail(post, List.of(team(21L, concert, 3L, 1), team(22L, concert, 1L, 2)));
+        detail(
+            post,
+            List.of(team(21L, concert, 3L, 1), team(22L, concert, 1L, 2)),
+            band(3L, "소음공장"),
+            band(1L, "새벽세시"));
 
     assertThat(response.joinedTeamCount()).isEqualTo(1);
     assertThat(response.recruitTeamCount()).isEqualTo(3);
   }
 
   @Test
-  @DisplayName("DummyBand 목록에 없는 밴드의 팀은 teams에서 빠지지만 합류 팀 수에는 센다")
-  void bandMissingFromStoreExcludedButCounted() {
+  @DisplayName("삭제된 밴드의 팀은 teams에서 빠지지만 합류 팀 수에는 센다")
+  void deletedBandExcludedButCounted() {
     RecruitPost post = post(POST_ID, CONCERT_ID, OPEN_DEADLINE);
     Concert concert = post.getConcert();
 
     RecruitPostDetailResponse response =
-        detail(post, List.of(team(21L, concert, 3L, 1), team(22L, concert, 99L, 2)));
+        detail(
+            post, List.of(team(21L, concert, 3L, 1), team(22L, concert, 99L, 2)), band(3L, "소음공장"));
 
     assertThat(response.teams()).extracting(t -> t.band().bandId()).containsExactly(3L);
     assertThat(response.joinedTeamCount()).isEqualTo(1);
@@ -320,7 +361,8 @@ class RecruitPostQueryServiceTest {
   void fieldsAndFixedValues() {
     RecruitPost post = post(POST_ID, CONCERT_ID, OPEN_DEADLINE);
 
-    RecruitPostDetailResponse response = detail(post, List.of(team(21L, post.getConcert(), 3L, 1)));
+    RecruitPostDetailResponse response =
+        detail(post, List.of(team(21L, post.getConcert(), 3L, 1)), band(3L, "소음공장"));
 
     assertThat(response.recruitPostId()).isEqualTo(POST_ID);
     assertThat(response.deadline()).isEqualTo(OPEN_DEADLINE);
@@ -365,11 +407,23 @@ class RecruitPostQueryServiceTest {
     verifyNoInteractions(concertTeamRepository, favoriteRepository);
   }
 
+  private static final BandSearchRequest NO_BAND_CONDITION =
+      new BandSearchRequest(null, null, null, null);
+
+  @SuppressWarnings("unchecked")
+  private void givenBandPage(List<Band> bands, Pageable pageable, long total) {
+    given(bandRepository.findAll(any(Specification.class), any(Pageable.class)))
+        .willReturn(new PageImpl<>(bands, pageable, total));
+  }
+
   @Test
-  @DisplayName("팀 검색은 store 결과를 1부터 세는 페이지 응답과 팀 카드로 바꾼다")
+  @DisplayName("팀 검색은 밴드와 장르를 묶어 1부터 세는 페이지 응답과 팀 카드로 바꾼다")
   void searchBandsMapsToPageResponse() {
-    PageResponse<BandSummaryResponse> response =
-        service.searchBands(new BandSearchRequest("", "SEOUL", null, null), 2, 2);
+    Band dawn = band(1L, "새벽세시", GenreCode.ROCK, GenreCode.INDIE);
+    givenBandPage(List.of(dawn), PageRequest.of(1, 2), 3);
+    given(bandGenreRepository.findAllByBandIdInOrderByIdAsc(List.of(1L))).willReturn(bandGenres);
+
+    PageResponse<BandSummaryResponse> response = service.searchBands(NO_BAND_CONDITION, 2, 2);
 
     assertThat(response.content()).extracting(BandSummaryResponse::bandId).containsExactly(1L);
     assertThat(response.page()).isEqualTo(2);
@@ -379,30 +433,26 @@ class RecruitPostQueryServiceTest {
     assertThat(response.hasNext()).isFalse();
     BandSummaryResponse band = response.content().get(0);
     assertThat(band.name()).isEqualTo("새벽세시");
-    assertThat(band.genres()).containsExactly(Genre.ROCK, Genre.INDIE);
-    assertThat(band.careerLevel()).isEqualTo(WantedCareerLevel.Y1_TO_3);
-    assertThat(band.region()).isEqualTo("SEOUL");
+    assertThat(band.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
+    assertThat(band.careerLevel()).isEqualTo(CareerLevel.Y1_TO_3);
+    assertThat(band.region()).isEqualTo(RegionCode.SEOUL);
     assertThat(band.memberCount()).isEqualTo(4);
   }
 
   @Test
-  @DisplayName("팀 검색은 조건을 store에 그대로 넘긴다")
-  void searchBandsPassesConditions() {
-    service.searchBands(
-        new BandSearchRequest(
-            "새벽",
-            "SEOUL",
-            List.of(Genre.ROCK),
-            List.of(WantedCareerLevel.ANY, WantedCareerLevel.Y1_TO_3)),
-        1,
-        10);
+  @DisplayName("팀 검색은 1부터 센 page를 0부터로 바꾸고 최신 등록순으로 조회하며, 결과가 없으면 장르를 조회하지 않는다")
+  void searchBandsPassesPageAndLatestSort() {
+    givenBandPage(List.of(), PageRequest.of(1, 20), 0);
 
-    verify(dummyBandStore)
-        .search(
-            "새벽",
-            "SEOUL",
-            List.of(Genre.ROCK),
-            List.of(WantedCareerLevel.ANY, WantedCareerLevel.Y1_TO_3),
-            PageRequest.of(0, 10));
+    service.searchBands(NO_BAND_CONDITION, 2, 20);
+
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+    verify(bandRepository).findAll(any(Specification.class), captor.capture());
+    assertThat(captor.getValue().getPageNumber()).isEqualTo(1);
+    assertThat(captor.getValue().getPageSize()).isEqualTo(20);
+    assertThat(captor.getValue().getSort())
+        .isEqualTo(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+    verifyNoInteractions(bandGenreRepository);
   }
 }

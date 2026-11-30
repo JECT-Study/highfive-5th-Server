@@ -1,7 +1,12 @@
 package com.ject.highfive.recruit.service;
 
-import com.ject.highfive.concert.dummy.DummyBand;
-import com.ject.highfive.concert.dummy.DummyBandStore;
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandGenre;
+import com.ject.highfive.band.entity.BandStatus;
+import com.ject.highfive.band.repository.BandGenreRepository;
+import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.band.repository.BandSpecifications;
+import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
@@ -20,9 +25,11 @@ import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.recruit.repository.RecruitPostSpecifications;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -33,8 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 // 공고 목록(2.5), 상세(2.7), 팀 검색(2.6).
 // 목록은 페이지마다 쿼리 최대 5번: 공고+공연, 개수, 장르(@BatchSize), 합류 팀 수, 찜 여부 (221 스펙 4.5)
-// 상세는 쿼리 5번: 공고+공연, 팀 유형, 공연 장르, 참여 팀, 찜 여부 (223 스펙 4.5)
-// 팀 검색은 밴드 엔티티 전까지 DB 없이 DummyBandStore에서 거른다 (225 스펙 4.1, JECT-253에서 교체)
+// 상세는 쿼리 7번: 공고+공연, 팀 유형, 공연 장르, 참여 팀, 밴드, 밴드 장르, 찜 여부 (223 스펙 4.5)
+// 팀 검색은 쿼리 3번: 밴드, 개수, 밴드 장르
 // open-in-view가 꺼져 있어 지연 로딩이 끝나도록 응답을 트랜잭션 안에서 만든다
 @Service
 @Transactional(readOnly = true)
@@ -47,7 +54,8 @@ public class RecruitPostQueryService {
   private final RecruitPostRepository recruitPostRepository;
   private final ConcertTeamRepository concertTeamRepository;
   private final RecruitPostFavoriteRepository favoriteRepository;
-  private final DummyBandStore dummyBandStore;
+  private final BandRepository bandRepository;
+  private final BandGenreRepository bandGenreRepository;
   private final Clock clock;
 
   public RecruitPostDetailResponse getDetail(Long recruitPostId, Long userId) {
@@ -57,13 +65,18 @@ public class RecruitPostQueryService {
             .orElseThrow(() -> new BusinessException(RecruitErrorCode.RECRUIT_POST_NOT_FOUND));
     List<ConcertTeam> teams =
         concertTeamRepository.findLineup(post.getConcert().getId(), ConcertTeamStatus.JOINED);
-    Map<Long, DummyBand> bands =
-        dummyBandStore.findAllByIds(teams.stream().map(ConcertTeam::getBandId).toList());
+    Map<Long, Band> bands =
+        bandRepository
+            .findAllByIdInAndStatus(
+                teams.stream().map(ConcertTeam::getBandId).toList(), BandStatus.ACTIVE)
+            .stream()
+            .collect(Collectors.toMap(Band::getId, Function.identity()));
     boolean favorite =
         favoriteRepository
             .findRecruitPostIdsByUserId(userId, List.of(recruitPostId))
             .contains(recruitPostId);
-    return RecruitPostDetailResponse.from(post, teams, bands, favorite, LocalDate.now(clock));
+    return RecruitPostDetailResponse.from(
+        post, teams, bands, genresByBandId(bands.keySet()), favorite, LocalDate.now(clock));
   }
 
   public PageResponse<RecruitPostSummaryResponse> search(
@@ -95,15 +108,28 @@ public class RecruitPostQueryService {
 
   public PageResponse<BandSummaryResponse> searchBands(
       BandSearchRequest request, int page, int size) {
+    Page<Band> bands =
+        bandRepository.findAll(
+            BandSpecifications.search(
+                request.keyword(), request.region(), request.genres(), request.careerLevels()),
+            PageRequest.of(page - 1, size, LATEST));
+    Map<Long, List<GenreCode>> genres =
+        genresByBandId(bands.getContent().stream().map(Band::getId).toList());
     return PageResponse.from(
-        dummyBandStore
-            .search(
-                request.keyword(),
-                request.region(),
-                request.genres(),
-                request.careerLevels(),
-                PageRequest.of(page - 1, size))
-            .map(BandSummaryResponse::from));
+        bands.map(
+            band -> BandSummaryResponse.from(band, genres.getOrDefault(band.getId(), List.of()))));
+  }
+
+  // 장르는 고른 순서(id)대로
+  private Map<Long, List<GenreCode>> genresByBandId(Collection<Long> bandIds) {
+    if (bandIds.isEmpty()) {
+      return Map.of();
+    }
+    return bandGenreRepository.findAllByBandIdInOrderByIdAsc(bandIds).stream()
+        .collect(
+            Collectors.groupingBy(
+                genre -> genre.getBand().getId(),
+                Collectors.mapping(BandGenre::getGenreCode, Collectors.toList())));
   }
 
   private Map<Long, Integer> joinedTeamCounts(List<RecruitPost> posts) {

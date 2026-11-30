@@ -3,12 +3,15 @@ package com.ject.highfive.concert.entity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.MySqlRepositoryTest;
 import jakarta.persistence.PersistenceException;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,11 +21,19 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 class ConcertTest {
 
   @Autowired ConcertRepository concertRepository;
+  @Autowired BandRepository bandRepository;
   @Autowired TestEntityManager em;
+
+  private Long hostBandId;
+
+  @BeforeEach
+  void saveHostBand() {
+    hostBandId = bandRepository.saveAndFlush(BandFixture.band()).getId();
+  }
 
   private Concert newConcert(Genre... genres) {
     return Concert.builder()
-        .hostBandId(3L)
+        .hostBandId(hostBandId)
         .createdBy(1L)
         .title("겨울 합동공연")
         .recruitTeamCount(3)
@@ -136,7 +147,7 @@ class ConcertTest {
     assertThatThrownBy(
             () ->
                 Concert.builder()
-                    .hostBandId(3L)
+                    .hostBandId(hostBandId)
                     .createdBy(1L)
                     .title("제목")
                     .recruitTeamCount(3)
@@ -185,7 +196,7 @@ class ConcertTest {
     Concert saved =
         concertRepository.saveAndFlush(
             Concert.builder()
-                .hostBandId(3L)
+                .hostBandId(hostBandId)
                 .createdBy(1L)
                 .title("겨울 합동공연")
                 .recruitTeamCount(3)

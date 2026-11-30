@@ -3,17 +3,20 @@ package com.ject.highfive.recruit.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.entity.TeamType;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.support.TestClock;
 import java.time.LocalDate;
 import java.util.List;
 import org.hibernate.Hibernate;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,10 +28,18 @@ class RecruitPostRepositoryTest {
 
   @Autowired RecruitPostRepository recruitPostRepository;
   @Autowired ConcertRepository concertRepository;
+  @Autowired BandRepository bandRepository;
   @Autowired TestEntityManager em;
 
+  private Long hostBandId;
+
+  @BeforeEach
+  void saveHostBand() {
+    hostBandId = bandRepository.saveAndFlush(BandFixture.band()).getId();
+  }
+
   private Concert savedConcert() {
-    return concertRepository.saveAndFlush(ConcertFixture.concert());
+    return concertRepository.saveAndFlush(ConcertFixture.concert(hostBandId));
   }
 
   private RecruitPost newPost(Concert concert, TeamType... teamTypes) {

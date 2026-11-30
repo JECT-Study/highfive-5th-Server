@@ -5,6 +5,7 @@ import com.ject.highfive.band.entity.BandMemberStatus;
 import com.ject.highfive.band.entity.BandStatus;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -25,6 +26,14 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
           + " where bm.user.id = :userId and bm.status = :status and b.status = :bandStatus"
           + " order by bm.joinedAt asc, bm.id asc")
   List<BandMember> findMyBands(
+      @Param("userId") Long userId,
+      @Param("status") BandMemberStatus status,
+      @Param("bandStatus") BandStatus bandStatus);
+
+  @Query(
+      "select m.band.id from BandMember m"
+          + " where m.user.id = :userId and m.status = :status and m.band.status = :bandStatus")
+  Set<Long> findBandIdsByUserIdAndStatusAndBandStatus(
       @Param("userId") Long userId,
       @Param("status") BandMemberStatus status,
       @Param("bandStatus") BandStatus bandStatus);

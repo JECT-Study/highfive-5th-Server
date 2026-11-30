@@ -1,5 +1,6 @@
 package com.ject.highfive.recruit.controller;
 
+import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.global.common.response.ApiResponse;
 import com.ject.highfive.global.common.response.PageResponse;
@@ -102,10 +103,11 @@ public class RecruitPostController {
               + "- keyword: 선택, 있으면 밴드 이름에 포함되는 팀만(대소문자 무시), 최대 50자\n"
               + "- region: 하나. genre·careerLevel: 여러 개(같은 이름 반복). 장르는 하나라도 맞으면 포함\n"
               + "- careerLevel에 ANY가 있으면 연주 기간으로 거르지 않음(공고 탭과 같은 필터를 보내도 됨)\n"
-              + "- page는 1부터(1보다 작으면 1)·최대 10000, size 기본 10·최대 100(넘으면 100)\n\n"
+              + "- page는 1부터(1보다 작으면 1)·최대 10000, size 기본 10·최대 100(넘으면 100)\n"
+              + "- 삭제된 밴드는 나오지 않음\n"
+              + "- 목록에 없는 region 코드는 오류 없이 빈 목록(2.5와 같음)\n\n"
               + "에러: COMMON_004(keyword 50자 초과, 목록에 없는 genre·careerLevel 코드, "
-              + "10000 넘는 page, 숫자가 아닌 page·size)\n\n"
-              + "**밴드는 밴드 기능 전까지 임시 목록(bandId 1~5)에서 찾는다**")
+              + "10000 넘는 page, 숫자가 아닌 page·size)")
   @GetMapping("/recruit-posts/bands")
   public ApiResponse<PageResponse<BandSummaryResponse>> searchBands(
       @Parameter(description = "검색어(밴드 이름), 없으면 조건 없음", example = "새벽")
@@ -114,7 +116,8 @@ public class RecruitPostController {
           String keyword,
       @Parameter(description = "밴드 지역 코드", example = "SEOUL") @RequestParam(required = false)
           String region,
-      @Parameter(description = "장르 코드, 여러 개 가능") @RequestParam(required = false) List<Genre> genre,
+      @Parameter(description = "장르 코드, 여러 개 가능") @RequestParam(required = false)
+          List<GenreCode> genre,
       @Parameter(description = "연주 기간 코드, 여러 개 가능. ANY가 있으면 조건 없음") @RequestParam(required = false)
           List<WantedCareerLevel> careerLevel,
       // offset((page-1)*size)이 int를 넘지 않게 2.5와 같은 상한을 둔다
@@ -137,7 +140,7 @@ public class RecruitPostController {
               + "마감된 공고도 열린다(status CLOSED, canInquire false).\n\n"
               + "- joinedTeamCount·recruitTeamCount: 둘 다 주최 팀 제외 (\"1/3팀 모집 완료\")\n"
               + "- teams[].setlist: 셋리스트 기능 전까지 항상 빈 목록\n"
-              + "- 참여 밴드는 밴드 기능 전까지 임시 목록(bandId 1~5)에서 가져온다. 목록에 없는 밴드는 teams에서 빠진다\n\n"
+              + "- 삭제된 밴드는 teams에서 빠진다(joinedTeamCount에는 센다)\n\n"
               + "에러: RECRUIT_001(공고 없음, 삭제된 공고, 공연이 삭제된 공고)\n\n"
               + "**isMine은 아직 항상 false, "
               + "canInquire는 내 밴드 공고인지 아직 보지 않는다**")
