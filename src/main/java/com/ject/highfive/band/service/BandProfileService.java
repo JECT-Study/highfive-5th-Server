@@ -52,12 +52,7 @@ public class BandProfileService {
         bandMemberRepository.findMembersWithUser(bandId, BandMemberStatus.ACTIVE).stream()
             .sorted(LEADER_FIRST)
             .toList();
-    Map<Long, List<UserPosition>> positionsByUserId =
-        userPositionRepository
-            .findAllByUserIdInOrderByIdAsc(
-                memberships.stream().map(member -> member.getUser().getId()).toList())
-            .stream()
-            .collect(Collectors.groupingBy(position -> position.getUser().getId()));
+    Map<Long, List<UserPosition>> positionsByUserId = positionsOf(memberships);
     List<BandProfileResponse.Member> members =
         memberships.stream()
             .map(
@@ -79,5 +74,17 @@ public class BandProfileService {
         bandMediaRepository.findAllByBandIdOrderByMediaTypeAscSortOrderAsc(bandId),
         members,
         myMembership);
+  }
+
+  // 팀원들의 개인 프로필 포지션을 한 번에 읽어 회원별로 나눈다. 팀원이 없으면 조회하지 않는다
+  private Map<Long, List<UserPosition>> positionsOf(List<BandMember> memberships) {
+    if (memberships.isEmpty()) {
+      return Map.of();
+    }
+    return userPositionRepository
+        .findAllByUserIdInOrderByIdAsc(
+            memberships.stream().map(member -> member.getUser().getId()).toList())
+        .stream()
+        .collect(Collectors.groupingBy(position -> position.getUser().getId()));
   }
 }

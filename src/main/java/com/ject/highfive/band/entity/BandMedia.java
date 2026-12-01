@@ -16,7 +16,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-// 밴드 프로필의 사진·영상 (종류별 표시 순서). 수정할 때는 밴드의 행을 모두 지우고 다시 저장한다
+// 밴드 프로필의 사진·영상 (종류별 표시 순서). 수정할 때는 밴드의 행을 모두 지우고 다시 저장한다.
+// 지울 때는 BandSnsLink와 같이 벌크 DELETE를 쓴다 (UNIQUE(band_id, media_type, sort_order))
 @Getter
 @Entity
 @Table(

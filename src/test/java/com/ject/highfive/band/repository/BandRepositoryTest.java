@@ -262,6 +262,20 @@ class BandRepositoryTest {
   }
 
   @Test
+  @DisplayName("V7 사진·영상: 같은 종류의 같은 순서 번호는 막고, 종류가 다르면 같은 번호를 쓸 수 있다")
+  void bandMediaOrderIsUniquePerType() {
+    Band band = bandRepository.saveAndFlush(BandFixture.band());
+    bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.PHOTO, "https://p0", 0));
+    bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.VIDEO, "https://v0", 0));
+
+    assertThatThrownBy(
+            () ->
+                bandMediaRepository.saveAndFlush(
+                    new BandMedia(band, BandMediaType.PHOTO, "https://p0-dup", 0)))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
   @DisplayName("밴드 프로필 팀원 조회: ACTIVE 팀원만 합류 순서로, 회원을 함께 읽는다")
   void membersWithUserQuery() {
     Band band = bandRepository.saveAndFlush(BandFixture.band());

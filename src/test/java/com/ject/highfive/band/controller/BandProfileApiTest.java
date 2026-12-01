@@ -10,6 +10,7 @@ import com.ject.highfive.band.entity.BandMedia;
 import com.ject.highfive.band.entity.BandMediaType;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandSnsLink;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandMediaRepository;
@@ -178,6 +179,38 @@ class BandProfileApiTest {
         .andExpect(jsonPath("$.data.videos.length()").value(0))
         .andExpect(jsonPath("$.data.members.length()").value(1))
         .andExpect(jsonPath("$.data.members[0].positionCodes.length()").value(0));
+  }
+
+  @Test
+  @DisplayName("대표자가 나중에 합류한 회원이어도(위임 뒤) 대표자를 먼저 보여 주고, 팀원 프로필 사진을 준다")
+  void leaderComesFirstEvenIfJoinedLater() throws Exception {
+    User founder = newUser("창단");
+    JsonNode created = createBand(founder.getId());
+    User newLeader = newUser("새대표");
+    newLeader.updateProfile(newLeader.getNickname(), "https://cdn.example.com/users/leader.jpg");
+    userRepository.save(newLeader);
+    join(newLeader.getId(), created.get("inviteCode").asText());
+    // 아직 위임 API가 없어 DB에서 직접 역할을 바꾼다: 먼저 합류한 창단자는 팀원, 나중에 합류한 회원이 대표자
+    long bandId = created.get("bandId").asLong();
+    BandMember founderMembership =
+        bandMemberRepository.findByBandIdAndUserId(bandId, founder.getId()).orElseThrow();
+    ReflectionTestUtils.setField(founderMembership, "role", BandRole.MEMBER);
+    bandMemberRepository.saveAndFlush(founderMembership);
+    BandMember leaderMembership =
+        bandMemberRepository.findByBandIdAndUserId(bandId, newLeader.getId()).orElseThrow();
+    ReflectionTestUtils.setField(leaderMembership, "role", BandRole.LEADER);
+    bandMemberRepository.saveAndFlush(leaderMembership);
+
+    profile(founder.getId(), bandId)
+        .andExpect(jsonPath("$.data.members.length()").value(2))
+        .andExpect(jsonPath("$.data.members[0].userId").value(newLeader.getId()))
+        .andExpect(jsonPath("$.data.members[0].role").value("LEADER"))
+        .andExpect(
+            jsonPath("$.data.members[0].profileImageUrl")
+                .value("https://cdn.example.com/users/leader.jpg"))
+        .andExpect(jsonPath("$.data.members[1].userId").value(founder.getId()))
+        .andExpect(jsonPath("$.data.members[1].profileImageUrl").value(Matchers.nullValue()))
+        .andExpect(jsonPath("$.data.myRole").value("MEMBER"));
   }
 
   @Test
