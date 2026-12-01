@@ -10,7 +10,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "밴드", description = "밴드 생성·방 코드 합류·내 밴드·밴드 프로필")
+@Tag(name = "밴드", description = "밴드 생성·방 코드 합류·내 밴드·밴드 프로필 조회·수정")
 @RestController
 @RequiredArgsConstructor
 public class MyBandController {

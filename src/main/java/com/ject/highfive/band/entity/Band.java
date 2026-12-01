@@ -102,4 +102,20 @@ public class Band extends BaseTimeEntity {
     this.createdByUserId = createdByUserId;
     this.status = BandStatus.ACTIVE;
   }
+
+  // 프로필 수정 (#50): 방 코드·만든 회원·상태는 바뀌지 않는다
+  public void updateProfile(
+      String name,
+      CareerLevel careerLevel,
+      int declaredMemberCount,
+      RegionCode regionCode,
+      String introduction,
+      String profileImageUrl) {
+    this.name = name;
+    this.careerLevel = careerLevel;
+    this.declaredMemberCount = declaredMemberCount;
+    this.regionCode = regionCode;
+    this.introduction = introduction;
+    this.profileImageUrl = profileImageUrl;
+  }
 }
