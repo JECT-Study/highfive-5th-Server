@@ -50,7 +50,8 @@ class BandProfileUpdateApiTest {
 
   private Long newUser() {
     User user = User.signUp();
-    user.updateProfile("수정" + SEQUENCE.incrementAndGet(), null);
+    // 닉네임은 UNIQUE이고 테스트끼리 H2 DB를 공유하므로 다른 테스트 클래스와 겹치지 않는 접두어를 쓴다
+    user.updateProfile("밴드수정" + SEQUENCE.incrementAndGet(), null);
     return userRepository.save(user).getId();
   }
 
