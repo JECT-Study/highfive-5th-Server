@@ -59,7 +59,7 @@ class ConcertServiceTest {
   @Mock ConcertRepository concertRepository;
   @Mock ConcertTeamRepository concertTeamRepository;
   @Mock RecruitPostRepository recruitPostRepository;
-  @Mock ConcertAccessChecker concertAccessChecker;
+  @Mock TempPermissionChecker tempPermissionChecker;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks ConcertService service;
 
@@ -141,7 +141,7 @@ class ConcertServiceTest {
 
   private void givenNotParticipant() {
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
-        .given(concertAccessChecker)
+        .given(tempPermissionChecker)
         .findParticipantBandIds(CONCERT_ID, USER_ID);
   }
 
@@ -165,7 +165,7 @@ class ConcertServiceTest {
 
     service.update(CONCERT_ID, USER_ID, updateRequest(FUTURE));
 
-    verify(concertAccessChecker).findParticipantBandIds(CONCERT_ID, USER_ID);
+    verify(tempPermissionChecker).findParticipantBandIds(CONCERT_ID, USER_ID);
     assertThat(concert.getTitle()).isEqualTo("봄 합동공연");
   }
 
@@ -177,7 +177,7 @@ class ConcertServiceTest {
     assertError(
         () -> service.update(CONCERT_ID, USER_ID, updateRequest(FUTURE)),
         ConcertErrorCode.CONCERT_NOT_FOUND);
-    verifyNoInteractions(concertAccessChecker);
+    verifyNoInteractions(tempPermissionChecker);
   }
 
   @Test
@@ -240,6 +240,29 @@ class ConcertServiceTest {
   }
 
   @Test
+  @DisplayName("요청한 밴드의 대표자가 아니면 AUTH_005이고 저장하지 않는다")
+  void nonLeaderCannotCreate() {
+    willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
+        .given(tempPermissionChecker)
+        .checkLeader(USER_ID, BAND_ID);
+
+    assertThatThrownBy(() -> service.create(USER_ID, request(FUTURE, START, END)))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
+    verifyNoInteractions(concertRepository, concertTeamRepository);
+  }
+
+  @Test
+  @DisplayName("공연 날짜 오류(400)는 대표자 확인(403)보다 먼저 나온다")
+  void validationBeforePermission() {
+    assertError(
+        () -> service.create(USER_ID, request(PAST, START, END)),
+        ConcertErrorCode.PERFORM_DATE_BEFORE_TODAY);
+    verifyNoInteractions(tempPermissionChecker);
+  }
+
+  @Test
   @DisplayName("공연과 주최 밴드(1번 순서, 합류 상태)를 함께 저장하고 공연 ID를 돌려준다")
   void createSavesConcertAndHostTeam() {
     givenSaveAssignsId(12L);
@@ -247,6 +270,7 @@ class ConcertServiceTest {
     ConcertCreateResponse response = service.create(USER_ID, request(FUTURE, START, END));
 
     assertThat(response.concertId()).isEqualTo(12L);
+    verify(tempPermissionChecker).checkLeader(USER_ID, BAND_ID);
 
     ArgumentCaptor<Concert> concertCaptor = ArgumentCaptor.forClass(Concert.class);
     verify(concertRepository).save(concertCaptor.capture());

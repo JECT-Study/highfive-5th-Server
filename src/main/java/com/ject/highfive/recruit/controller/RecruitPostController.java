@@ -159,7 +159,7 @@ public class RecruitPostController {
               + "RECRUIT_003(마감일이 오늘 이전), CONCERT_001(공연 없음), RECRUIT_006(이미 지난 공연), "
               + "RECRUIT_005(마감일이 공연 날짜보다 늦음), "
               + "RECRUIT_002(삭제하지 않은 공고가 이미 있음)\n\n"
-              + "**주최 대표자 확인은 아직 하지 않는다**")
+              + "**주최 대표자만 할 수 있다: AUTH_005(주최 대표자가 아님)**")
   @PostMapping("/concerts/{concertId}/recruit-posts")
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<RecruitPostCreateResponse> create(
@@ -175,10 +175,10 @@ public class RecruitPostController {
       description =
           "공고 내용을 전체 교체(PUT)한다. 본문은 작성과 같다.\n\n"
               + "에러: COMMON_004(필수값·500자, 숫자가 아닌 공고 ID), COMMON_001(목록에 없는 코드), "
-              + "RECRUIT_003(마감일이 오늘 이전), RECRUIT_001(공고 없음, 삭제 포함), "
+              + "RECRUIT_003(마감일이 오늘 이전), RECRUIT_001(공고 없음, 공고·공연 삭제 포함), "
               + "RECRUIT_004(이미 마감된 공고: 직접 마감, 마감일 지남 모두), "
               + "RECRUIT_005(마감일이 공연 날짜보다 늦음)\n\n"
-              + "**주최 대표자 확인은 아직 하지 않는다**")
+              + "**주최 대표자만 할 수 있다: AUTH_005(주최 대표자가 아님)**")
   @PutMapping("/recruit-posts/{recruitPostId}")
   public ApiResponse<Map<String, Object>> update(
       @Parameter(description = "모집 공고 ID") @PathVariable Long recruitPostId,
@@ -192,8 +192,8 @@ public class RecruitPostController {
       summary = "모집 마감",
       description =
           "공고를 직접 마감한다. 다시 여는 기능은 없다.\n\n"
-              + "에러: RECRUIT_001(공고 없음, 삭제 포함), RECRUIT_004(이미 마감된 공고, 마감일 지남 포함)\n\n"
-              + "**주최 대표자 확인은 아직 하지 않는다**")
+              + "에러: RECRUIT_001(공고 없음, 공고·공연 삭제 포함), RECRUIT_004(이미 마감된 공고, 마감일 지남 포함)\n\n"
+              + "**주최 대표자만 할 수 있다: AUTH_005(주최 대표자가 아님)**")
   @PostMapping("/recruit-posts/{recruitPostId}/close")
   public ApiResponse<Map<String, Object>> close(
       @Parameter(description = "모집 공고 ID") @PathVariable Long recruitPostId,
@@ -206,8 +206,8 @@ public class RecruitPostController {
       summary = "모집 공고 삭제",
       description =
           "공고를 삭제한다. 마감된 공고도 지울 수 있다. 공고를 지운 공연에는 새 공고로 다시 쓸 수 있다.\n\n"
-              + "에러: RECRUIT_001(공고 없음, 이미 삭제 포함)\n\n"
-              + "**주최 대표자 확인은 아직 하지 않는다**")
+              + "에러: RECRUIT_001(공고 없음, 이미 삭제·공연 삭제 포함)\n\n"
+              + "**주최 대표자만 할 수 있다: AUTH_005(주최 대표자가 아님)**")
   @DeleteMapping("/recruit-posts/{recruitPostId}")
   public ApiResponse<Map<String, Object>> delete(
       @Parameter(description = "모집 공고 ID") @PathVariable Long recruitPostId,

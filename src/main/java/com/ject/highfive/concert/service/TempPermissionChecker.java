@@ -1,6 +1,7 @@
 package com.ject.highfive.concert.service;
 
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.concert.entity.ConcertTeam;
@@ -13,11 +14,11 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-// 합동공연 페이지 API의 "참여 팀 멤버만" 검사. 공연이 있는지는 보지 않으니 호출자가 404를 먼저 낸다.
-// JECT-72 공통 권한 로직이 나오면 교체
+// 임시 권한 확인 모음 (JECT-248). JECT-72(#58 공통 권한 로직)가 나오면 이 클래스를 통째로 지우고 호출부를 바꾼다.
+// 공연이 있는지는 보지 않으니 호출자가 404를 먼저 낸다
 @Component
 @RequiredArgsConstructor
-public class ConcertAccessChecker {
+public class TempPermissionChecker {
 
   private final BandMemberRepository bandMemberRepository;
   private final ConcertTeamRepository concertTeamRepository;
@@ -40,5 +41,13 @@ public class ConcertAccessChecker {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
     }
     return participating;
+  }
+
+  // 이 밴드의 현재 대표자만 통과. 없는 밴드·삭제된 밴드·나간 사람·팀원도 "대표자가 아님"으로 403
+  public void checkLeader(Long userId, Long bandId) {
+    if (!bandMemberRepository.existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
+        userId, bandId, BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE)) {
+      throw new BusinessException(AuthErrorCode.FORBIDDEN);
+    }
   }
 }

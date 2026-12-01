@@ -9,6 +9,7 @@ import com.ject.highfive.band.entity.BandMedia;
 import com.ject.highfive.band.entity.BandMediaType;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandSnsLink;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.code.entity.CareerLevel;
@@ -27,7 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 
-// V3·V5·V7 마이그레이션의 밴드 테이블 제약을 실제 MySQL에서 확인한다
+// V3·V5·V8 마이그레이션의 밴드 테이블 제약을 실제 MySQL에서 확인한다
 @MySqlRepositoryTest
 class BandRepositoryTest {
 
@@ -238,8 +239,8 @@ class BandRepositoryTest {
   }
 
   @Test
-  @DisplayName("V7 SNS 링크·사진·영상: 표시 순서대로 읽고, 같은 순서 번호는 막는다")
-  void snsLinksAndMediaFromV7() {
+  @DisplayName("V8 SNS 링크·사진·영상: 표시 순서대로 읽고, 같은 순서 번호는 막는다")
+  void snsLinksAndMediaFromV8() {
     Band band = bandRepository.saveAndFlush(BandFixture.band());
     bandSnsLinkRepository.saveAndFlush(new BandSnsLink(band, "https://b.example", 1));
     bandSnsLinkRepository.saveAndFlush(new BandSnsLink(band, "https://a.example", 0));
@@ -262,7 +263,7 @@ class BandRepositoryTest {
   }
 
   @Test
-  @DisplayName("V7 사진·영상: 같은 종류의 같은 순서 번호는 막고, 종류가 다르면 같은 번호를 쓸 수 있다")
+  @DisplayName("V8 사진·영상: 같은 종류의 같은 순서 번호는 막고, 종류가 다르면 같은 번호를 쓸 수 있다")
   void bandMediaOrderIsUniquePerType() {
     Band band = bandRepository.saveAndFlush(BandFixture.band());
     bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.PHOTO, "https://p0", 0));
@@ -296,6 +297,42 @@ class BandRepositoryTest {
     assertThat(members)
         .extracting(member -> member.getUser().getId())
         .containsExactly(leader.getId(), later.getId());
+  }
+
+  @Test
+  @DisplayName("대표자 판정은 ACTIVE 밴드의 ACTIVE LEADER만 참이고, 팀원·나간 대표자·삭제된 밴드·남의 밴드는 거짓이다")
+  void isLeaderQuery() {
+    User leader = userRepository.saveAndFlush(User.signUp());
+    User teammate = userRepository.saveAndFlush(User.signUp());
+    User leftLeader = userRepository.saveAndFlush(User.signUp());
+    User deletedLeader = userRepository.saveAndFlush(User.signUp());
+    Band alive = bandRepository.saveAndFlush(BandFixture.band());
+    Band leftBand = bandRepository.saveAndFlush(BandFixture.band());
+    Band deletedBand = bandRepository.saveAndFlush(BandFixture.band());
+    Band otherBand = bandRepository.saveAndFlush(BandFixture.band());
+    LocalDateTime now = LocalDateTime.now();
+    bandMemberRepository.saveAndFlush(BandMember.leader(alive, leader, now));
+    bandMemberRepository.saveAndFlush(BandMember.member(alive, teammate, now));
+    bandMemberRepository.saveAndFlush(BandMember.leader(leftBand, leftLeader, now));
+    bandMemberRepository.saveAndFlush(BandMember.leader(deletedBand, deletedLeader, now));
+    bandMemberRepository.saveAndFlush(BandMember.leader(otherBand, teammate, now));
+    nativeUpdate("update band_members set status = 'LEFT' where band_id = :id", leftBand.getId());
+    nativeUpdate("update bands set status = 'DELETED' where id = :id", deletedBand.getId());
+
+    assertThat(isLeader(leader, alive)).isTrue();
+    assertThat(isLeader(teammate, alive)).isFalse();
+    assertThat(isLeader(leader, otherBand)).isFalse();
+    assertThat(isLeader(leftLeader, leftBand)).isFalse();
+    assertThat(isLeader(deletedLeader, deletedBand)).isFalse();
+    assertThat(
+            bandMemberRepository.existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
+                leader.getId(), -1L, BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
+        .isFalse();
+  }
+
+  private boolean isLeader(User user, Band band) {
+    return bandMemberRepository.existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
+        user.getId(), band.getId(), BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
   }
 
   private void nativeUpdate(String sql, Long id) {

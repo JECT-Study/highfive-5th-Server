@@ -40,7 +40,7 @@ public class ConcertController {
               + "에러: COMMON_004(필수값·길이·장르 null 원소), "
               + "COMMON_001(JSON을 읽지 못함: 날짜·시간 형식, 숫자 범위, 목록에 없는 코드), "
               + "CONCERT_010(시작·종료 시간 중 하나만), CONCERT_002(공연 날짜가 오늘 이전)\n\n"
-              + "**밴드 대표자 확인은 아직 하지 않는다**")
+              + "**요청한 bandId의 대표자만 만들 수 있다: AUTH_005(밴드 대표자가 아님)**")
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<ConcertCreateResponse> create(
