@@ -537,6 +537,78 @@ class ChatApiTest {
         .andExpect(jsonPath("$.code").value("COMMON_004"));
   }
 
+  @Test
+  @DisplayName("나간 방은 메시지함에서 사라지고, 나간 뒤 새 메시지가 오면 다시 보인다")
+  void leaveHidesUntilNewMessage() throws Exception {
+    Long roomId = newRoomId();
+    sentMessageId(hostUser, roomId, "나가기 전 메시지");
+
+    leave(inquirerUser, roomId).andExpect(status().isOk());
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.totalElements").value(0));
+    listRooms(inquirerUser, "SENT").andExpect(jsonPath("$.data.totalElements").value(0));
+
+    sentMessageId(hostUser, roomId, "나간 뒤 메시지");
+
+    listRooms(inquirerUser)
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(roomId));
+  }
+
+  @Test
+  @DisplayName("메시지가 없는 방에서 나가도 사라지고, 첫 메시지가 오면 다시 보인다")
+  void leaveEmptyRoom() throws Exception {
+    Long roomId = newRoomId();
+
+    leave(inquirerUser, roomId).andExpect(status().isOk());
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.totalElements").value(0));
+
+    sentMessageId(hostUser, roomId, "첫 메시지");
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.totalElements").value(1));
+  }
+
+  @Test
+  @DisplayName("나간 뒤 같은 공고에 다시 문의하면 기존 방이 다시 보인다")
+  void inquireAgainAfterLeave() throws Exception {
+    Long postId = savedPostId();
+    Long roomId =
+        longAt(inquire(inquirerUser, postId, inquirerBand).andReturn(), "$.data.chatRoomId");
+    leave(inquirerUser, roomId).andExpect(status().isOk());
+
+    inquire(inquirerUser, postId, inquirerBand)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.chatRoomId").value(roomId));
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].chatRoomId").value(roomId));
+  }
+
+  @Test
+  @DisplayName("나가기는 사람마다 따로다. 대표자가 나가도 팀원과 상대에게는 그대로 보이고, 방도 열 수 있다")
+  void leaveIsPerUser() throws Exception {
+    Long roomId = newRoomId();
+
+    leave(inquirerUser, roomId).andExpect(status().isOk());
+
+    listRooms(inquirerMember).andExpect(jsonPath("$.data.totalElements").value(1));
+    listRooms(hostUser).andExpect(jsonPath("$.data.totalElements").value(1));
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  @DisplayName("방의 멤버가 아니면 나갈 수 없고(403), 없는 방은 404")
+  void leaveRejected() throws Exception {
+    Long roomId = newRoomId();
+
+    leave(outsiderUser, roomId).andExpect(status().isForbidden());
+    leave(inquirerUser, Long.MAX_VALUE)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("CHAT_001"));
+  }
+
   private record Inquiry(Long roomId, Long concertId) {}
 
   private Inquiry newInquiry() throws Exception {
@@ -562,6 +634,12 @@ class ChatApiTest {
     return mockMvc.perform(
         get("/api/v1/chat-rooms")
             .param("tab", tab)
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId)));
+  }
+
+  private ResultActions leave(Long userId, Long roomId) throws Exception {
+    return mockMvc.perform(
+        post("/api/v1/chat-rooms/{roomId}/leave", roomId)
             .header(HttpHeaders.AUTHORIZATION, bearer(userId)));
   }
 }

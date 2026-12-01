@@ -11,8 +11,8 @@ import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.dto.InquiryCreateResponse;
 import com.ject.highfive.chat.service.ChatInquiryAnswerService;
 import com.ject.highfive.chat.service.ChatMessageService;
-import com.ject.highfive.chat.service.ChatReadService;
 import com.ject.highfive.chat.service.ChatRoomService;
+import com.ject.highfive.chat.service.ChatRoomUserStateService;
 import com.ject.highfive.global.common.response.ApiResponse;
 import com.ject.highfive.global.common.response.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,7 +49,8 @@ public class ChatRoomController {
   private final ChatRoomService chatRoomService;
   private final ChatMessageService chatMessageService;
   private final ChatInquiryAnswerService chatInquiryAnswerService;
-  private final ChatReadService chatReadService;
+  private final ChatRoomUserStateService chatReadService;
+  private final ChatRoomUserStateService chatRoomUserStateService;
 
   @Operation(
       summary = "공고 문의하기",
@@ -129,6 +130,21 @@ public class ChatRoomController {
   }
 
   @Operation(
+      summary = "채팅방 나가기",
+      description =
+          "내 메시지함에서 숨긴다. 대화와 권한은 그대로라 알림·링크로 들어오면 방을 열 수 있다.\n\n"
+              + "- 나간 뒤 새 메시지(시스템 메시지 포함)가 생기면 메시지함에 다시 보인다\n"
+              + "- 같은 공고에 다시 문의하면 다시 보인다\n"
+              + "- 나가기는 사람마다 따로다(같은 밴드의 다른 멤버에게는 그대로 보인다)\n\n"
+              + "에러: CHAT_001(없는 방), AUTH_005(두 밴드의 멤버가 아님)")
+  @PostMapping("/{roomId}/leave")
+  public ApiResponse<Map<String, Object>> leave(
+      @PathVariable Long roomId, @AuthenticationPrincipal Long userId) {
+    chatRoomUserStateService.leave(roomId, userId);
+    return ApiResponse.success();
+  }
+
+  @Operation(
       summary = "문의 수락",
       description =
           "문의한 밴드를 공연의 참여 팀으로 추가하고, 채팅방에 수락 시스템 메시지(ACCEPTED)를 남긴다. "
@@ -162,7 +178,7 @@ public class ChatRoomController {
               + "- unreadCount: 안 읽은 메시지 수 (내가 보낸 메시지 제외, 시스템 메시지 포함)\n"
               + "- page는 1부터(1보다 작으면 1)·최대 10000, size 기본 20·최대 100(넘으면 100)\n\n"
               + "에러: COMMON_004(목록에 없는 tab, 10000 넘는 page)\n\n"
-              + "**알림 끄기·나가기·공연 채팅 탭은 아직 없다**")
+              + "**알림 끄기·공연 채팅 탭은 아직 없다**")
   @GetMapping
   public ApiResponse<PageResponse<ChatRoomSummaryResponse>> listRooms(
       @Parameter(description = "탭 (ALL, RECEIVED, SENT)") @RequestParam(defaultValue = "ALL")

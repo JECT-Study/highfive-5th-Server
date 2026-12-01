@@ -59,11 +59,15 @@ public class ChatRoomService {
     if (!chatBandReader.isLeader(userId, request.bandId())) {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
     }
-    // 이미 문의한 공고면 기존 방으로 보낸다. 공고가 그 뒤에 마감·삭제됐어도 대화는 이어간다
+    // 이미 문의한 공고면 기존 방으로 보낸다. 공고가 그 뒤에 마감·삭제됐어도 대화는 이어간다.
+    // 내가 나간 방이었다면 메시지함에 다시 보이게 한다
     Optional<ChatRoom> existing =
         chatRoomRepository.findByRecruitPostIdAndInquirerBandId(
             request.recruitPostId(), request.bandId());
     if (existing.isPresent()) {
+      chatRoomUserStateRepository
+          .findByRoomIdAndUserId(existing.get().getId(), userId)
+          .ifPresent(ChatRoomUserState::returnToList);
       return InquiryCreateResponse.existing(existing.get());
     }
     RecruitPost post =
@@ -121,7 +125,8 @@ public class ChatRoomService {
         myLastReadMessageId);
   }
 
-  // 메시지함. 탭(전체·받은 문의·보낸 문의)으로 거르고, 방마다 안 읽은 수를 함께 준다. 나가기는 다음 커밋
+  // 메시지함. 탭(전체·받은 문의·보낸 문의)으로 거르고, 내가 나간 방은 나간 뒤 새 메시지가 없으면 뺀다.
+  // 방마다 안 읽은 수를 함께 준다
   @Transactional(readOnly = true)
   public PageResponse<ChatRoomSummaryResponse> list(
       Long userId, ChatRoomTab tab, int page, int size) {
@@ -131,9 +136,11 @@ public class ChatRoomService {
     if (myBandIds.isEmpty()) {
       return PageResponse.from(Page.empty(pageable));
     }
+
     Page<ChatRoom> rooms =
         chatRoomRepository.findVisibleRooms(
-            myBandIds, tab.includesReceived(), tab.includesSent(), pageable);
+            userId, myBandIds, tab.includesReceived(), tab.includesSent(), pageable);
+
     List<ChatRoom> content = rooms.getContent();
 
     // 방마다 따로 조회하지 않고 페이지 단위로 한 번에 읽는다
