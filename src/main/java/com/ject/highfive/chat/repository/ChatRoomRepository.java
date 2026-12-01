@@ -34,14 +34,26 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<ChatRoom> findForUpdateById(Long id);
 
-  // 메시지함. 내 밴드가 공고 쪽이든 문의 쪽이든 참여한 방. 메시지가 없는 방은 만든 시각으로 정렬한다
+  // 메시지함. 받은 문의(내 밴드가 공고 밴드)와 보낸 문의(내 밴드가 문의 밴드) 중 탭이 고른 쪽만.
+  // 내가 나간 방은 나간 뒤 활동(새 메시지)이 있을 때만 보인다. 메시지가 없는 방은 만든 시각으로 정렬한다
   @Query(
       value =
           "select r from ChatRoom r"
-              + " where r.targetBandId in :bandIds or r.inquirerBandId in :bandIds"
+              + " left join ChatRoomUserState s on s.roomId = r.id and s.userId = :userId"
+              + " where ((:received = true and r.targetBandId in :bandIds)"
+              + " or (:sent = true and r.inquirerBandId in :bandIds))"
+              + " and (s.leftAt is null or coalesce(r.lastMessageAt, r.createdAt) > s.leftAt)"
               + " order by coalesce(r.lastMessageAt, r.createdAt) desc, r.id desc",
       countQuery =
           "select count(r) from ChatRoom r"
-              + " where r.targetBandId in :bandIds or r.inquirerBandId in :bandIds")
-  Page<ChatRoom> findVisibleRooms(@Param("bandIds") Collection<Long> bandIds, Pageable pageable);
+              + " left join ChatRoomUserState s on s.roomId = r.id and s.userId = :userId"
+              + " where ((:received = true and r.targetBandId in :bandIds)"
+              + " or (:sent = true and r.inquirerBandId in :bandIds))"
+              + " and (s.leftAt is null or coalesce(r.lastMessageAt, r.createdAt) > s.leftAt)")
+  Page<ChatRoom> findVisibleRooms(
+      @Param("userId") Long userId,
+      @Param("bandIds") Collection<Long> bandIds,
+      @Param("received") boolean received,
+      @Param("sent") boolean sent,
+      Pageable pageable);
 }

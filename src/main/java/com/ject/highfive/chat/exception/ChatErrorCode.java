@@ -15,7 +15,9 @@ public enum ChatErrorCode implements ErrorCode {
   // 양쪽 밴드의 대표자라 어느 밴드로 보낼지 정할 수 없음
   SENDER_BAND_REQUIRED(HttpStatus.BAD_REQUEST, "CHAT_005", "메시지를 보낼 밴드를 선택해 주세요."),
   // 같은 공고에 같은 밴드의 문의가 동시에 들어옴. 다시 요청하면 기존 방을 돌려준다
-  INQUIRY_CONFLICT(HttpStatus.CONFLICT, "CHAT_006", "문의를 처리하는 중입니다. 다시 시도해 주세요.");
+  INQUIRY_CONFLICT(HttpStatus.CONFLICT, "CHAT_006", "문의를 처리하는 중입니다. 다시 시도해 주세요."),
+  // 읽음 처리에 다른 방의 메시지(또는 없는 메시지)를 보냄
+  MESSAGE_NOT_IN_ROOM(HttpStatus.BAD_REQUEST, "CHAT_007", "이 채팅방의 메시지가 아닙니다.");
 
   private final HttpStatus status;
   private final String code;

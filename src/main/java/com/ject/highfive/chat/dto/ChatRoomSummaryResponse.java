@@ -23,7 +23,8 @@ public record ChatRoomSummaryResponse(
     String concertTitle,
     @Schema(description = "상대 밴드") BandResponse counterpartBand,
     @Schema(description = "마지막 메시지. 아직 없으면 null") LastMessage lastMessage,
-    @Schema(description = "정렬 기준 시각 (마지막 메시지, 없으면 방을 만든 시각)") LocalDateTime lastActivityAt) {
+    @Schema(description = "정렬 기준 시각 (마지막 메시지, 없으면 방을 만든 시각)") LocalDateTime lastActivityAt,
+    @Schema(description = "안 읽은 메시지 수 (내가 보낸 메시지 제외, 시스템 메시지 포함)") long unreadCount) {
 
   public record LastMessage(
       Long messageId,
@@ -51,7 +52,8 @@ public record ChatRoomSummaryResponse(
       Set<Long> myBandIds,
       Map<Long, ChatBandSummary> bands,
       Map<Long, String> concertTitles,
-      Map<Long, ChatMessage> lastMessages) {
+      Map<Long, ChatMessage> lastMessages,
+      Map<Long, Long> unreadCounts) {
     boolean received = myBandIds.contains(room.getTargetBandId());
     Long counterpartBandId = received ? room.getInquirerBandId() : room.getTargetBandId();
     LocalDateTime lastActivityAt =
@@ -65,6 +67,7 @@ public record ChatRoomSummaryResponse(
         concertTitles.get(room.getConcertId()),
         BandResponse.of(counterpartBandId, bands.get(counterpartBandId)),
         LastMessage.from(lastMessages.get(room.getLastMessageId())),
-        lastActivityAt);
+        lastActivityAt,
+        unreadCounts.getOrDefault(room.getId(), 0L));
   }
 }
