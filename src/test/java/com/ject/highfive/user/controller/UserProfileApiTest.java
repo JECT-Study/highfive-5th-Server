@@ -293,6 +293,41 @@ class UserProfileApiTest {
   }
 
   @Test
+  @DisplayName("프로필 사진 주소는 http(s)만: javascript:·data:·앞뒤 공백·주소가 아닌 값은 COMMON_004")
+  void profileImageUrlMustBeHttp() throws Exception {
+    String[] unsafe = {
+      "javascript:alert(1)",
+      "data:image/svg+xml,<svg onload=alert(1)>",
+      "  https://cdn.example.com/a.jpg  ",
+      "not-a-url",
+      "https:///path"
+    };
+    for (String url : unsafe) {
+      saveProfile(
+              newUser(),
+              profileBody(uniqueNickname("위험"))
+                  .replace("\"profileImageUrl\":null", "\"profileImageUrl\":\"" + url + "\""))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("COMMON_004"))
+          .andExpect(jsonPath("$.errors[0].field").value("profileImageUrl"));
+    }
+
+    Long userId = newUser();
+    saveProfile(
+            userId,
+            profileBody(uniqueNickname("정상"))
+                .replace(
+                    "\"profileImageUrl\":null",
+                    "\"profileImageUrl\":\"https://cdn.example.com/users/1/profile/a.jpg\""))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, bearer(userId)))
+        .andExpect(
+            jsonPath("$.data.profileImageUrl")
+                .value("https://cdn.example.com/users/1/profile/a.jpg"));
+  }
+
+  @Test
   @DisplayName("프로필 저장도 토큰의 회원이 없으면 404 USER_005")
   void saveProfileOfUnknownUserIsNotFound() throws Exception {
     saveProfile(999_999_999L, profileBody(uniqueNickname("없음")))

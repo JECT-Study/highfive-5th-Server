@@ -5,6 +5,7 @@ import com.ject.highfive.code.entity.PositionCode;
 import com.ject.highfive.code.validation.CustomNameHolder;
 import com.ject.highfive.code.validation.ValidCustomNames;
 import com.ject.highfive.global.common.validation.EnumValue;
+import com.ject.highfive.global.common.validation.LinkPatterns;
 import com.ject.highfive.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -52,9 +53,12 @@ public record ProfileUpdateRequest(
             example = "하모니카")
         String positionCustomName,
     @Schema(
-            description = "업로드 URL 발급 API로 올린 이미지의 fileUrl (500자 이하). 사진을 건너뛰면 null",
+            description = "업로드 URL 발급 API로 올린 이미지의 fileUrl (500자 이하, http(s)만). 사진을 건너뛰면 null",
             nullable = true)
         @Size(max = User.PROFILE_IMAGE_URL_MAX_LENGTH, message = "프로필 사진 주소는 500자 이하여야 합니다.")
+        @Pattern(
+            regexp = LinkPatterns.OPTIONAL_LINK,
+            message = "프로필 사진 주소는 http:// 또는 https://로 시작해야 합니다.")
         String profileImageUrl)
     implements CustomNameHolder {
 

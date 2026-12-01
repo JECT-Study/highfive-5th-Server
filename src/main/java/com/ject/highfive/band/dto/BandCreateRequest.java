@@ -8,6 +8,7 @@ import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.code.validation.CustomNameHolder;
 import com.ject.highfive.code.validation.ValidCustomNames;
 import com.ject.highfive.global.common.validation.EnumValue;
+import com.ject.highfive.global.common.validation.LinkPatterns;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -72,7 +73,7 @@ public record BandCreateRequest(
             nullable = true)
         @Size(max = Band.URL_MAX_LENGTH, message = "프로필 사진 주소는 500자 이하여야 합니다.")
         @Pattern(
-            regexp = Band.OPTIONAL_LINK_REGEX,
+            regexp = LinkPatterns.OPTIONAL_LINK,
             message = "프로필 사진 주소는 http:// 또는 https://로 시작해야 합니다.")
         String profileImageUrl)
     implements CustomNameHolder {

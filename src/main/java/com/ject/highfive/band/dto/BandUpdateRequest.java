@@ -10,6 +10,7 @@ import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.code.validation.CustomNameHolder;
 import com.ject.highfive.code.validation.ValidCustomNames;
 import com.ject.highfive.global.common.validation.EnumValue;
+import com.ject.highfive.global.common.validation.LinkPatterns;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -70,7 +71,7 @@ public record BandUpdateRequest(
     @Schema(description = "대표 사진 주소 (500자 이하, http(s)만). 지우려면 null", nullable = true)
         @Size(max = Band.URL_MAX_LENGTH, message = "프로필 사진 주소는 500자 이하여야 합니다.")
         @Pattern(
-            regexp = Band.OPTIONAL_LINK_REGEX,
+            regexp = LinkPatterns.OPTIONAL_LINK,
             message = "프로필 사진 주소는 http:// 또는 https://로 시작해야 합니다.")
         String profileImageUrl,
     @Schema(description = "SNS 링크 (표시 순서, 최대 5개, http(s)만). 없으면 빈 배열이나 null", nullable = true)
@@ -79,7 +80,7 @@ public record BandUpdateRequest(
                 @NotBlank(message = "SNS 링크가 비어 있습니다.")
                 @Size(max = Band.URL_MAX_LENGTH, message = "SNS 링크는 500자 이하여야 합니다.")
                 @Pattern(
-                    regexp = Band.LINK_REGEX,
+                    regexp = LinkPatterns.LINK,
                     message = "SNS 링크는 http:// 또는 https://로 시작해야 합니다.")
                 String>
             snsLinks,
@@ -92,7 +93,7 @@ public record BandUpdateRequest(
                 @NotBlank(message = "사진 주소가 비어 있습니다.")
                 @Size(max = Band.URL_MAX_LENGTH, message = "사진 주소는 500자 이하여야 합니다.")
                 @Pattern(
-                    regexp = Band.LINK_REGEX,
+                    regexp = LinkPatterns.LINK,
                     message = "사진 주소는 http:// 또는 https://로 시작해야 합니다.")
                 String>
             photos,
@@ -104,7 +105,7 @@ public record BandUpdateRequest(
                 @NotBlank(message = "영상 링크가 비어 있습니다.")
                 @Size(max = Band.URL_MAX_LENGTH, message = "영상 링크는 500자 이하여야 합니다.")
                 @Pattern(
-                    regexp = Band.LINK_REGEX,
+                    regexp = LinkPatterns.LINK,
                     message = "영상 링크는 http:// 또는 https://로 시작해야 합니다.")
                 String>
             videos)
