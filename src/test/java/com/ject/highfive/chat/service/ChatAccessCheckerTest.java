@@ -115,6 +115,12 @@ class ChatAccessCheckerTest {
     public boolean isLeader(Long userId, Long bandId) {
       return leaders.getOrDefault(userId, Set.of()).contains(bandId);
     }
+
+    // 권한 확인 테스트에서는 밴드가 살아 있는지 보지 않는다
+    @Override
+    public boolean isActiveBand(Long bandId) {
+      return true;
+    }
   }
 
   @Test

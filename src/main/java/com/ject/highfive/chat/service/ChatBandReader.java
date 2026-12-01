@@ -16,4 +16,7 @@ public interface ChatBandReader {
 
   // 밴드 이름·사진. 없는 밴드는 결과에 없다
   Map<Long, ChatBandSummary> findSummaries(Collection<Long> bandIds);
+
+  // 살아 있는 밴드인지 (밴드 프로필 문의의 대상 확인)
+  boolean isActiveBand(Long bandId);
 }

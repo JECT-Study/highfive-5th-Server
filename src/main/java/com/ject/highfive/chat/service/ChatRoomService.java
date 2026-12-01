@@ -1,5 +1,7 @@
 package com.ject.highfive.chat.service;
 
+import com.ject.highfive.band.exception.BandErrorCode;
+import com.ject.highfive.chat.dto.BandInquiryCreateRequest;
 import com.ject.highfive.chat.dto.ChatRoomDetailResponse;
 import com.ject.highfive.chat.dto.ChatRoomDetailResponse.BandResponse;
 import com.ject.highfive.chat.dto.ChatRoomSummaryResponse;
@@ -39,7 +41,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 문의 채팅방 만들기·상세·메시지함 (JECT-82)
+// 문의 채팅방 만들기(공고 문의·밴드 프로필 문의)·상세·메시지함 (JECT-82)
 @Service
 @RequiredArgsConstructor
 public class ChatRoomService {
@@ -55,20 +57,13 @@ public class ChatRoomService {
 
   @Transactional
   public InquiryCreateResponse createInquiry(Long userId, InquiryCreateRequest request) {
-    // 문의는 내가 대표자인 밴드로만 할 수 있다
-    if (!chatBandReader.isLeader(userId, request.bandId())) {
-      throw new BusinessException(AuthErrorCode.FORBIDDEN);
-    }
-    // 이미 문의한 공고면 기존 방으로 보낸다. 공고가 그 뒤에 마감·삭제됐어도 대화는 이어간다.
-    // 내가 나간 방이었다면 메시지함에 다시 보이게 한다
+    checkLeader(userId, request.bandId());
+    // 이미 문의한 공고면 기존 방으로 보낸다. 공고가 그 뒤에 마감·삭제됐어도 대화는 이어간다
     Optional<ChatRoom> existing =
         chatRoomRepository.findByRecruitPostIdAndInquirerBandId(
             request.recruitPostId(), request.bandId());
     if (existing.isPresent()) {
-      chatRoomUserStateRepository
-          .findByRoomIdAndUserId(existing.get().getId(), userId)
-          .ifPresent(ChatRoomUserState::returnToList);
-      return InquiryCreateResponse.existing(existing.get());
+      return reopen(existing.get(), userId);
     }
     RecruitPost post =
         recruitPostRepository
@@ -81,15 +76,27 @@ public class ChatRoomService {
     // 같은 밴드끼리면 ChatRoom.inquiry가 CHAT_002를 던진다
     ChatRoom room =
         ChatRoom.inquiry(post.getId(), concert.getId(), concert.getHostBandId(), request.bandId());
-    try {
-      // 위 확인과 저장 사이에 같은 문의가 먼저 저장되면 UNIQUE에 걸린다
-      chatRoomRepository.saveAndFlush(room);
-    } catch (DataIntegrityViolationException e) {
-      if (ConstraintViolations.isViolationOf(e, ChatRoom.POST_INQUIRER_UNIQUE_CONSTRAINT)) {
-        throw new BusinessException(ChatErrorCode.INQUIRY_CONFLICT);
-      }
-      throw e;
+    saveNew(room, ChatRoom.POST_INQUIRER_UNIQUE_CONSTRAINT);
+    return InquiryCreateResponse.created(room);
+  }
+
+  // 밴드 프로필에서 문의하기 (공고 없음, 수락·거절 없음). 문의하기 버튼은 항상 보이므로 마감 확인이 없다
+  @Transactional
+  public InquiryCreateResponse createBandInquiry(Long userId, BandInquiryCreateRequest request) {
+    checkLeader(userId, request.bandId());
+    // 이미 같은 밴드 프로필에 문의했으면 기존 방으로 보낸다. 상대 밴드가 그 뒤에 삭제됐어도 대화는 남는다
+    Optional<ChatRoom> existing =
+        chatRoomRepository.findByProfileTargetBandIdAndInquirerBandId(
+            request.targetBandId(), request.bandId());
+    if (existing.isPresent()) {
+      return reopen(existing.get(), userId);
     }
+    if (!chatBandReader.isActiveBand(request.targetBandId())) {
+      throw new BusinessException(BandErrorCode.BAND_NOT_FOUND);
+    }
+    // 우리 밴드 프로필이면 ChatRoom.bandInquiry가 CHAT_002를 던진다
+    ChatRoom room = ChatRoom.bandInquiry(request.targetBandId(), request.bandId());
+    saveNew(room, ChatRoom.PROFILE_INQUIRER_UNIQUE_CONSTRAINT);
     return InquiryCreateResponse.created(room);
   }
 
@@ -126,7 +133,7 @@ public class ChatRoomService {
   }
 
   // 메시지함. 탭(전체·받은 문의·보낸 문의)으로 거르고, 내가 나간 방은 나간 뒤 새 메시지가 없으면 뺀다.
-  // 방마다 안 읽은 수를 함께 준다
+  // 방마다 안 읽은 수를 함께 준다. 공고 문의와 밴드 프로필 문의가 함께 나온다
   @Transactional(readOnly = true)
   public PageResponse<ChatRoomSummaryResponse> list(
       Long userId, ChatRoomTab tab, int page, int size) {
@@ -176,6 +183,33 @@ public class ChatRoomService {
             .findById(roomId)
             .orElseThrow(() -> new BusinessException(ChatErrorCode.ROOM_NOT_FOUND));
     chatAccessChecker.checkReadable(room, userId);
+  }
+
+  // 문의는 내가 대표자인 밴드로만 할 수 있다
+  private void checkLeader(Long userId, Long bandId) {
+    if (!chatBandReader.isLeader(userId, bandId)) {
+      throw new BusinessException(AuthErrorCode.FORBIDDEN);
+    }
+  }
+
+  // 기존 문의방으로 보낸다. 내가 나간 방이었다면 메시지함에 다시 보이게 한다
+  private InquiryCreateResponse reopen(ChatRoom room, Long userId) {
+    chatRoomUserStateRepository
+        .findByRoomIdAndUserId(room.getId(), userId)
+        .ifPresent(ChatRoomUserState::returnToList);
+    return InquiryCreateResponse.existing(room);
+  }
+
+  // 기존 방 확인과 저장 사이에 같은 문의가 먼저 저장되면 UNIQUE에 걸린다. 다시 요청하면 기존 방을 돌려준다
+  private void saveNew(ChatRoom room, String uniqueConstraint) {
+    try {
+      chatRoomRepository.saveAndFlush(room);
+    } catch (DataIntegrityViolationException e) {
+      if (ConstraintViolations.isViolationOf(e, uniqueConstraint)) {
+        throw new BusinessException(ChatErrorCode.INQUIRY_CONFLICT);
+      }
+      throw e;
+    }
   }
 
   // 페이지의 방별 안 읽은 수. 안 읽은 메시지가 없는 방은 결과에 없어 0으로 본다.
