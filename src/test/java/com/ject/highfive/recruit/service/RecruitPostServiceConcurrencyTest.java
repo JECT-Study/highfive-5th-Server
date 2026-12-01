@@ -3,6 +3,10 @@ package com.ject.highfive.recruit.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandMember;
+import com.ject.highfive.band.repository.BandMemberRepository;
+import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.global.exception.BusinessException;
@@ -13,9 +17,13 @@ import com.ject.highfive.recruit.entity.TeamType;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.MySqlContainerConfig;
+import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.repository.UserRepository;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -41,20 +49,41 @@ class RecruitPostServiceConcurrencyTest {
   @Autowired RecruitPostRepository recruitPostRepository;
   @Autowired ConcertRepository concertRepository;
   @Autowired TransactionTemplate transactionTemplate;
+  @Autowired UserRepository userRepository;
+  @Autowired BandRepository bandRepository;
+  @Autowired BandMemberRepository bandMemberRepository;
 
+  private User user;
+  private Band band;
+  private BandMember member;
+
+  // 같은 컨테이너를 쓰는 다른 테스트의 회원·밴드는 남겨 두고 이 테스트가 만든 것만 지운다
   @AfterEach
   void cleanUp() {
     recruitPostRepository.deleteAll();
     concertRepository.deleteAll();
+    if (member != null) {
+      bandMemberRepository.delete(member);
+      bandRepository.delete(band);
+      userRepository.delete(user);
+    }
+  }
+
+  // 요청자가 주최 밴드의 대표자라 주최 대표자 확인을 통과한다
+  private Concert savedConcert() {
+    user = userRepository.saveAndFlush(User.signUp());
+    band = bandRepository.saveAndFlush(BandFixture.band());
+    member = bandMemberRepository.saveAndFlush(BandMember.leader(band, user, LocalDateTime.now()));
+    return concertRepository.saveAndFlush(ConcertFixture.concert(band.getId()));
   }
 
   private Long savedPostId() {
-    Concert concert = concertRepository.saveAndFlush(ConcertFixture.concert());
+    Concert concert = savedConcert();
     return recruitPostRepository
         .saveAndFlush(
             RecruitPost.builder()
                 .concert(concert)
-                .authorUserId(10L)
+                .authorUserId(user.getId())
                 .wantedCareerLevel(WantedCareerLevel.Y1_TO_3)
                 .teamTypes(List.of(TeamType.ANYONE))
                 .deadline(LocalDate.of(2999, 12, 1))
@@ -93,7 +122,9 @@ class RecruitPostServiceConcurrencyTest {
               List.of(TeamType.HOBBY),
               LocalDate.of(2999, 12, 5),
               "고친 소개");
-      Future<?> update = executor.submit(() -> recruitPostService.update(postId, 10L, request));
+      Long leaderId = user.getId();
+      Future<?> update =
+          executor.submit(() -> recruitPostService.update(postId, leaderId, request));
 
       // 락이 없으면 B는 A를 기다리지 않고 바로 끝난다
       Thread.sleep(500);
@@ -120,7 +151,8 @@ class RecruitPostServiceConcurrencyTest {
   @Test
   @DisplayName("같은 공연에 공고를 동시에 작성하면 하나만 만들어지고 나머지는 RECRUIT_002를 받는다")
   void concurrentCreateOnlyOneSucceeds() throws Exception {
-    Long concertId = concertRepository.saveAndFlush(ConcertFixture.concert()).getId();
+    Long concertId = savedConcert().getId();
+    Long leaderId = user.getId();
     RecruitPostRequest request =
         new RecruitPostRequest(
             WantedCareerLevel.Y1_TO_3, List.of(TeamType.ANYONE), LocalDate.of(2999, 12, 1), "소개");
@@ -134,7 +166,7 @@ class RecruitPostServiceConcurrencyTest {
             executor.submit(
                 () -> {
                   awaitQuietly(start);
-                  return recruitPostService.create(concertId, 10L, request);
+                  return recruitPostService.create(concertId, leaderId, request);
                 }));
       }
       start.countDown();

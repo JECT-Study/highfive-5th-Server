@@ -26,7 +26,7 @@ public class ConcertQueryService {
   private final ConcertRepository concertRepository;
   private final ConcertTeamRepository concertTeamRepository;
   private final RecruitPostRepository recruitPostRepository;
-  private final ConcertAccessChecker concertAccessChecker;
+  private final TempPermissionChecker tempPermissionChecker;
   private final Clock clock;
 
   public ConcertDetailResponse getDetail(Long concertId, Long userId) {
@@ -35,7 +35,7 @@ public class ConcertQueryService {
             .findWithoutLockByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
     List<Long> myBandIds =
-        concertAccessChecker.findParticipantBandIds(concertId, userId).stream().sorted().toList();
+        tempPermissionChecker.findParticipantBandIds(concertId, userId).stream().sorted().toList();
     RecruitPost post =
         recruitPostRepository.findByConcertIdAndDeletedAtIsNull(concertId).orElse(null);
     int joinedTeamCount =

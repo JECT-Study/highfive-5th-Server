@@ -48,7 +48,7 @@ class ConcertQueryServiceTest {
   @Mock ConcertRepository concertRepository;
   @Mock ConcertTeamRepository concertTeamRepository;
   @Mock RecruitPostRepository recruitPostRepository;
-  @Mock ConcertAccessChecker concertAccessChecker;
+  @Mock TempPermissionChecker tempPermissionChecker;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks ConcertQueryService service;
 
@@ -87,7 +87,7 @@ class ConcertQueryServiceTest {
   }
 
   private void givenParticipating(Long... bandIds) {
-    given(concertAccessChecker.findParticipantBandIds(CONCERT_ID, USER_ID))
+    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID))
         .willReturn(Set.of(bandIds));
   }
 
@@ -192,7 +192,7 @@ class ConcertQueryServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND);
-    verifyNoInteractions(concertAccessChecker, recruitPostRepository, concertTeamRepository);
+    verifyNoInteractions(tempPermissionChecker, recruitPostRepository, concertTeamRepository);
   }
 
   @Test
@@ -200,7 +200,7 @@ class ConcertQueryServiceTest {
   void nonParticipantRejected() {
     givenConcert();
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
-        .given(concertAccessChecker)
+        .given(tempPermissionChecker)
         .findParticipantBandIds(CONCERT_ID, USER_ID);
 
     assertThatThrownBy(() -> service.getDetail(CONCERT_ID, USER_ID))
