@@ -94,4 +94,33 @@ public class BandMember extends BaseTimeEntity {
     this.joinedAt = joinedAt;
     this.leftAt = null;
   }
+
+  public boolean isActiveLeader() {
+    return isActive() && role == BandRole.LEADER;
+  }
+
+  // 대표자 위임 (#51): 지금 대표자는 팀원이 되고, 고른 팀원이 대표자가 된다. 되돌리는 기능은 없다.
+  // 주최 대표자·채팅 입력 권한은 "밴드의 현재 LEADER"로 판단하므로 역할만 바꾸면 함께 넘어간다
+  public void handOverLeaderTo(BandMember nextLeader) {
+    if (!isActiveLeader()) {
+      throw new IllegalStateException("지금 대표자만 위임할 수 있습니다.");
+    }
+    if (!nextLeader.isActive() || nextLeader.role != BandRole.MEMBER) {
+      throw new IllegalStateException("지금 소속된 팀원에게만 위임할 수 있습니다.");
+    }
+    if (band.getId() == null || !band.getId().equals(nextLeader.band.getId())) {
+      throw new IllegalStateException("같은 밴드 팀원에게만 위임할 수 있습니다.");
+    }
+    this.role = BandRole.MEMBER;
+    nextLeader.role = BandRole.LEADER;
+  }
+
+  // 팀원 내보내기 (#50·#51): 대표자는 내보낼 수 없다(먼저 위임). 다시 들어오려면 방 코드로 합류한다
+  public void removeFromBand(LocalDateTime leftAt) {
+    if (!isActive() || role != BandRole.MEMBER) {
+      throw new IllegalStateException("지금 소속된 팀원만 내보낼 수 있습니다.");
+    }
+    this.status = BandMemberStatus.LEFT;
+    this.leftAt = leftAt;
+  }
 }
