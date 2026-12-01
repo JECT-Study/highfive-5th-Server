@@ -50,4 +50,8 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
       @Param("role") BandRole role,
       @Param("status") BandMemberStatus status,
       @Param("bandStatus") BandStatus bandStatus);
+
+  // 채팅 입력·수락 권한 (JECT-82): 살아 있는 밴드의 현재(ACTIVE) 대표자인지
+  boolean existsByBandIdAndUserIdAndRoleAndStatusAndBandStatus(
+      Long bandId, Long userId, BandRole role, BandMemberStatus status, BandStatus bandStatus);
 }
