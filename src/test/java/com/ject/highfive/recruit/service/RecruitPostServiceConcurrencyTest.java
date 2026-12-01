@@ -19,7 +19,7 @@ import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ConcertFixture;
-import com.ject.highfive.support.MySqlContainerConfig;
+import com.ject.highfive.support.MySqlIntegrationTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.time.LocalDate;
@@ -36,13 +36,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.support.TransactionTemplate;
 
 // 실제 MySQL에서 두 트랜잭션을 겹쳐 공고·공연 조회의 비관적 락이 동작하는지 본다
-@SpringBootTest
-@Import(MySqlContainerConfig.class)
+@MySqlIntegrationTest
 class RecruitPostServiceConcurrencyTest {
 
   @Autowired RecruitPostService recruitPostService;

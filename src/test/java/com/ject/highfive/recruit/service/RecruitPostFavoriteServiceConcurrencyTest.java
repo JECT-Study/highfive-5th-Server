@@ -2,13 +2,16 @@ package com.ject.highfive.recruit.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.entity.RecruitPostFavorite;
 import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ConcertFixture;
-import com.ject.highfive.support.MySqlContainerConfig;
+import com.ject.highfive.support.MySqlIntegrationTest;
 import com.ject.highfive.support.RecruitPostFixture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -19,13 +22,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.support.TransactionTemplate;
 
 // 실제 MySQL에서 두 트랜잭션을 겹쳐 본다. A는 작업 후 커밋하지 않고 붙잡혀 있고, 그동안 B가 들어온다
-@SpringBootTest
-@Import(MySqlContainerConfig.class)
+@MySqlIntegrationTest
 class RecruitPostFavoriteServiceConcurrencyTest {
 
   private static final Long USER_ID = 7L;
@@ -35,7 +35,10 @@ class RecruitPostFavoriteServiceConcurrencyTest {
   @Autowired RecruitPostFavoriteRepository favoriteRepository;
   @Autowired RecruitPostRepository recruitPostRepository;
   @Autowired ConcertRepository concertRepository;
+  @Autowired BandRepository bandRepository;
   @Autowired TransactionTemplate transactionTemplate;
+
+  private Band hostBand;
 
   private final ExecutorService executor = Executors.newFixedThreadPool(2);
   private final CountDownLatch releaseA = new CountDownLatch(1);
@@ -49,11 +52,16 @@ class RecruitPostFavoriteServiceConcurrencyTest {
     favoriteRepository.deleteAll();
     recruitPostRepository.deleteAll();
     concertRepository.deleteAll();
+    if (hostBand != null) {
+      bandRepository.delete(hostBand);
+    }
   }
 
   private RecruitPost savedPost() {
+    hostBand = bandRepository.saveAndFlush(BandFixture.band());
     return recruitPostRepository.saveAndFlush(
-        RecruitPostFixture.recruitPost(concertRepository.saveAndFlush(ConcertFixture.concert())));
+        RecruitPostFixture.recruitPost(
+            concertRepository.saveAndFlush(ConcertFixture.concert(hostBand.getId()))));
   }
 
   // A: work를 실행한 트랜잭션을 커밋하지 않고 releaseA까지 붙잡아 둔다
