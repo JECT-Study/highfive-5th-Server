@@ -3,6 +3,7 @@ package com.ject.highfive.chat.service;
 import com.ject.highfive.chat.dto.ChatRoomDetailResponse;
 import com.ject.highfive.chat.dto.ChatRoomDetailResponse.BandResponse;
 import com.ject.highfive.chat.dto.ChatRoomSummaryResponse;
+import com.ject.highfive.chat.dto.ChatRoomTab;
 import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.dto.InquiryCreateResponse;
 import com.ject.highfive.chat.entity.ChatMessage;
@@ -120,16 +121,19 @@ public class ChatRoomService {
         myLastReadMessageId);
   }
 
-  // 메시지함 (전체). 방마다 안 읽은 수를 함께 준다. 탭 필터·나가기는 다음 커밋
+  // 메시지함. 탭(전체·받은 문의·보낸 문의)으로 거르고, 방마다 안 읽은 수를 함께 준다. 나가기는 다음 커밋
   @Transactional(readOnly = true)
-  public PageResponse<ChatRoomSummaryResponse> list(Long userId, int page, int size) {
+  public PageResponse<ChatRoomSummaryResponse> list(
+      Long userId, ChatRoomTab tab, int page, int size) {
     PageRequest pageable = PageRequest.of(page - 1, size);
     Set<Long> myBandIds = chatBandReader.findBandIds(userId);
     // 밴드가 없으면 볼 방도 없다. 빈 IN ()은 쿼리 오류라 미리 돌려준다
     if (myBandIds.isEmpty()) {
       return PageResponse.from(Page.empty(pageable));
     }
-    Page<ChatRoom> rooms = chatRoomRepository.findVisibleRooms(myBandIds, pageable);
+    Page<ChatRoom> rooms =
+        chatRoomRepository.findVisibleRooms(
+            myBandIds, tab.includesReceived(), tab.includesSent(), pageable);
     List<ChatRoom> content = rooms.getContent();
 
     // 방마다 따로 조회하지 않고 페이지 단위로 한 번에 읽는다

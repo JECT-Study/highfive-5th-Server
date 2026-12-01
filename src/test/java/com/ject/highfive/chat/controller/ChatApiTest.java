@@ -73,7 +73,12 @@ class ChatApiTest {
   }
 
   private Long savedPostId() {
-    Concert concert = concertRepository.save(ConcertFixture.concert(hostBand));
+    return savedPostId(hostBand);
+  }
+
+  // 공고를 올린 밴드를 고른다. 탭 테스트에서 주최자 밴드가 다른 밴드 공고에 문의할 때 쓴다
+  private Long savedPostId(Long postingBandId) {
+    Concert concert = concertRepository.save(ConcertFixture.concert(postingBandId));
     return recruitPostRepository.save(RecruitPostFixture.recruitPost(concert)).getId();
   }
 
@@ -497,6 +502,41 @@ class ChatApiTest {
     read(outsiderUser, otherRoomId, otherMessage).andExpect(status().isForbidden());
   }
 
+  @Test
+  @DisplayName("메시지함 탭: 받은 문의는 우리 공고에 온 문의만, 보낸 문의는 우리가 한 문의만, 전체는 둘 다")
+  void listByTab() throws Exception {
+    // 우리(주최자 밴드) 공고에 문의 밴드가 문의 → 주최자에게 받은 문의
+    Long received = newRoomId();
+    // 우리(주최자 밴드)가 외부 밴드 공고에 문의 → 주최자에게 보낸 문의
+    Long sent =
+        longAt(
+            inquire(hostUser, savedPostId(outsiderBand), hostBand).andReturn(),
+            "$.data.chatRoomId");
+
+    listRooms(hostUser, "ALL")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.totalElements").value(2));
+    listRooms(hostUser, "RECEIVED")
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(received))
+        .andExpect(jsonPath("$.data.content[0].direction").value("RECEIVED"));
+    listRooms(hostUser, "SENT")
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(sent))
+        .andExpect(jsonPath("$.data.content[0].direction").value("SENT"));
+  }
+
+  @Test
+  @DisplayName("탭을 보내지 않으면 전체, 목록에 없는 탭이면 400 COMMON_004")
+  void listTabDefaultAndInvalid() throws Exception {
+    newRoomId();
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.totalElements").value(1));
+    listRooms(inquirerUser, "CONCERT")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+  }
+
   private record Inquiry(Long roomId, Long concertId) {}
 
   private Inquiry newInquiry() throws Exception {
@@ -516,5 +556,12 @@ class ChatApiTest {
   private ResultActions listRooms(Long userId) throws Exception {
     return mockMvc.perform(
         get("/api/v1/chat-rooms").header(HttpHeaders.AUTHORIZATION, bearer(userId)));
+  }
+
+  private ResultActions listRooms(Long userId, String tab) throws Exception {
+    return mockMvc.perform(
+        get("/api/v1/chat-rooms")
+            .param("tab", tab)
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId)));
   }
 }

@@ -6,6 +6,7 @@ import com.ject.highfive.chat.dto.ChatMessageSendRequest;
 import com.ject.highfive.chat.dto.ChatReadRequest;
 import com.ject.highfive.chat.dto.ChatRoomDetailResponse;
 import com.ject.highfive.chat.dto.ChatRoomSummaryResponse;
+import com.ject.highfive.chat.dto.ChatRoomTab;
 import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.dto.InquiryCreateResponse;
 import com.ject.highfive.chat.service.ChatInquiryAnswerService;
@@ -155,20 +156,25 @@ public class ChatRoomController {
       summary = "메시지함 (채팅방 목록)",
       description =
           "내 밴드가 참여한 채팅방을 최근 활동순(마지막 메시지, 없으면 방을 만든 시각)으로 돌려준다.\n\n"
+              + "- tab: ALL 전체(기본), RECEIVED 받은 문의(우리 공고에 온 문의), SENT 보낸 문의\n"
               + "- direction: RECEIVED 받은 문의, SENT 보낸 문의\n"
               + "- counterpartBand: 상대 밴드\n"
               + "- unreadCount: 안 읽은 메시지 수 (내가 보낸 메시지 제외, 시스템 메시지 포함)\n"
               + "- page는 1부터(1보다 작으면 1)·최대 10000, size 기본 20·최대 100(넘으면 100)\n\n"
-              + "**알림 끄기·나가기·탭 필터는 아직 없다**")
+              + "에러: COMMON_004(목록에 없는 tab, 10000 넘는 page)\n\n"
+              + "**알림 끄기·나가기·공연 채팅 탭은 아직 없다**")
   @GetMapping
   public ApiResponse<PageResponse<ChatRoomSummaryResponse>> listRooms(
+      @Parameter(description = "탭 (ALL, RECEIVED, SENT)") @RequestParam(defaultValue = "ALL")
+          ChatRoomTab tab,
       @Parameter(description = "페이지(1부터, 최대 10000)")
           @RequestParam(defaultValue = "1")
           @Max(value = 10000, message = "페이지는 10000 이하여야 합니다.")
           int page,
       @Parameter(description = "페이지 크기(기본 20, 최대 100)") @RequestParam(defaultValue = "20") int size,
       @AuthenticationPrincipal Long userId) {
-    return ApiResponse.success(chatRoomService.list(userId, Math.max(page, 1), roomPageSize(size)));
+    return ApiResponse.success(
+        chatRoomService.list(userId, tab, Math.max(page, 1), roomPageSize(size)));
   }
 
   private static int roomPageSize(int size) {

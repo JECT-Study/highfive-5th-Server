@@ -34,14 +34,21 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<ChatRoom> findForUpdateById(Long id);
 
-  // 메시지함. 내 밴드가 공고 쪽이든 문의 쪽이든 참여한 방. 메시지가 없는 방은 만든 시각으로 정렬한다
+  // 메시지함. 받은 문의(내 밴드가 공고 밴드)와 보낸 문의(내 밴드가 문의 밴드) 중 탭이 고른 쪽만.
+  // 탭마다 쿼리를 나누지 않고 두 값으로 고른다. 메시지가 없는 방은 만든 시각으로 정렬한다
   @Query(
       value =
           "select r from ChatRoom r"
-              + " where r.targetBandId in :bandIds or r.inquirerBandId in :bandIds"
+              + " where (:received = true and r.targetBandId in :bandIds)"
+              + " or (:sent = true and r.inquirerBandId in :bandIds)"
               + " order by coalesce(r.lastMessageAt, r.createdAt) desc, r.id desc",
       countQuery =
           "select count(r) from ChatRoom r"
-              + " where r.targetBandId in :bandIds or r.inquirerBandId in :bandIds")
-  Page<ChatRoom> findVisibleRooms(@Param("bandIds") Collection<Long> bandIds, Pageable pageable);
+              + " where (:received = true and r.targetBandId in :bandIds)"
+              + " or (:sent = true and r.inquirerBandId in :bandIds)")
+  Page<ChatRoom> findVisibleRooms(
+      @Param("bandIds") Collection<Long> bandIds,
+      @Param("received") boolean received,
+      @Param("sent") boolean sent,
+      Pageable pageable);
 }
