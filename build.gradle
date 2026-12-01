@@ -54,6 +54,9 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// 운영(HighFiveApplication.main, Docker TZ)과 같은 기본 시간대.
+	// 테스트는 main을 거치지 않아 CI(UTC)에서 기본 시간대가 달라진다
+	systemProperty 'user.timezone', 'Asia/Seoul'
 }
 
 // Google Java Style
