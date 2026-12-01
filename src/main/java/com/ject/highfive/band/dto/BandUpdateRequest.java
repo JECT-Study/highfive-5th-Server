@@ -67,15 +67,20 @@ public record BandUpdateRequest(
         @NotBlank(message = "밴드 소개는 필수입니다.")
         @Size(max = Band.INTRODUCTION_MAX_LENGTH, message = "밴드 소개는 200자 이하여야 합니다.")
         String introduction,
-    @Schema(description = "대표 사진 주소 (500자 이하). 지우려면 null", nullable = true)
+    @Schema(description = "대표 사진 주소 (500자 이하, http(s)만). 지우려면 null", nullable = true)
         @Size(max = Band.URL_MAX_LENGTH, message = "프로필 사진 주소는 500자 이하여야 합니다.")
+        @Pattern(
+            regexp = Band.OPTIONAL_LINK_REGEX,
+            message = "프로필 사진 주소는 http:// 또는 https://로 시작해야 합니다.")
         String profileImageUrl,
     @Schema(description = "SNS 링크 (표시 순서, 최대 5개, http(s)만). 없으면 빈 배열이나 null", nullable = true)
         @Size(max = BandSnsLink.MAX_COUNT, message = "SNS 링크는 5개까지 등록할 수 있습니다.")
         List<
                 @NotBlank(message = "SNS 링크가 비어 있습니다.")
                 @Size(max = Band.URL_MAX_LENGTH, message = "SNS 링크는 500자 이하여야 합니다.")
-                @Pattern(regexp = LINK_REGEX, message = "SNS 링크는 http:// 또는 https://로 시작해야 합니다.")
+                @Pattern(
+                    regexp = Band.LINK_REGEX,
+                    message = "SNS 링크는 http:// 또는 https://로 시작해야 합니다.")
                 String>
             snsLinks,
     @Schema(
@@ -86,7 +91,9 @@ public record BandUpdateRequest(
         List<
                 @NotBlank(message = "사진 주소가 비어 있습니다.")
                 @Size(max = Band.URL_MAX_LENGTH, message = "사진 주소는 500자 이하여야 합니다.")
-                @Pattern(regexp = LINK_REGEX, message = "사진 주소는 http:// 또는 https://로 시작해야 합니다.")
+                @Pattern(
+                    regexp = Band.LINK_REGEX,
+                    message = "사진 주소는 http:// 또는 https://로 시작해야 합니다.")
                 String>
             photos,
     @Schema(
@@ -96,13 +103,12 @@ public record BandUpdateRequest(
         List<
                 @NotBlank(message = "영상 링크가 비어 있습니다.")
                 @Size(max = Band.URL_MAX_LENGTH, message = "영상 링크는 500자 이하여야 합니다.")
-                @Pattern(regexp = LINK_REGEX, message = "영상 링크는 http:// 또는 https://로 시작해야 합니다.")
+                @Pattern(
+                    regexp = Band.LINK_REGEX,
+                    message = "영상 링크는 http:// 또는 https://로 시작해야 합니다.")
                 String>
             videos)
     implements CustomNameHolder {
-
-  // http·https 주소만 받는다 (javascript: 같은 주소가 다른 팀 화면에 링크로 뜨지 않게). 공백은 받지 않는다
-  public static final String LINK_REGEX = "^(?i)https?://\\S+$";
 
   // 아래는 검증을 통과한 뒤에만 부른다
   public CareerLevel career() {

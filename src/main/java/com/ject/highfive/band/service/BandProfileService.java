@@ -2,9 +2,13 @@ package com.ject.highfive.band.service;
 
 import com.ject.highfive.band.dto.BandProfileResponse;
 import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandGenre;
+import com.ject.highfive.band.entity.BandMedia;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandPosition;
 import com.ject.highfive.band.entity.BandRole;
+import com.ject.highfive.band.entity.BandSnsLink;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.exception.BandErrorCode;
 import com.ject.highfive.band.repository.BandGenreRepository;
@@ -48,8 +52,26 @@ public class BandProfileService {
         bandRepository
             .findByIdAndStatus(bandId, BandStatus.ACTIVE)
             .orElseThrow(() -> new BusinessException(BandErrorCode.BAND_NOT_FOUND));
+    return assemble(
+        viewerId,
+        band,
+        bandGenreRepository.findAllByBandIdOrderByIdAsc(bandId),
+        bandPositionRepository.findAllByBandIdOrderByIdAsc(bandId),
+        bandSnsLinkRepository.findAllByBandIdOrderBySortOrderAsc(bandId),
+        bandMediaRepository.findAllByBandIdOrderByMediaTypeAscSortOrderAsc(bandId));
+  }
+
+  // 밴드와 목록은 받은 그대로 쓰고, 팀원·팀원 포지션만 읽어 응답을 만든다.
+  // 프로필 수정은 방금 저장한 목록을 넘겨 같은 값을 다시 조회하지 않는다 (호출하는 쪽의 트랜잭션 안에서 부른다)
+  BandProfileResponse assemble(
+      Long viewerId,
+      Band band,
+      List<BandGenre> genres,
+      List<BandPosition> positions,
+      List<BandSnsLink> snsLinks,
+      List<BandMedia> media) {
     List<BandMember> memberships =
-        bandMemberRepository.findMembersWithUser(bandId, BandMemberStatus.ACTIVE).stream()
+        bandMemberRepository.findMembersWithUser(band.getId(), BandMemberStatus.ACTIVE).stream()
             .sorted(LEADER_FIRST)
             .toList();
     Map<Long, List<UserPosition>> positionsByUserId = positionsOf(memberships);
@@ -66,14 +88,7 @@ public class BandProfileService {
             .filter(member -> member.getUser().getId().equals(viewerId))
             .findFirst()
             .orElse(null);
-    return BandProfileResponse.of(
-        band,
-        bandGenreRepository.findAllByBandIdOrderByIdAsc(bandId),
-        bandPositionRepository.findAllByBandIdOrderByIdAsc(bandId),
-        bandSnsLinkRepository.findAllByBandIdOrderBySortOrderAsc(bandId),
-        bandMediaRepository.findAllByBandIdOrderByMediaTypeAscSortOrderAsc(bandId),
-        members,
-        myMembership);
+    return BandProfileResponse.of(band, genres, positions, snsLinks, media, members, myMembership);
   }
 
   // 팀원들의 개인 프로필 포지션을 한 번에 읽어 회원별로 나눈다. 팀원이 없으면 조회하지 않는다

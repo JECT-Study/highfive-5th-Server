@@ -19,6 +19,7 @@ import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.repository.BandSnsLinkRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
@@ -63,39 +64,43 @@ public class BandProfileUpdateService {
         request.region(),
         request.trimmedIntroduction(),
         request.profileImageUrlOrNull());
-    replaceGenresAndPositions(band, request);
-    replaceSnsLinksAndMedia(band, request);
-    return bandProfileService.getProfile(userId, bandId);
-  }
-
-  private void replaceGenresAndPositions(Band band, BandUpdateRequest request) {
-    bandGenreRepository.deleteAllByBandId(band.getId());
-    bandPositionRepository.deleteAllByBandId(band.getId());
+    deleteLists(band.getId());
     String genreCustomName = request.trimmedGenreCustomName();
     String positionCustomName = request.trimmedPositionCustomName();
-    bandGenreRepository.saveAll(
-        request.genres().stream()
-            .map(genre -> new BandGenre(band, genre, genreCustomName))
-            .toList());
-    bandPositionRepository.saveAll(
-        request.positions().stream()
-            .map(position -> new BandPosition(band, position, positionCustomName))
-            .toList());
+    List<BandGenre> genres =
+        bandGenreRepository.saveAll(
+            request.genres().stream()
+                .map(genre -> new BandGenre(band, genre, genreCustomName))
+                .toList());
+    List<BandPosition> positions =
+        bandPositionRepository.saveAll(
+            request.positions().stream()
+                .map(position -> new BandPosition(band, position, positionCustomName))
+                .toList());
+    List<String> links = request.snsLinksOrEmpty();
+    List<BandSnsLink> snsLinks =
+        bandSnsLinkRepository.saveAll(
+            IntStream.range(0, links.size())
+                .mapToObj(order -> new BandSnsLink(band, links.get(order), order))
+                .toList());
+    List<BandMedia> media = new ArrayList<>();
+    media.addAll(
+        bandMediaRepository.saveAll(media(band, BandMediaType.PHOTO, request.photosOrEmpty())));
+    media.addAll(
+        bandMediaRepository.saveAll(media(band, BandMediaType.VIDEO, request.videosOrEmpty())));
+    // 방금 저장한 값으로 응답을 만들어 같은 행을 다시 조회하지 않는다 (팀원·팀원 포지션만 읽음)
+    return bandProfileService.assemble(userId, band, genres, positions, snsLinks, media);
+  }
+
+  // 목록은 지우고 다시 저장한다. 벌크 DELETE라 바로 실행돼 같은 값으로 다시 저장해도 UNIQUE에 걸리지 않는다
+  private void deleteLists(Long bandId) {
+    bandGenreRepository.deleteAllByBandId(bandId);
+    bandPositionRepository.deleteAllByBandId(bandId);
+    bandSnsLinkRepository.deleteAllByBandId(bandId);
+    bandMediaRepository.deleteAllByBandId(bandId);
   }
 
   // 목록의 순서가 곧 표시 순서다 (sort_order 0부터)
-  private void replaceSnsLinksAndMedia(Band band, BandUpdateRequest request) {
-    bandSnsLinkRepository.deleteAllByBandId(band.getId());
-    bandMediaRepository.deleteAllByBandId(band.getId());
-    List<String> snsLinks = request.snsLinksOrEmpty();
-    bandSnsLinkRepository.saveAll(
-        IntStream.range(0, snsLinks.size())
-            .mapToObj(order -> new BandSnsLink(band, snsLinks.get(order), order))
-            .toList());
-    bandMediaRepository.saveAll(media(band, BandMediaType.PHOTO, request.photosOrEmpty()));
-    bandMediaRepository.saveAll(media(band, BandMediaType.VIDEO, request.videosOrEmpty()));
-  }
-
   private static List<BandMedia> media(Band band, BandMediaType type, List<String> urls) {
     return IntStream.range(0, urls.size())
         .mapToObj(order -> new BandMedia(band, type, urls.get(order), order))

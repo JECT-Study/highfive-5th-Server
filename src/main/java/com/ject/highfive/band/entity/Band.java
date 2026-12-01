@@ -38,6 +38,14 @@ public class Band extends BaseTimeEntity {
   // 팀원 수는 정책상 제한이 없어 입력 실수만 막을 만큼 넉넉하게 둔다 (결정 #42)
   public static final int MEMBER_COUNT_MAX = 99;
   public static final int URL_MAX_LENGTH = 500;
+
+  // 사진·SNS·영상 링크는 http·https만 받는다 (javascript:·data: 같은 주소가 다른 팀 화면에 뜨지 않게).
+  // 스킴 뒤에는 호스트가 바로 와야 하고(https:///x, https://?a 거절), 공백·유니코드 공백·제어문자는 받지 않는다
+  public static final String LINK_REGEX =
+      "^(?i)https?://[^\\s\\p{Z}\\p{Cntrl}/?#][^\\s\\p{Z}\\p{Cntrl}]*$";
+  // 대표 사진처럼 비울 수 있는 링크: 빈 문자열은 없는 것(null)으로 보고, 값이 있으면 LINK_REGEX와 같다
+  public static final String OPTIONAL_LINK_REGEX =
+      "^(?:|(?i)https?://[^\\s\\p{Z}\\p{Cntrl}/?#][^\\s\\p{Z}\\p{Cntrl}]*)$";
   public static final int INVITE_CODE_LENGTH = 4;
 
   @Id
