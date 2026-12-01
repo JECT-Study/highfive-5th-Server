@@ -7,9 +7,12 @@ import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.dto.InquiryCreateResponse;
 import com.ject.highfive.chat.entity.ChatMessage;
 import com.ject.highfive.chat.entity.ChatRoom;
+import com.ject.highfive.chat.entity.ChatRoomUserState;
 import com.ject.highfive.chat.exception.ChatErrorCode;
 import com.ject.highfive.chat.repository.ChatMessageRepository;
 import com.ject.highfive.chat.repository.ChatRoomRepository;
+import com.ject.highfive.chat.repository.ChatRoomUserStateRepository;
+import com.ject.highfive.chat.repository.UnreadCount;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.global.common.response.PageResponse;
@@ -35,7 +38,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 문의 채팅방 만들기·상세 (JECT-82)
+// 문의 채팅방 만들기·상세·메시지함 (JECT-82)
 @Service
 @RequiredArgsConstructor
 public class ChatRoomService {
@@ -47,6 +50,7 @@ public class ChatRoomService {
   private final ChatAccessChecker chatAccessChecker;
   private final Clock clock;
   private final ChatMessageRepository chatMessageRepository;
+  private final ChatRoomUserStateRepository chatRoomUserStateRepository;
 
   @Transactional
   public InquiryCreateResponse createInquiry(Long userId, InquiryCreateRequest request) {
@@ -96,6 +100,11 @@ public class ChatRoomService {
         room.getConcertId() == null
             ? null
             : concertRepository.findById(room.getConcertId()).map(Concert::getTitle).orElse(null);
+    Long myLastReadMessageId =
+        chatRoomUserStateRepository
+            .findByRoomIdAndUserId(room.getId(), userId)
+            .map(ChatRoomUserState::getLastReadMessageId)
+            .orElse(null);
     return new ChatRoomDetailResponse(
         room.getId(),
         room.getType(),
@@ -107,10 +116,11 @@ public class ChatRoomService {
         BandResponse.of(room.getInquirerBandId(), bands.get(room.getInquirerBandId())),
         chatAccessChecker.findMyBandIds(room, userId),
         chatAccessChecker.canWrite(room, userId),
-        chatAccessChecker.canAnswer(room, userId));
+        chatAccessChecker.canAnswer(room, userId),
+        myLastReadMessageId);
   }
 
-  // 메시지함 (전체). 안 읽은 수·알림 끄기·나가기·탭 필터는 다음 단계에서 붙인다
+  // 메시지함 (전체). 방마다 안 읽은 수를 함께 준다. 탭 필터·나가기는 다음 커밋
   @Transactional(readOnly = true)
   public PageResponse<ChatRoomSummaryResponse> list(Long userId, int page, int size) {
     PageRequest pageable = PageRequest.of(page - 1, size);
@@ -138,11 +148,13 @@ public class ChatRoomService {
     Map<Long, ChatBandSummary> bands =
         chatBandReader.findSummaries(
             content.stream().flatMap(room -> room.getBandIds().stream()).distinct().toList());
+    Map<Long, Long> unreadCounts = countUnread(content, userId);
 
     return PageResponse.from(
         rooms.map(
             room ->
-                ChatRoomSummaryResponse.of(room, myBandIds, bands, concertTitles, lastMessages)));
+                ChatRoomSummaryResponse.of(
+                    room, myBandIds, bands, concertTitles, lastMessages, unreadCounts)));
   }
 
   // WebSocket 구독(/topic/chat-rooms/{roomId}) 권한. REST 조회와 같은 기준(두 밴드의 멤버)
@@ -153,5 +165,17 @@ public class ChatRoomService {
             .findById(roomId)
             .orElseThrow(() -> new BusinessException(ChatErrorCode.ROOM_NOT_FOUND));
     chatAccessChecker.checkReadable(room, userId);
+  }
+
+  // 페이지의 방별 안 읽은 수. 안 읽은 메시지가 없는 방은 결과에 없어 0으로 본다.
+  // 페이지 범위를 넘으면 방이 없어 빈 IN ()이 되므로 쿼리하지 않는다
+  private Map<Long, Long> countUnread(List<ChatRoom> rooms, Long userId) {
+    if (rooms.isEmpty()) {
+      return Map.of();
+    }
+    return chatMessageRepository
+        .countUnreadByRoomIds(rooms.stream().map(ChatRoom::getId).toList(), userId)
+        .stream()
+        .collect(Collectors.toMap(UnreadCount::getRoomId, UnreadCount::getUnreadCount));
   }
 }

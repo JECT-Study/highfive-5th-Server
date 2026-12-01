@@ -2,6 +2,7 @@ package com.ject.highfive.chat.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -32,7 +33,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-// 문의하기·메시지·상세·수락·메시지함을 실제 DB(H2)까지 거쳐 확인한다.
+// 문의하기·메시지·상세·수락·메시지함·읽음을 실제 DB(H2)까지 거쳐 확인한다.
 // 테스트끼리 DB를 공유하므로 테스트마다 실제 회원·밴드(ChatParticipants)와 공연·공고를 새로 만든다
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -104,6 +105,18 @@ class ChatApiTest {
             .header(HttpHeaders.AUTHORIZATION, bearer(userId))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"content\": \"%s\"}".formatted(content)));
+  }
+
+  private Long sentMessageId(Long userId, Long roomId, String content) throws Exception {
+    return longAt(send(userId, roomId, content).andReturn(), "$.data.messageId");
+  }
+
+  private ResultActions read(Long userId, Long roomId, Long messageId) throws Exception {
+    return mockMvc.perform(
+        patch("/api/v1/chat-rooms/{roomId}/read", roomId)
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"lastReadMessageId\": %d}".formatted(messageId)));
   }
 
   @Test
@@ -254,7 +267,8 @@ class ChatApiTest {
         .andExpect(jsonPath("$.data.concertTitle").value("겨울 합동공연"))
         .andExpect(jsonPath("$.data.myBandIds[0]").value(hostBand))
         .andExpect(jsonPath("$.data.canWrite").value(true))
-        .andExpect(jsonPath("$.data.canAnswer").value(true));
+        .andExpect(jsonPath("$.data.canAnswer").value(true))
+        .andExpect(jsonPath("$.data.myLastReadMessageId").doesNotExist());
 
     mockMvc
         .perform(
@@ -376,7 +390,8 @@ class ChatApiTest {
         .andExpect(jsonPath("$.data.content[0].counterpartBand.name").isNotEmpty())
         .andExpect(jsonPath("$.data.content[0].inquiryStatus").value("PENDING"))
         .andExpect(jsonPath("$.data.content[0].concertTitle").value("겨울 합동공연"))
-        .andExpect(jsonPath("$.data.content[0].lastMessage").doesNotExist());
+        .andExpect(jsonPath("$.data.content[0].lastMessage").doesNotExist())
+        .andExpect(jsonPath("$.data.content[0].unreadCount").value(0));
 
     listRooms(inquirerUser)
         .andExpect(jsonPath("$.data.content[0].chatRoomId").value(roomId))
@@ -406,6 +421,80 @@ class ChatApiTest {
         .andExpect(jsonPath("$.data.content").isEmpty())
         .andExpect(jsonPath("$.data.page").value(1))
         .andExpect(jsonPath("$.data.totalElements").value(0));
+  }
+
+  @Test
+  @DisplayName("안 읽은 수는 상대 메시지만 세고, 읽음 처리하면 줄어든다")
+  void unreadCountAndRead() throws Exception {
+    Long roomId = newRoomId();
+    sentMessageId(hostUser, roomId, "하나");
+    final Long hostLast = sentMessageId(hostUser, roomId, "둘");
+    sentMessageId(inquirerUser, roomId, "내가 보낸 메시지");
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].unreadCount").value(2));
+    listRooms(hostUser).andExpect(jsonPath("$.data.content[0].unreadCount").value(1));
+
+    read(inquirerUser, roomId, hostLast).andExpect(status().isOk());
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].unreadCount").value(0));
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(jsonPath("$.data.myLastReadMessageId").value(hostLast));
+  }
+
+  @Test
+  @DisplayName("읽음 위치는 앞으로만 움직인다")
+  void readForwardOnly() throws Exception {
+    Long roomId = newRoomId();
+    Long first = sentMessageId(hostUser, roomId, "하나");
+    Long second = sentMessageId(hostUser, roomId, "둘");
+
+    read(inquirerUser, roomId, second).andExpect(status().isOk());
+    read(inquirerUser, roomId, first).andExpect(status().isOk());
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].unreadCount").value(0));
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(jsonPath("$.data.myLastReadMessageId").value(second));
+  }
+
+  @Test
+  @DisplayName("시스템 메시지(수락)도 안 읽은 수에 들어간다")
+  void systemMessageCountsAsUnread() throws Exception {
+    Long roomId = newInquiry().roomId();
+
+    answer(hostUser, roomId, "accept").andExpect(status().isOk());
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].unreadCount").value(1));
+  }
+
+  @Test
+  @DisplayName("읽음은 사람마다 따로다. 대표자가 읽어도 팀원의 안 읽은 수는 그대로다")
+  void readIsPerUser() throws Exception {
+    Long roomId = newRoomId();
+    Long hostMessage = sentMessageId(hostUser, roomId, "안녕하세요");
+
+    read(inquirerUser, roomId, hostMessage).andExpect(status().isOk());
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].unreadCount").value(0));
+    listRooms(inquirerMember).andExpect(jsonPath("$.data.content[0].unreadCount").value(1));
+  }
+
+  @Test
+  @DisplayName("다른 방의 메시지로는 읽음 처리할 수 없고(400 CHAT_007), 방의 멤버가 아니면 403")
+  void readRejected() throws Exception {
+    Long roomId = newRoomId();
+    Long otherRoomId = newRoomId();
+    Long otherMessage = sentMessageId(hostUser, otherRoomId, "다른 방");
+
+    read(inquirerUser, roomId, otherMessage)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("CHAT_007"));
+    read(outsiderUser, otherRoomId, otherMessage).andExpect(status().isForbidden());
   }
 
   private record Inquiry(Long roomId, Long concertId) {}

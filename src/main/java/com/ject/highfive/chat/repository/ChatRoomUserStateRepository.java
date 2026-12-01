@@ -6,13 +6,16 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface ChatRoomUserStateRepository extends JpaRepository<ChatRoomUserState, Long> {
 
   Optional<ChatRoomUserState> findByRoomIdAndUserId(Long roomId, Long userId);
 
   // 읽음 위치는 앞으로만 움직인다. 여러 기기에서 동시에 읽음을 보내도, 늦게 커밋된 이전 값이 덮어쓰지 않는다.
-  // 행이 없으면 0을 돌려준다. 그때는 서비스가 새 행을 만든다
+  // 행이 없으면 0을 돌려준다. 그때는 서비스가 새 행을 만든다.
+  // 서비스가 트랜잭션 없이 부르므로(ChatReadService 참고) 이 쿼리는 자기 트랜잭션에서 실행한다
+  @Transactional
   @Modifying
   @Query(
       "update ChatRoomUserState s set s.lastReadMessageId = :messageId"
