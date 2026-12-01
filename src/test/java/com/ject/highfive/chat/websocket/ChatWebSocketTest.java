@@ -3,6 +3,8 @@ package com.ject.highfive.chat.websocket;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
+import com.ject.highfive.band.repository.BandMemberRepository;
+import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.chat.dto.ChatMessageSendRequest;
 import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.service.ChatInquiryAnswerService;
@@ -13,8 +15,10 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.ChatParticipants;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.RecruitPostFixture;
+import com.ject.highfive.user.repository.UserRepository;
 import java.lang.reflect.Type;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -36,14 +40,11 @@ import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
-// 실제 서버에 STOMP로 연결해 저장된 메시지가 구독자에게 오는지 확인한다. 밴드는 임시 목록(밴드 N = 사용자 N)
+// 실제 서버에 STOMP로 연결해 저장된 메시지가 구독자에게 오는지 확인한다.
+// 테스트마다 실제 회원·밴드(ChatParticipants)를 새로 만든다
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ChatWebSocketTest {
 
-  private static final Long HOST_USER = 3L;
-  private static final Long INQUIRER_USER = 2L;
-  private static final Long INQUIRER_BAND = 2L;
-  private static final Long OUTSIDER_USER = 4L;
   private static final long TIMEOUT_SECONDS = 5;
 
   @Value("${local.server.port}")
@@ -55,11 +56,29 @@ class ChatWebSocketTest {
   @Autowired ChatRoomService chatRoomService;
   @Autowired ChatMessageService chatMessageService;
   @Autowired ChatInquiryAnswerService chatInquiryAnswerService;
+  @Autowired UserRepository userRepository;
+  @Autowired BandRepository bandRepository;
+  @Autowired BandMemberRepository bandMemberRepository;
 
   private WebSocketStompClient stompClient;
+  private Long hostUser;
+  private Long hostBand;
+  private Long inquirerUser;
+  private Long inquirerBand;
+  private Long inquirerMember;
+  private Long outsiderUser;
 
   @BeforeEach
   void setUp() {
+    ChatParticipants participants =
+        ChatParticipants.create(userRepository, bandRepository, bandMemberRepository);
+    hostUser = participants.hostUser();
+    hostBand = participants.hostBand();
+    inquirerUser = participants.inquirerUser();
+    inquirerBand = participants.inquirerBand();
+    inquirerMember = participants.inquirerMember();
+    outsiderUser = participants.outsiderUser();
+
     stompClient = new WebSocketStompClient(new StandardWebSocketClient());
     // 서버는 application/json으로 보낸다. 내용 형식과 상관없이 문자열로 받아 JsonPath로 읽는다
     stompClient.setMessageConverter(
@@ -77,10 +96,10 @@ class ChatWebSocketTest {
   }
 
   private Long newRoomId() {
-    Concert concert = concertRepository.save(ConcertFixture.concert());
+    Concert concert = concertRepository.save(ConcertFixture.concert(hostBand));
     Long postId = recruitPostRepository.save(RecruitPostFixture.recruitPost(concert)).getId();
     return chatRoomService
-        .createInquiry(INQUIRER_USER, new InquiryCreateRequest(postId, INQUIRER_BAND))
+        .createInquiry(inquirerUser, new InquiryCreateRequest(postId, inquirerBand))
         .chatRoomId();
   }
 
@@ -131,17 +150,33 @@ class ChatWebSocketTest {
   void receiveTextMessage() throws Exception {
     Long roomId = newRoomId();
     BlockingQueue<String> received = new LinkedBlockingQueue<>();
-    StompSession session = connect(INQUIRER_USER, new LinkedBlockingQueue<>());
+    StompSession session = connect(inquirerUser, new LinkedBlockingQueue<>());
     subscribe(session, roomId, received);
 
-    chatMessageService.send(roomId, HOST_USER, new ChatMessageSendRequest("실시간 안녕", null));
+    chatMessageService.send(roomId, hostUser, new ChatMessageSendRequest("실시간 안녕", null));
 
     String json = received.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
     assertThat(json).isNotNull();
     assertThat((String) JsonPath.read(json, "$.type")).isEqualTo("TEXT");
     assertThat((String) JsonPath.read(json, "$.content")).isEqualTo("실시간 안녕");
     assertThat(((Number) JsonPath.read(json, "$.chatRoomId")).longValue()).isEqualTo(roomId);
-    assertThat(((Number) JsonPath.read(json, "$.senderUserId")).longValue()).isEqualTo(HOST_USER);
+    assertThat(((Number) JsonPath.read(json, "$.senderUserId")).longValue()).isEqualTo(hostUser);
+    assertThat(((Number) JsonPath.read(json, "$.senderBandId")).longValue()).isEqualTo(hostBand);
+  }
+
+  @Test
+  @DisplayName("대표자가 아닌 팀원도 구독해서 메시지를 실시간으로 받는다")
+  void memberReceivesMessage() throws Exception {
+    Long roomId = newRoomId();
+    BlockingQueue<String> received = new LinkedBlockingQueue<>();
+    StompSession session = connect(inquirerMember, new LinkedBlockingQueue<>());
+    subscribe(session, roomId, received);
+
+    chatMessageService.send(roomId, hostUser, new ChatMessageSendRequest("팀원도 보이나요", null));
+
+    String json = received.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    assertThat(json).isNotNull();
+    assertThat((String) JsonPath.read(json, "$.content")).isEqualTo("팀원도 보이나요");
   }
 
   @Test
@@ -149,10 +184,10 @@ class ChatWebSocketTest {
   void receiveAcceptedSystemMessage() throws Exception {
     Long roomId = newRoomId();
     BlockingQueue<String> received = new LinkedBlockingQueue<>();
-    StompSession session = connect(INQUIRER_USER, new LinkedBlockingQueue<>());
+    StompSession session = connect(inquirerUser, new LinkedBlockingQueue<>());
     subscribe(session, roomId, received);
 
-    chatInquiryAnswerService.accept(roomId, HOST_USER);
+    chatInquiryAnswerService.accept(roomId, hostUser);
 
     String json = received.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
     assertThat(json).isNotNull();
@@ -165,7 +200,7 @@ class ChatWebSocketTest {
   void outsiderCannotSubscribe() throws Exception {
     Long roomId = newRoomId();
     BlockingQueue<String> errors = new LinkedBlockingQueue<>();
-    StompSession session = connect(OUTSIDER_USER, errors);
+    StompSession session = connect(outsiderUser, errors);
 
     session.subscribe(
         "/topic/chat-rooms/" + roomId,

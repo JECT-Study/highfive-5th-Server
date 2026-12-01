@@ -1,12 +1,14 @@
 package com.ject.highfive.chat.controller;
 
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.ject.highfive.band.repository.BandMemberRepository;
+import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
@@ -14,8 +16,11 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.ChatParticipants;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.RecruitPostFixture;
+import com.ject.highfive.user.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,30 +32,47 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-// 문의하기·메시지·상세를 실제 DB(H2)까지 거쳐 확인한다. 밴드는 임시 목록(밴드 N의 대표자 = 사용자 N)을 쓴다.
-// 테스트끼리 DB를 공유하므로 테스트마다 새 공연·공고를 만든다
+// 문의하기·메시지·상세·수락·메시지함을 실제 DB(H2)까지 거쳐 확인한다.
+// 테스트끼리 DB를 공유하므로 테스트마다 실제 회원·밴드(ChatParticipants)와 공연·공고를 새로 만든다
 @SpringBootTest
 @AutoConfigureMockMvc
 class ChatApiTest {
 
-  private static final Long HOST_USER = 3L; // 임시 밴드 3 = ConcertFixture.HOST_BAND_ID
-  private static final Long HOST_BAND = ConcertFixture.HOST_BAND_ID;
-  private static final Long INQUIRER_USER = 2L;
-  private static final Long INQUIRER_BAND = 2L;
-  private static final Long OUTSIDER_USER = 4L;
+  // 어느 밴드에도 속하지 않은 사용자. 테스트가 만드는 회원 id와 겹치지 않게 가장 큰 값을 쓴다
+  private static final Long NO_BAND_USER = Long.MAX_VALUE;
 
   @Autowired MockMvc mockMvc;
-
   @Autowired JwtTokenProvider jwtTokenProvider;
-
   @Autowired ConcertRepository concertRepository;
-
   @Autowired RecruitPostRepository recruitPostRepository;
-
   @Autowired ConcertTeamRepository concertTeamRepository;
+  @Autowired UserRepository userRepository;
+  @Autowired BandRepository bandRepository;
+  @Autowired BandMemberRepository bandMemberRepository;
+
+  private Long hostUser;
+  private Long hostBand;
+  private Long inquirerUser;
+  private Long inquirerBand;
+  private Long inquirerMember;
+  private Long outsiderUser;
+  private Long outsiderBand;
+
+  @BeforeEach
+  void setUp() {
+    ChatParticipants participants =
+        ChatParticipants.create(userRepository, bandRepository, bandMemberRepository);
+    hostUser = participants.hostUser();
+    hostBand = participants.hostBand();
+    inquirerUser = participants.inquirerUser();
+    inquirerBand = participants.inquirerBand();
+    inquirerMember = participants.inquirerMember();
+    outsiderUser = participants.outsiderUser();
+    outsiderBand = participants.outsiderBand();
+  }
 
   private Long savedPostId() {
-    Concert concert = concertRepository.save(ConcertFixture.concert());
+    Concert concert = concertRepository.save(ConcertFixture.concert(hostBand));
     return recruitPostRepository.save(RecruitPostFixture.recruitPost(concert)).getId();
   }
 
@@ -73,7 +95,7 @@ class ChatApiTest {
 
   private Long newRoomId() throws Exception {
     return longAt(
-        inquire(INQUIRER_USER, savedPostId(), INQUIRER_BAND).andReturn(), "$.data.chatRoomId");
+        inquire(inquirerUser, savedPostId(), inquirerBand).andReturn(), "$.data.chatRoomId");
   }
 
   private ResultActions send(Long userId, Long roomId, String content) throws Exception {
@@ -90,14 +112,14 @@ class ChatApiTest {
     Long postId = savedPostId();
 
     MvcResult first =
-        inquire(INQUIRER_USER, postId, INQUIRER_BAND)
+        inquire(inquirerUser, postId, inquirerBand)
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.status").value(201))
             .andExpect(jsonPath("$.data.created").value(true))
             .andReturn();
     Long roomId = longAt(first, "$.data.chatRoomId");
 
-    inquire(INQUIRER_USER, postId, INQUIRER_BAND)
+    inquire(inquirerUser, postId, inquirerBand)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.created").value(false))
         .andExpect(jsonPath("$.data.chatRoomId").value(roomId));
@@ -106,7 +128,7 @@ class ChatApiTest {
   @Test
   @DisplayName("우리 밴드의 공고에는 문의할 수 없다 (400 CHAT_002)")
   void sameBandInquiry() throws Exception {
-    inquire(HOST_USER, savedPostId(), HOST_BAND)
+    inquire(hostUser, savedPostId(), hostBand)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("CHAT_002"));
   }
@@ -114,13 +136,16 @@ class ChatApiTest {
   @Test
   @DisplayName("내가 대표자가 아닌 밴드로는 문의할 수 없다 (403)")
   void notLeaderBand() throws Exception {
-    inquire(INQUIRER_USER, savedPostId(), 4L).andExpect(status().isForbidden());
+    // 다른 사람이 대표자인 밴드
+    inquire(inquirerUser, savedPostId(), outsiderBand).andExpect(status().isForbidden());
+    // 팀원으로 속해 있지만 대표자가 아닌 밴드
+    inquire(inquirerMember, savedPostId(), inquirerBand).andExpect(status().isForbidden());
   }
 
   @Test
   @DisplayName("없는 공고에는 문의할 수 없다 (404 RECRUIT_001)")
   void missingPost() throws Exception {
-    inquire(INQUIRER_USER, Long.MAX_VALUE, INQUIRER_BAND)
+    inquire(inquirerUser, Long.MAX_VALUE, inquirerBand)
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("RECRUIT_001"));
   }
@@ -130,44 +155,66 @@ class ChatApiTest {
   void sendAndAccess() throws Exception {
     Long roomId = newRoomId();
 
-    send(INQUIRER_USER, roomId, "안녕하세요")
+    send(inquirerUser, roomId, "안녕하세요")
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.data.type").value("TEXT"))
-        .andExpect(jsonPath("$.data.senderUserId").value(INQUIRER_USER))
-        .andExpect(jsonPath("$.data.senderBandId").value(INQUIRER_BAND))
+        .andExpect(jsonPath("$.data.senderUserId").value(inquirerUser))
+        .andExpect(jsonPath("$.data.senderBandId").value(inquirerBand))
         .andExpect(jsonPath("$.data.content").value("안녕하세요"));
-    send(HOST_USER, roomId, "반갑습니다")
+    send(hostUser, roomId, "반갑습니다")
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.data.senderBandId").value(HOST_BAND));
+        .andExpect(jsonPath("$.data.senderBandId").value(hostBand));
 
-    send(OUTSIDER_USER, roomId, "끼어들기").andExpect(status().isForbidden());
+    send(outsiderUser, roomId, "끼어들기").andExpect(status().isForbidden());
     mockMvc
         .perform(
             get("/api/v1/chat-rooms/{roomId}/messages", roomId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(OUTSIDER_USER)))
+                .header(HttpHeaders.AUTHORIZATION, bearer(outsiderUser)))
         .andExpect(status().isForbidden());
+  }
+
+  @Test
+  @DisplayName("대표자가 아닌 팀원은 방과 메시지를 볼 수 있지만 메시지를 보낼 수 없다")
+  void memberCanReadButNotWrite() throws Exception {
+    Long roomId = newRoomId();
+
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerMember)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.myBandIds[0]").value(inquirerBand))
+        .andExpect(jsonPath("$.data.canWrite").value(false))
+        .andExpect(jsonPath("$.data.canAnswer").value(false));
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}/messages", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerMember)))
+        .andExpect(status().isOk());
+
+    send(inquirerMember, roomId, "팀원입니다").andExpect(status().isForbidden());
   }
 
   @Test
   @DisplayName("빈 메시지는 보낼 수 없다 (400)")
   void blankMessage() throws Exception {
-    send(INQUIRER_USER, newRoomId(), " ").andExpect(status().isBadRequest());
+    send(inquirerUser, newRoomId(), " ").andExpect(status().isBadRequest());
   }
 
   @Test
   @DisplayName("메시지 목록은 최신순이고, nextCursor로 이전 메시지를 더 불러온다")
   void listWithCursor() throws Exception {
     Long roomId = newRoomId();
-    send(INQUIRER_USER, roomId, "하나");
-    send(HOST_USER, roomId, "둘");
-    send(INQUIRER_USER, roomId, "셋");
+    send(inquirerUser, roomId, "하나");
+    send(hostUser, roomId, "둘");
+    send(inquirerUser, roomId, "셋");
 
     MvcResult firstPage =
         mockMvc
             .perform(
                 get("/api/v1/chat-rooms/{roomId}/messages", roomId)
                     .param("size", "2")
-                    .header(HttpHeaders.AUTHORIZATION, bearer(INQUIRER_USER)))
+                    .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.messages.length()").value(2))
             .andExpect(jsonPath("$.data.messages[0].content").value("셋"))
@@ -181,7 +228,7 @@ class ChatApiTest {
             get("/api/v1/chat-rooms/{roomId}/messages", roomId)
                 .param("size", "2")
                 .param("before", String.valueOf(cursor))
-                .header(HttpHeaders.AUTHORIZATION, bearer(HOST_USER)))
+                .header(HttpHeaders.AUTHORIZATION, bearer(hostUser)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.messages.length()").value(1))
         .andExpect(jsonPath("$.data.messages[0].content").value("하나"))
@@ -190,28 +237,29 @@ class ChatApiTest {
   }
 
   @Test
-  @DisplayName("방 상세: 공고 밴드 대표자에게만 수락 버튼이 보이고, 양쪽 모두 입력할 수 있다")
+  @DisplayName("방 상세: 공고 밴드 대표자에게만 수락 버튼이 보이고, 양쪽 대표자 모두 입력할 수 있다")
   void detail() throws Exception {
     Long roomId = newRoomId();
 
     mockMvc
         .perform(
             get("/api/v1/chat-rooms/{roomId}", roomId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(HOST_USER)))
+                .header(HttpHeaders.AUTHORIZATION, bearer(hostUser)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.inquiryStatus").value("PENDING"))
-        .andExpect(jsonPath("$.data.targetBand.bandId").value(HOST_BAND))
-        .andExpect(jsonPath("$.data.targetBand.name").value("소음공장"))
-        .andExpect(jsonPath("$.data.inquirerBand.name").value("노을"))
+        .andExpect(jsonPath("$.data.targetBand.bandId").value(hostBand))
+        .andExpect(jsonPath("$.data.targetBand.name").isNotEmpty())
+        .andExpect(jsonPath("$.data.inquirerBand.bandId").value(inquirerBand))
+        .andExpect(jsonPath("$.data.inquirerBand.name").isNotEmpty())
         .andExpect(jsonPath("$.data.concertTitle").value("겨울 합동공연"))
-        .andExpect(jsonPath("$.data.myBandIds[0]").value(HOST_BAND))
+        .andExpect(jsonPath("$.data.myBandIds[0]").value(hostBand))
         .andExpect(jsonPath("$.data.canWrite").value(true))
         .andExpect(jsonPath("$.data.canAnswer").value(true));
 
     mockMvc
         .perform(
             get("/api/v1/chat-rooms/{roomId}", roomId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(INQUIRER_USER)))
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
         .andExpect(jsonPath("$.data.canWrite").value(true))
         .andExpect(jsonPath("$.data.canAnswer").value(false));
   }
@@ -222,7 +270,7 @@ class ChatApiTest {
     mockMvc
         .perform(
             get("/api/v1/chat-rooms/{roomId}", Long.MAX_VALUE)
-                .header(HttpHeaders.AUTHORIZATION, bearer(INQUIRER_USER)))
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("CHAT_001"));
   }
@@ -232,7 +280,7 @@ class ChatApiTest {
   void accept() throws Exception {
     Inquiry inquiry = newInquiry();
 
-    answer(HOST_USER, inquiry.roomId(), "accept")
+    answer(hostUser, inquiry.roomId(), "accept")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.type").value("SYSTEM"))
         .andExpect(jsonPath("$.data.systemType").value("ACCEPTED"))
@@ -240,7 +288,7 @@ class ChatApiTest {
 
     ConcertTeam team =
         concertTeamRepository
-            .findByConcertIdAndBandId(inquiry.concertId(), INQUIRER_BAND)
+            .findByConcertIdAndBandId(inquiry.concertId(), inquirerBand)
             .orElseThrow();
     assertThat(team.getStatus()).isEqualTo(ConcertTeamStatus.JOINED);
     assertThat(team.getLineupOrder()).isNull();
@@ -248,13 +296,13 @@ class ChatApiTest {
     mockMvc
         .perform(
             get("/api/v1/chat-rooms/{roomId}", inquiry.roomId())
-                .header(HttpHeaders.AUTHORIZATION, bearer(HOST_USER)))
+                .header(HttpHeaders.AUTHORIZATION, bearer(hostUser)))
         .andExpect(jsonPath("$.data.inquiryStatus").value("ACCEPTED"))
         .andExpect(jsonPath("$.data.canAnswer").value(false));
     mockMvc
         .perform(
             get("/api/v1/chat-rooms/{roomId}/messages", inquiry.roomId())
-                .header(HttpHeaders.AUTHORIZATION, bearer(INQUIRER_USER)))
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
         .andExpect(jsonPath("$.data.messages[0].systemType").value("ACCEPTED"));
   }
 
@@ -263,11 +311,11 @@ class ChatApiTest {
   void reject() throws Exception {
     Inquiry inquiry = newInquiry();
 
-    answer(HOST_USER, inquiry.roomId(), "reject")
+    answer(hostUser, inquiry.roomId(), "reject")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.systemType").value("REJECTED"));
 
-    assertThat(concertTeamRepository.findByConcertIdAndBandId(inquiry.concertId(), INQUIRER_BAND))
+    assertThat(concertTeamRepository.findByConcertIdAndBandId(inquiry.concertId(), inquirerBand))
         .isEmpty();
   }
 
@@ -275,12 +323,12 @@ class ChatApiTest {
   @DisplayName("이미 답한 문의는 다시 수락·거절할 수 없다 (409 CHAT_003)")
   void alreadyAnswered() throws Exception {
     Long roomId = newInquiry().roomId();
-    answer(HOST_USER, roomId, "accept").andExpect(status().isOk());
+    answer(hostUser, roomId, "accept").andExpect(status().isOk());
 
-    answer(HOST_USER, roomId, "accept")
+    answer(hostUser, roomId, "accept")
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("CHAT_003"));
-    answer(HOST_USER, roomId, "reject")
+    answer(hostUser, roomId, "reject")
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("CHAT_003"));
   }
@@ -290,8 +338,8 @@ class ChatApiTest {
   void onlyTargetLeaderAnswers() throws Exception {
     Long roomId = newInquiry().roomId();
 
-    answer(INQUIRER_USER, roomId, "accept").andExpect(status().isForbidden());
-    answer(OUTSIDER_USER, roomId, "reject").andExpect(status().isForbidden());
+    answer(inquirerUser, roomId, "accept").andExpect(status().isForbidden());
+    answer(outsiderUser, roomId, "reject").andExpect(status().isForbidden());
   }
 
   @Test
@@ -301,15 +349,15 @@ class ChatApiTest {
     Concert concert = concertRepository.findById(inquiry.concertId()).orElseThrow();
     ConcertTeam left =
         concertTeamRepository.save(
-            ConcertTeam.builder().concert(concert).bandId(INQUIRER_BAND).build());
+            ConcertTeam.builder().concert(concert).bandId(inquirerBand).build());
     left.leave();
     concertTeamRepository.save(left);
 
-    answer(HOST_USER, inquiry.roomId(), "accept").andExpect(status().isOk());
+    answer(hostUser, inquiry.roomId(), "accept").andExpect(status().isOk());
 
     ConcertTeam rejoined =
         concertTeamRepository
-            .findByConcertIdAndBandId(inquiry.concertId(), INQUIRER_BAND)
+            .findByConcertIdAndBandId(inquiry.concertId(), inquirerBand)
             .orElseThrow();
     assertThat(rejoined.getId()).isEqualTo(left.getId());
     assertThat(rejoined.getStatus()).isEqualTo(ConcertTeamStatus.JOINED);
@@ -320,20 +368,20 @@ class ChatApiTest {
   void listDirection() throws Exception {
     Long roomId = newRoomId();
 
-    listRooms(HOST_USER)
+    listRooms(hostUser)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.content[0].chatRoomId").value(roomId))
         .andExpect(jsonPath("$.data.content[0].direction").value("RECEIVED"))
-        .andExpect(jsonPath("$.data.content[0].counterpartBand.bandId").value(INQUIRER_BAND))
-        .andExpect(jsonPath("$.data.content[0].counterpartBand.name").value("노을"))
+        .andExpect(jsonPath("$.data.content[0].counterpartBand.bandId").value(inquirerBand))
+        .andExpect(jsonPath("$.data.content[0].counterpartBand.name").isNotEmpty())
         .andExpect(jsonPath("$.data.content[0].inquiryStatus").value("PENDING"))
         .andExpect(jsonPath("$.data.content[0].concertTitle").value("겨울 합동공연"))
         .andExpect(jsonPath("$.data.content[0].lastMessage").doesNotExist());
 
-    listRooms(INQUIRER_USER)
+    listRooms(inquirerUser)
         .andExpect(jsonPath("$.data.content[0].chatRoomId").value(roomId))
         .andExpect(jsonPath("$.data.content[0].direction").value("SENT"))
-        .andExpect(jsonPath("$.data.content[0].counterpartBand.name").value("소음공장"));
+        .andExpect(jsonPath("$.data.content[0].counterpartBand.bandId").value(hostBand));
   }
 
   @Test
@@ -341,9 +389,9 @@ class ChatApiTest {
   void listOrderByLastActivity() throws Exception {
     Long older = newRoomId();
     Long newer = newRoomId();
-    send(HOST_USER, older, "먼저 만든 방에 답장");
+    send(hostUser, older, "먼저 만든 방에 답장");
 
-    listRooms(INQUIRER_USER)
+    listRooms(inquirerUser)
         .andExpect(jsonPath("$.data.content[0].chatRoomId").value(older))
         .andExpect(jsonPath("$.data.content[0].lastMessage.type").value("TEXT"))
         .andExpect(jsonPath("$.data.content[0].lastMessage.content").value("먼저 만든 방에 답장"))
@@ -353,7 +401,7 @@ class ChatApiTest {
   @Test
   @DisplayName("밴드가 없는 사용자의 메시지함은 비어 있다")
   void listEmptyWithoutBand() throws Exception {
-    listRooms(99L)
+    listRooms(NO_BAND_USER)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.content").isEmpty())
         .andExpect(jsonPath("$.data.page").value(1))
@@ -363,10 +411,10 @@ class ChatApiTest {
   private record Inquiry(Long roomId, Long concertId) {}
 
   private Inquiry newInquiry() throws Exception {
-    Concert concert = concertRepository.save(ConcertFixture.concert());
+    Concert concert = concertRepository.save(ConcertFixture.concert(hostBand));
     Long postId = recruitPostRepository.save(RecruitPostFixture.recruitPost(concert)).getId();
     Long roomId =
-        longAt(inquire(INQUIRER_USER, postId, INQUIRER_BAND).andReturn(), "$.data.chatRoomId");
+        longAt(inquire(inquirerUser, postId, inquirerBand).andReturn(), "$.data.chatRoomId");
     return new Inquiry(roomId, concert.getId());
   }
 

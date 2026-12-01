@@ -52,8 +52,7 @@ public class ChatRoomController {
               + "- 새로 만들면 201, 기존 방이면 200 (data.created로도 구분)\n"
               + "- bandId는 내가 대표자인 밴드여야 한다\n\n"
               + "에러: AUTH_005(대표자가 아닌 밴드), RECRUIT_001(없는 공고), CHAT_002(우리 밴드 공고), "
-              + "CHAT_004(마감된 공고), CHAT_006(동시에 같은 문의, 다시 요청하면 기존 방)\n\n"
-              + "**밴드는 임시 목록(bandId 1~5, 사용자 1~5가 각 밴드의 대표자)을 쓴다**")
+              + "CHAT_004(마감된 공고), CHAT_006(동시에 같은 문의, 다시 요청하면 기존 방)\n\n")
   @PostMapping("/inquiries")
   public ResponseEntity<ApiResponse<InquiryCreateResponse>> createInquiry(
       @AuthenticationPrincipal Long userId, @RequestBody @Valid InquiryCreateRequest request) {

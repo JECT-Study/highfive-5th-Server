@@ -4,8 +4,8 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
-// 채팅이 밴드 소속을 묻는 창구. 지금은 임시 밴드(DummyChatBandReader)를 쓰고
-// JECT-253에서 BandMemberRepository 기반 구현으로 바꾼다. 채팅 코드는 이 인터페이스만 쓴다
+// 채팅이 밴드 소속을 묻는 창구. 구현은 BandMemberChatBandReader(실제 밴드).
+// 권한 확인 테스트(ChatAccessCheckerTest)는 가짜 구현으로 바꿔 끼운다
 public interface ChatBandReader {
 
   // 사용자가 현재 속한 밴드 id
