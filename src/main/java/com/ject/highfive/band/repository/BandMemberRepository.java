@@ -31,6 +31,14 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
       @Param("status") BandMemberStatus status,
       @Param("bandStatus") BandStatus bandStatus);
 
+  // 밴드 프로필의 팀원 목록: 회원을 한 번의 조인으로 함께 읽는다. 합류한 순서(같으면 행 순서)
+  @Query(
+      "select bm from BandMember bm join fetch bm.user"
+          + " where bm.band.id = :bandId and bm.status = :status"
+          + " order by bm.joinedAt asc, bm.id asc")
+  List<BandMember> findMembersWithUser(
+      @Param("bandId") Long bandId, @Param("status") BandMemberStatus status);
+
   @Query(
       "select m.band.id from BandMember m"
           + " where m.user.id = :userId and m.status = :status and m.band.status = :bandStatus")

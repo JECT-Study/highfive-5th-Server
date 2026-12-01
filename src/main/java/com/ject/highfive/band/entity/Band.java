@@ -65,9 +65,6 @@ public class Band extends BaseTimeEntity {
   @Column(name = "profile_image_url", length = URL_MAX_LENGTH)
   private String profileImageUrl;
 
-  @Column(name = "sns_url", length = URL_MAX_LENGTH)
-  private String snsUrl;
-
   // 방 코드: 영문 대문자+숫자 4자리. 만들 때 한 번 발급되고 바뀌지 않는다 (결정 #70)
   @Column(
       name = "invite_code",

@@ -12,7 +12,9 @@ public enum BandErrorCode implements ErrorCode {
   // 방 코드로 찾을 수 있는 살아 있는 밴드가 없음 (없는 코드, 삭제된 밴드의 코드)
   INVITE_CODE_NOT_FOUND(HttpStatus.NOT_FOUND, "BAND_002", "잘못된 방 코드입니다."),
   // 이미 이 밴드에 소속(ACTIVE)돼 있음 (합류 버튼을 두 번 눌러 동시에 들어온 경우 포함)
-  ALREADY_JOINED(HttpStatus.CONFLICT, "BAND_003", "이미 합류한 밴드입니다.");
+  ALREADY_JOINED(HttpStatus.CONFLICT, "BAND_003", "이미 합류한 밴드입니다."),
+  // 밴드 id로 찾을 수 있는 살아 있는 밴드가 없음 (없는 id, 삭제된 밴드)
+  BAND_NOT_FOUND(HttpStatus.NOT_FOUND, "BAND_004", "존재하지 않는 밴드입니다.");
 
   private final HttpStatus status;
   private final String code;
