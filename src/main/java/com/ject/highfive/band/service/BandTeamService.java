@@ -49,12 +49,15 @@ public class BandTeamService {
   }
 
   // 밴드 행을 잠가 같은 밴드의 위임·내보내기를 차례대로 처리한다 (동시에 두 번 위임해 대표자가 둘이 되는 것 방지).
-  // 잠근 뒤에 대표자인지 보므로, 먼저 끝난 위임으로 대표자가 아니게 된 요청은 AUTH_005가 된다
+  // 잠근 뒤에 대표자인지 보므로, 먼저 끝난 위임으로 대표자가 아니게 된 요청은 AUTH_005가 된다.
+  // findForUpdate는 반드시 트랜잭션의 첫 SQL이어야 한다. 앞에 일반 SELECT가 있으면 MySQL REPEATABLE READ
+  // 스냅샷이 락 전에 고정되어, 먼저 끝난 위임을 못 보고 대표자가 둘이 될 수 있다
   private BandMember lockAndGetLeader(Long userId, Long bandId) {
-    // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (결정 #53 FE 확인 후 공통 가드로 일괄 적용)
     bandRepository
         .findForUpdate(bandId, BandStatus.ACTIVE)
         .orElseThrow(() -> new BusinessException(BandErrorCode.BAND_NOT_FOUND));
+    // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (결정 #53 FE 확인 후 공통 가드로 일괄 적용).
+    // 회원 조회는 위 락 뒤에 두거나 트랜잭션 밖 공통 가드로 처리한다
     return bandMemberRepository
         .findByBandIdAndUserId(bandId, userId)
         .filter(BandMember::isActiveLeader)

@@ -108,7 +108,7 @@ public class BandMember extends BaseTimeEntity {
     if (!nextLeader.isActive() || nextLeader.role != BandRole.MEMBER) {
       throw new IllegalStateException("지금 소속된 팀원에게만 위임할 수 있습니다.");
     }
-    if (!band.getId().equals(nextLeader.band.getId())) {
+    if (band.getId() == null || !band.getId().equals(nextLeader.band.getId())) {
       throw new IllegalStateException("같은 밴드 팀원에게만 위임할 수 있습니다.");
     }
     this.role = BandRole.MEMBER;

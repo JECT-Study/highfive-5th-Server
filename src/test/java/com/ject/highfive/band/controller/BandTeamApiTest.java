@@ -198,10 +198,22 @@ class BandTeamApiTest {
               assertThat(event.removedUserId()).isEqualTo(member);
               assertThat(event.removedByUserId()).isEqualTo(leader);
             });
+
+    String inviteCode = bandRepository.findById(bandId).orElseThrow().getInviteCode();
+    mockMvc
+        .perform(
+            post("/api/v1/bands/join")
+                .header(HttpHeaders.AUTHORIZATION, bearer(member))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("inviteCode", inviteCode))))
+        .andExpect(status().isOk());
+    BandMember rejoined = bandMemberRepository.findByBandIdAndUserId(bandId, member).orElseThrow();
+    assertThat(rejoined.isActive()).isTrue();
+    assertThat(rejoined.getRole()).isEqualTo(BandRole.MEMBER);
   }
 
   @Test
-  @DisplayName("팀원·외부인은 위임·내보내기 AUTH_005, 없는·삭제된 밴드는 BAND_004")
+  @DisplayName("팀원·외부인은 위임·내보내기 AUTH_005(자기 자신을 골라도), 없는·삭제된 밴드는 BAND_004")
   void forbiddenAndNotFound() throws Exception {
     Long leader = newUser();
     Long member = newUser();
@@ -215,6 +227,13 @@ class BandTeamApiTest {
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("AUTH_005"));
     remove(newUser(), bandId, member)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("AUTH_005"));
+    // 대표자가 아니면 자기 자신을 골라도 BAND_006보다 권한(AUTH_005)이 먼저다
+    delegate(member, bandId, member)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("AUTH_005"));
+    remove(member, bandId, member)
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("AUTH_005"));
     delegate(leader, Long.MAX_VALUE, member)

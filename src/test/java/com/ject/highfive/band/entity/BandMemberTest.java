@@ -69,6 +69,14 @@ class BandMemberTest {
         .isInstanceOf(IllegalStateException.class);
     assertThat(leader.getRole()).isEqualTo(BandRole.LEADER);
     assertThat(otherBandMember.getRole()).isEqualTo(BandRole.MEMBER);
+
+    // 저장 전(id 없음) 밴드도 NPE가 아니라 같은 예외로 막는다
+    Band unsaved = band(3L);
+    ReflectionTestUtils.setField(unsaved, "id", null);
+    BandMember unsavedLeader = BandMember.leader(unsaved, User.signUp(), NOW);
+    BandMember unsavedMember = BandMember.member(unsaved, User.signUp(), NOW);
+    assertThatThrownBy(() -> unsavedLeader.handOverLeaderTo(unsavedMember))
+        .isInstanceOf(IllegalStateException.class);
   }
 
   @Test
