@@ -260,6 +260,101 @@ class BandProfileUpdateApiTest {
                     Matchers.hasItems("name", "introduction", "memberCount", "genreCustomName")));
   }
 
+  @Test
+  @DisplayName("상한 개수(5·10·5)와 500자 링크는 통과하고, 501자는 COMMON_004")
+  void acceptsUpperBounds() throws Exception {
+    String link500 = "https://example.com/" + "a".repeat(480);
+    Map<String, Object> full = body();
+    full.put(
+        "snsLinks",
+        List.of(link500, "https://a.example", "https://b.example", "https://c", "https://d"));
+    full.put("photos", links(10));
+    full.put("videos", links(5));
+    Map<String, Object> tooLong = body();
+    tooLong.put("snsLinks", List.of(link500 + "a"));
+    Long leader = newUser();
+    long bandId = createBand(leader).get("bandId").asLong();
+
+    update(leader, bandId, full)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.snsLinks.length()").value(5))
+        .andExpect(jsonPath("$.data.snsLinks[0]").value(link500))
+        .andExpect(jsonPath("$.data.photos.length()").value(10))
+        .andExpect(jsonPath("$.data.videos.length()").value(5));
+    update(leader, bandId, tooLong)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("snsLinks[0]"));
+  }
+
+  @Test
+  @DisplayName("목록 안의 null·빈 값, 호스트 없는 주소, 유니코드 공백·제어문자가 든 링크는 COMMON_004")
+  void rejectsBlankElementsAndMalformedHosts() throws Exception {
+    Long leader = newUser();
+    long bandId = createBand(leader).get("bandId").asLong();
+    String[] malformed = {
+      "https:///path",
+      "https://?a=1",
+      "https://#frag",
+      "https://example.com nb",
+      "https://example.com　x",
+      "https://example.com\u0000"
+    };
+    for (String link : malformed) {
+      Map<String, Object> bad = body();
+      bad.put("videos", List.of(link));
+      update(leader, bandId, bad)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.errors[0].field").value("videos[0]"));
+    }
+    Map<String, Object> blanks = body();
+    blanks.put("snsLinks", java.util.Arrays.asList((String) null));
+    blanks.put("photos", List.of("  "));
+    update(leader, bandId, blanks)
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            jsonPath("$.errors[*].field").value(Matchers.hasItems("snsLinks[0]", "photos[0]")));
+  }
+
+  @Test
+  @DisplayName("대표 사진도 http(s)만: javascript:·data:·공백이 든 주소는 COMMON_004, 빈 문자열은 지운 것으로 본다")
+  void profileImageUrlMustBeHttp() throws Exception {
+    Long leader = newUser();
+    long bandId = createBand(leader).get("bandId").asLong();
+    String[] unsafe = {
+      "javascript:alert(1)",
+      "data:image/svg+xml,<svg onload=alert(1)>",
+      "  https://cdn.example.com/a.jpg  ",
+      "not-a-url"
+    };
+    for (String url : unsafe) {
+      Map<String, Object> bad = body();
+      bad.put("profileImageUrl", url);
+      update(leader, bandId, bad)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.errors[0].field").value("profileImageUrl"));
+    }
+    Map<String, Object> empty = body();
+    empty.put("profileImageUrl", "");
+    update(leader, bandId, empty)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.profileImageUrl").value(Matchers.nullValue()));
+  }
+
+  @Test
+  @DisplayName("토큰이 없으면 401 AUTH_001, bandId가 숫자가 아니면 400 COMMON_004")
+  void unauthenticatedAndInvalidId() throws Exception {
+    mockMvc
+        .perform(
+            put("/api/v1/bands/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(body())))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_001"));
+    update(newUser(), "abc", body())
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+  }
+
   private static List<String> links(int count) {
     List<String> links = new ArrayList<>();
     for (int i = 0; i < count; i++) {

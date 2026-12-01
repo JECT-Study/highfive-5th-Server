@@ -10,11 +10,13 @@ import com.ject.highfive.band.entity.BandMedia;
 import com.ject.highfive.band.entity.BandMediaType;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandPosition;
 import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandSnsLink;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.code.entity.CareerLevel;
 import com.ject.highfive.code.entity.GenreCode;
+import com.ject.highfive.code.entity.PositionCode;
 import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.global.exception.ConstraintViolations;
 import com.ject.highfive.support.BandFixture;
@@ -37,6 +39,7 @@ class BandRepositoryTest {
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired BandGenreRepository bandGenreRepository;
+  @Autowired BandPositionRepository bandPositionRepository;
   @Autowired BandSnsLinkRepository bandSnsLinkRepository;
   @Autowired BandMediaRepository bandMediaRepository;
   @Autowired UserRepository userRepository;
@@ -284,13 +287,16 @@ class BandRepositoryTest {
   void bulkDeleteThenResaveSameValues() {
     Band band = bandRepository.saveAndFlush(BandFixture.band());
     bandGenreRepository.saveAndFlush(new BandGenre(band, GenreCode.ROCK, null));
+    bandPositionRepository.saveAndFlush(new BandPosition(band, PositionCode.VOCAL, null));
     bandSnsLinkRepository.saveAndFlush(new BandSnsLink(band, "https://a", 0));
     bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.PHOTO, "https://p", 0));
 
     bandGenreRepository.deleteAllByBandId(band.getId());
+    bandPositionRepository.deleteAllByBandId(band.getId());
     bandSnsLinkRepository.deleteAllByBandId(band.getId());
     bandMediaRepository.deleteAllByBandId(band.getId());
     bandGenreRepository.saveAndFlush(new BandGenre(band, GenreCode.ROCK, null));
+    bandPositionRepository.saveAndFlush(new BandPosition(band, PositionCode.VOCAL, null));
     bandSnsLinkRepository.saveAndFlush(new BandSnsLink(band, "https://b", 0));
     bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.PHOTO, "https://q", 0));
 
@@ -301,6 +307,7 @@ class BandRepositoryTest {
         .extracting(BandMedia::getUrl)
         .containsExactly("https://q");
     assertThat(bandGenreRepository.findAllByBandIdOrderByIdAsc(band.getId())).hasSize(1);
+    assertThat(bandPositionRepository.findAllByBandIdOrderByIdAsc(band.getId())).hasSize(1);
   }
 
   @Test

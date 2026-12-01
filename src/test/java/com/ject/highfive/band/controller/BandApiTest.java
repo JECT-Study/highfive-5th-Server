@@ -209,6 +209,19 @@ class BandApiTest {
   }
 
   @Test
+  @DisplayName("대표 사진 주소도 http(s)만 받는다: javascript:·data:는 COMMON_004")
+  void profileImageUrlMustBeHttp() throws Exception {
+    Long userId = newUserWithProfile();
+    for (String url : new String[] {"javascript:alert(1)", "data:image/png;base64,AAAA"}) {
+      Map<String, Object> body = body(uniqueName());
+      body.put("profileImageUrl", url);
+      create(userId, body)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.errors[0].field").value("profileImageUrl"));
+    }
+  }
+
+  @Test
   @DisplayName("소개가 없거나 공백만이면 COMMON_004 (결정 #91)")
   void introductionIsRequired() throws Exception {
     Long userId = newUserWithProfile();
