@@ -9,7 +9,7 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum ChatErrorCode implements ErrorCode {
   ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "CHAT_001", "채팅방을 찾을 수 없습니다."),
-  SAME_BAND_INQUIRY(HttpStatus.BAD_REQUEST, "CHAT_002", "우리 밴드의 공고에는 문의할 수 없습니다."),
+  SAME_BAND_INQUIRY(HttpStatus.BAD_REQUEST, "CHAT_002", "우리 밴드에는 문의할 수 없습니다."),
   ALREADY_ANSWERED(HttpStatus.CONFLICT, "CHAT_003", "이미 수락 또는 거절한 문의입니다."),
   POST_NOT_INQUIRABLE(HttpStatus.BAD_REQUEST, "CHAT_004", "문의할 수 없는 공고입니다."),
   // 양쪽 밴드의 대표자라 어느 밴드로 보낼지 정할 수 없음
@@ -17,7 +17,9 @@ public enum ChatErrorCode implements ErrorCode {
   // 같은 공고에 같은 밴드의 문의가 동시에 들어옴. 다시 요청하면 기존 방을 돌려준다
   INQUIRY_CONFLICT(HttpStatus.CONFLICT, "CHAT_006", "문의를 처리하는 중입니다. 다시 시도해 주세요."),
   // 읽음 처리에 다른 방의 메시지(또는 없는 메시지)를 보냄
-  MESSAGE_NOT_IN_ROOM(HttpStatus.BAD_REQUEST, "CHAT_007", "이 채팅방의 메시지가 아닙니다.");
+  MESSAGE_NOT_IN_ROOM(HttpStatus.BAD_REQUEST, "CHAT_007", "이 채팅방의 메시지가 아닙니다."),
+  // 밴드 프로필 문의(공고 없는 문의)에는 수락·거절이 없다
+  NOT_ANSWERABLE(HttpStatus.BAD_REQUEST, "CHAT_008", "수락·거절할 수 없는 문의입니다.");
 
   private final HttpStatus status;
   private final String code;
