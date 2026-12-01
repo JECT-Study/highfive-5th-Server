@@ -5,8 +5,10 @@ import com.ject.highfive.band.dto.BandCreateResponse;
 import com.ject.highfive.band.dto.BandJoinRequest;
 import com.ject.highfive.band.dto.BandJoinResponse;
 import com.ject.highfive.band.dto.BandProfileResponse;
+import com.ject.highfive.band.dto.BandUpdateRequest;
 import com.ject.highfive.band.service.BandJoinService;
 import com.ject.highfive.band.service.BandProfileService;
+import com.ject.highfive.band.service.BandProfileUpdateService;
 import com.ject.highfive.band.service.BandService;
 import com.ject.highfive.global.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,12 +20,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "밴드", description = "밴드 생성·방 코드 합류·내 밴드·밴드 프로필")
+@Tag(name = "밴드", description = "밴드 생성·방 코드 합류·내 밴드·밴드 프로필 조회·수정")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/bands")
@@ -32,6 +35,7 @@ public class BandController {
   private final BandService bandService;
   private final BandJoinService bandJoinService;
   private final BandProfileService bandProfileService;
+  private final BandProfileUpdateService bandProfileUpdateService;
 
   @Operation(
       summary = "방 코드로 밴드 합류",
@@ -75,5 +79,22 @@ public class BandController {
   public ApiResponse<BandProfileResponse> getProfile(
       @AuthenticationPrincipal Long userId, @PathVariable Long bandId) {
     return ApiResponse.success(bandProfileService.getProfile(userId, bandId));
+  }
+
+  @Operation(
+      summary = "밴드 프로필 수정",
+      description =
+          "밴드 프로필을 요청 값으로 통째로 바꾼다(보내지 않은 SNS·사진·영상 목록은 지운다). "
+              + "지금 속한 팀원이면 대표자·팀원 누구나 고칠 수 있다. 기본 정보 검증은 밴드 생성과 같고, "
+              + "SNS 링크 5개·사진 10장·영상 링크 5개까지, 링크는 http(s)만 받는다. "
+              + "목록 순서가 표시 순서다. 응답은 수정된 밴드 프로필(조회와 같은 형태).\n\n"
+              + "에러: BAND_004(없는 밴드·삭제된 밴드, 404), AUTH_005(이 밴드의 팀원이 아님, 403), "
+              + "COMMON_004(필드 누락·형식, 없는 코드, 직접 입력 값, 팀원 수 범위, 링크 개수·형식)")
+  @PutMapping("/{bandId}")
+  public ApiResponse<BandProfileResponse> updateBandProfile(
+      @AuthenticationPrincipal Long userId,
+      @PathVariable Long bandId,
+      @RequestBody @Valid BandUpdateRequest request) {
+    return ApiResponse.success(bandProfileUpdateService.update(userId, bandId, request));
   }
 }

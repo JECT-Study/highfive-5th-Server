@@ -8,6 +8,7 @@ import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.code.validation.CustomNameHolder;
 import com.ject.highfive.code.validation.ValidCustomNames;
 import com.ject.highfive.global.common.validation.EnumValue;
+import com.ject.highfive.global.common.validation.LinkPatterns;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -67,8 +68,13 @@ public record BandCreateRequest(
         @NotBlank(message = "밴드 소개는 필수입니다.")
         @Size(max = Band.INTRODUCTION_MAX_LENGTH, message = "밴드 소개는 200자 이하여야 합니다.")
         String introduction,
-    @Schema(description = "업로드 URL 발급 API로 올린 이미지의 fileUrl (500자 이하). 건너뛰면 null", nullable = true)
+    @Schema(
+            description = "업로드 URL 발급 API로 올린 이미지의 fileUrl (500자 이하, http(s)만). 건너뛰면 null",
+            nullable = true)
         @Size(max = Band.URL_MAX_LENGTH, message = "프로필 사진 주소는 500자 이하여야 합니다.")
+        @Pattern(
+            regexp = LinkPatterns.OPTIONAL_LINK,
+            message = "프로필 사진 주소는 http:// 또는 https://로 시작해야 합니다.")
         String profileImageUrl)
     implements CustomNameHolder {
 

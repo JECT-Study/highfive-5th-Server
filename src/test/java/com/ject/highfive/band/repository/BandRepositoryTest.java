@@ -5,14 +5,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.band.entity.BandMedia;
 import com.ject.highfive.band.entity.BandMediaType;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandPosition;
 import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandSnsLink;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.code.entity.CareerLevel;
+import com.ject.highfive.code.entity.GenreCode;
+import com.ject.highfive.code.entity.PositionCode;
 import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.global.exception.ConstraintViolations;
 import com.ject.highfive.support.BandFixture;
@@ -34,6 +38,8 @@ class BandRepositoryTest {
 
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
+  @Autowired BandGenreRepository bandGenreRepository;
+  @Autowired BandPositionRepository bandPositionRepository;
   @Autowired BandSnsLinkRepository bandSnsLinkRepository;
   @Autowired BandMediaRepository bandMediaRepository;
   @Autowired UserRepository userRepository;
@@ -274,6 +280,34 @@ class BandRepositoryTest {
                 bandMediaRepository.saveAndFlush(
                     new BandMedia(band, BandMediaType.PHOTO, "https://p0-dup", 0)))
         .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("프로필 수정: 같은 트랜잭션에서 벌크 삭제 뒤 같은 값(장르·순서 번호)으로 다시 저장해도 UNIQUE에 걸리지 않는다")
+  void bulkDeleteThenResaveSameValues() {
+    Band band = bandRepository.saveAndFlush(BandFixture.band());
+    bandGenreRepository.saveAndFlush(new BandGenre(band, GenreCode.ROCK, null));
+    bandPositionRepository.saveAndFlush(new BandPosition(band, PositionCode.VOCAL, null));
+    bandSnsLinkRepository.saveAndFlush(new BandSnsLink(band, "https://a", 0));
+    bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.PHOTO, "https://p", 0));
+
+    bandGenreRepository.deleteAllByBandId(band.getId());
+    bandPositionRepository.deleteAllByBandId(band.getId());
+    bandSnsLinkRepository.deleteAllByBandId(band.getId());
+    bandMediaRepository.deleteAllByBandId(band.getId());
+    bandGenreRepository.saveAndFlush(new BandGenre(band, GenreCode.ROCK, null));
+    bandPositionRepository.saveAndFlush(new BandPosition(band, PositionCode.VOCAL, null));
+    bandSnsLinkRepository.saveAndFlush(new BandSnsLink(band, "https://b", 0));
+    bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.PHOTO, "https://q", 0));
+
+    assertThat(bandSnsLinkRepository.findAllByBandIdOrderBySortOrderAsc(band.getId()))
+        .extracting(BandSnsLink::getUrl)
+        .containsExactly("https://b");
+    assertThat(bandMediaRepository.findAllByBandIdOrderByMediaTypeAscSortOrderAsc(band.getId()))
+        .extracting(BandMedia::getUrl)
+        .containsExactly("https://q");
+    assertThat(bandGenreRepository.findAllByBandIdOrderByIdAsc(band.getId())).hasSize(1);
+    assertThat(bandPositionRepository.findAllByBandIdOrderByIdAsc(band.getId())).hasSize(1);
   }
 
   @Test
