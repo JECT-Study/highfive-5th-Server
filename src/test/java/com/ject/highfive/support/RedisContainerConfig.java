@@ -15,13 +15,20 @@ public class RedisContainerConfig {
   private static final GenericContainer<?> REDIS =
       new GenericContainer<>("redis:7").withExposedPorts(REDIS_PORT).withReuse(true);
 
-  static {
-    REDIS.start();
-  }
-
   @Bean(destroyMethod = "")
   @ServiceConnection(name = "redis")
   GenericContainer<?> redisContainer() {
+    return startedContainer();
+  }
+
+  private static synchronized GenericContainer<?> startedContainer() {
+    if (!REDIS.isRunning()) {
+      try {
+        REDIS.start();
+      } catch (RuntimeException e) {
+        throw new IllegalStateException("Redis 테스트 컨테이너를 시작하지 못했습니다. Docker 실행 여부를 확인하세요.", e);
+      }
+    }
     return REDIS;
   }
 }

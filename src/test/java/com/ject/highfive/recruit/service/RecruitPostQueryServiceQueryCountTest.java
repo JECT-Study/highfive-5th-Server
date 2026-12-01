@@ -53,7 +53,7 @@ class RecruitPostQueryServiceQueryCountTest {
   @Autowired BandGenreRepository bandGenreRepository;
   @Autowired EntityManagerFactory entityManagerFactory;
 
-  private final List<Band> createdPostBands = new ArrayList<>();
+  private final List<Band> createdBands = new ArrayList<>();
 
   @AfterEach
   void cleanUp() {
@@ -61,18 +61,21 @@ class RecruitPostQueryServiceQueryCountTest {
     recruitPostRepository.deleteAll();
     concertTeamRepository.deleteAll();
     concertRepository.deleteAll();
-    if (!createdPostBands.isEmpty()) {
-      bandRepository.deleteAll(createdPostBands);
-      createdPostBands.clear();
+    if (!createdBands.isEmpty()) {
+      bandGenreRepository.deleteAll(
+          bandGenreRepository.findAllByBandIdInOrderByIdAsc(
+              createdBands.stream().map(Band::getId).toList()));
+      bandRepository.deleteAll(createdBands);
+      createdBands.clear();
     }
   }
 
   private void savePosts(int count) {
     Band hostBand = bandRepository.saveAndFlush(BandFixture.band());
-    createdPostBands.add(hostBand);
+    createdBands.add(hostBand);
     for (int i = 0; i < count; i++) {
       Band guestBand = bandRepository.saveAndFlush(BandFixture.band());
-      createdPostBands.add(guestBand);
+      createdBands.add(guestBand);
       Concert concert =
           concertRepository.saveAndFlush(
               Concert.builder()
@@ -136,6 +139,7 @@ class RecruitPostQueryServiceQueryCountTest {
   private void saveBands(int count) {
     for (int i = 0; i < count; i++) {
       Band band = bandRepository.saveAndFlush(BandFixture.band(BAND_KEYWORD + i));
+      createdBands.add(band);
       bandGenreRepository.saveAndFlush(new BandGenre(band, GenreCode.ROCK, null));
       bandGenreRepository.saveAndFlush(new BandGenre(band, GenreCode.INDIE, null));
     }
@@ -163,22 +167,12 @@ class RecruitPostQueryServiceQueryCountTest {
   @DisplayName("팀 검색은 밴드 2개를 읽을 때와 8개를 읽을 때 쿼리 수가 같고 3번이다")
   void bandSearchStatementCountDoesNotGrowWithPageSize() {
     saveBands(10);
-    try {
-      long small = bandSearchStatementsFor(2);
-      long large = bandSearchStatementsFor(8);
 
-      // 밴드, 개수, 밴드 장르
-      assertThat(small).isEqualTo(3);
-      assertThat(large).isEqualTo(small);
-    } finally {
-      List<Band> bands =
-          bandRepository.findAll().stream()
-              .filter(band -> band.getName().startsWith(BAND_KEYWORD))
-              .toList();
-      bandGenreRepository.deleteAll(
-          bandGenreRepository.findAllByBandIdInOrderByIdAsc(
-              bands.stream().map(Band::getId).toList()));
-      bandRepository.deleteAll(bands);
-    }
+    long small = bandSearchStatementsFor(2);
+    long large = bandSearchStatementsFor(8);
+
+    // 밴드, 개수, 밴드 장르
+    assertThat(small).isEqualTo(3);
+    assertThat(large).isEqualTo(small);
   }
 }

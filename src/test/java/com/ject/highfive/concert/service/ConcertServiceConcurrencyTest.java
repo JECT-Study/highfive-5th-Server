@@ -59,9 +59,15 @@ class ConcertServiceConcurrencyTest {
   void cleanUp() {
     concertTeamRepository.deleteAll();
     concertRepository.deleteAll();
-    bandMemberRepository.delete(member);
-    bandRepository.delete(band);
-    userRepository.delete(user);
+    if (member != null) {
+      bandMemberRepository.delete(member);
+    }
+    if (band != null) {
+      bandRepository.delete(band);
+    }
+    if (user != null) {
+      userRepository.delete(user);
+    }
   }
 
   private ConcertUpdateRequest request(String title, Long version) {
