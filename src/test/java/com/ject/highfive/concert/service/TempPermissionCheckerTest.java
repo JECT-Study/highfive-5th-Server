@@ -1,12 +1,14 @@
 package com.ject.highfive.concert.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.concert.entity.ConcertTeam;
@@ -25,14 +27,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-class ConcertAccessCheckerTest {
+class TempPermissionCheckerTest {
 
   private static final Long CONCERT_ID = 12L;
   private static final Long USER_ID = 7L;
 
   @Mock BandMemberRepository bandMemberRepository;
   @Mock ConcertTeamRepository concertTeamRepository;
-  @InjectMocks ConcertAccessChecker checker;
+  @InjectMocks TempPermissionChecker checker;
 
   private void givenMyBands(Long... bandIds) {
     given(
@@ -96,5 +98,30 @@ class ConcertAccessCheckerTest {
 
     givenJoinedTeams(Set.of(1L, 2L), 2L);
     assertThat(checker.findParticipantBandIds(CONCERT_ID, USER_ID)).containsExactly(2L);
+  }
+
+  @Test
+  @DisplayName("밴드의 현재 대표자면 checkLeader를 통과한다")
+  void leaderPasses() {
+    given(
+            bandMemberRepository.existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
+                USER_ID, 3L, BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
+        .willReturn(true);
+
+    assertThatCode(() -> checker.checkLeader(USER_ID, 3L)).doesNotThrowAnyException();
+  }
+
+  @Test
+  @DisplayName("대표자가 아니거나 없는 밴드면 checkLeader는 AUTH_005")
+  void nonLeaderRejected() {
+    given(
+            bandMemberRepository.existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
+                USER_ID, 3L, BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
+        .willReturn(false);
+
+    assertThatThrownBy(() -> checker.checkLeader(USER_ID, 3L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
   }
 }

@@ -3,6 +3,7 @@ package com.ject.highfive.recruit.service;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.concert.service.TempPermissionChecker;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.dto.RecruitPostCreateResponse;
 import com.ject.highfive.recruit.dto.RecruitPostRequest;
@@ -16,9 +17,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 작성 검사 순서: 마감일이 오늘 이전(400) → 공연 존재(404) → 권한(나중에 403) → 지난 공연(400)
+// 작성 검사 순서: 마감일이 오늘 이전(400) → 공연 존재(404) → 주최 대표자(403) → 지난 공연(400)
 //   → 공연 날짜보다 늦은 마감일(400) → 중복(409)
-// 수정 검사 순서: 마감일이 오늘 이전(400) → 공고 존재(404) → 권한(나중에 403) → 이미 마감(409)
+// 수정 검사 순서: 마감일이 오늘 이전(400) → 공고 존재(404) → 주최 대표자(403) → 이미 마감(409)
 //   → 공연 날짜보다 늦은 마감일(400)
 // 권한은 공고 → 공연 → hostBandId를 읽어야 알 수 있어 존재 확인 뒤에 둔다
 @Service
@@ -28,6 +29,7 @@ public class RecruitPostService {
 
   private final RecruitPostRepository recruitPostRepository;
   private final ConcertRepository concertRepository;
+  private final TempPermissionChecker tempPermissionChecker;
   private final Clock clock;
 
   public RecruitPostCreateResponse create(Long concertId, Long userId, RecruitPostRequest request) {
@@ -36,7 +38,7 @@ public class RecruitPostService {
         concertRepository
             .findByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    // TODO: JECT-248 #58 머지 후 concert.getHostBandId()의 현재 대표자인지 확인한다 (403 AUTH_005)
+    tempPermissionChecker.checkLeader(userId, concert.getHostBandId());
     validateConcertNotPerformed(concert);
     validateDeadlineNotAfterPerformDate(request.deadline(), concert);
     if (recruitPostRepository.existsByConcertIdAndDeletedAtIsNull(concertId)) {
@@ -50,7 +52,7 @@ public class RecruitPostService {
   public void update(Long recruitPostId, Long userId, RecruitPostRequest request) {
     validateDeadlineNotPast(request.deadline());
     RecruitPost post = findPost(recruitPostId);
-    // TODO: JECT-248 #58 머지 후 post.getConcert().getHostBandId()의 현재 대표자인지 확인한다 (403 AUTH_005)
+    tempPermissionChecker.checkLeader(userId, post.getConcert().getHostBandId());
     // 기한이 지난 공고의 마감일을 미래로 바꾸면 다시 열기가 되는데, 다시 여는 기능은 없다.
     // 공연이 지난 공고도 마감일 ≤ 공연 날짜라 이미 마감이므로 여기서 걸린다
     validateNotClosed(post);
@@ -61,7 +63,7 @@ public class RecruitPostService {
 
   public void close(Long recruitPostId, Long userId) {
     RecruitPost post = findPost(recruitPostId);
-    // TODO: JECT-248 #58 머지 후 post.getConcert().getHostBandId()의 현재 대표자인지 확인한다 (403 AUTH_005)
+    tempPermissionChecker.checkLeader(userId, post.getConcert().getHostBandId());
     validateNotClosed(post);
 
     post.close();
@@ -70,15 +72,21 @@ public class RecruitPostService {
   // 마감된 공고도 지울 수 있다
   public void delete(Long recruitPostId, Long userId) {
     RecruitPost post = findPost(recruitPostId);
-    // TODO: JECT-248 #58 머지 후 post.getConcert().getHostBandId()의 현재 대표자인지 확인한다 (403 AUTH_005)
+    tempPermissionChecker.checkLeader(userId, post.getConcert().getHostBandId());
 
     post.delete(LocalDateTime.now(clock));
   }
 
+  // 공고뿐 아니라 공연이 삭제됐어도 없는 공고로 본다 (상세 조회와 같은 기준)
   private RecruitPost findPost(Long recruitPostId) {
-    return recruitPostRepository
-        .findByIdAndDeletedAtIsNull(recruitPostId)
-        .orElseThrow(() -> new BusinessException(RecruitErrorCode.RECRUIT_POST_NOT_FOUND));
+    RecruitPost post =
+        recruitPostRepository
+            .findByIdAndDeletedAtIsNull(recruitPostId)
+            .orElseThrow(() -> new BusinessException(RecruitErrorCode.RECRUIT_POST_NOT_FOUND));
+    if (post.getConcert().getDeletedAt() != null) {
+      throw new BusinessException(RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
+    }
+    return post;
   }
 
   // 직접 마감과 기한 마감을 모두 본다 (의사결정 D10)

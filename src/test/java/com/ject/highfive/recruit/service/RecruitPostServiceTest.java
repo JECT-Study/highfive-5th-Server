@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -13,6 +14,8 @@ import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.exception.ErrorCode;
 import com.ject.highfive.recruit.dto.RecruitPostCreateResponse;
@@ -51,6 +54,7 @@ class RecruitPostServiceTest {
 
   @Mock RecruitPostRepository recruitPostRepository;
   @Mock ConcertRepository concertRepository;
+  @Mock TempPermissionChecker tempPermissionChecker;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks RecruitPostService service;
 
@@ -108,6 +112,105 @@ class RecruitPostServiceTest {
             .build();
     given(recruitPostRepository.findByIdAndDeletedAtIsNull(POST_ID)).willReturn(Optional.of(post));
     return post;
+  }
+
+  private static final Long HOST_BAND_ID = 3L;
+
+  private void givenNotHostLeader() {
+    willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
+        .given(tempPermissionChecker)
+        .checkLeader(USER_ID, HOST_BAND_ID);
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 아니면 작성은 AUTH_005이고 저장하지 않는다")
+  void createByNonLeaderRejected() {
+    givenConcert(concert(PERFORM_DATE));
+    givenNotHostLeader();
+
+    assertError(
+        () -> service.create(CONCERT_ID, USER_ID, request(DEADLINE)), AuthErrorCode.FORBIDDEN);
+    verify(recruitPostRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("공연이 없으면 작성은 대표자 확인 없이 CONCERT_001(404)이다")
+  void createMissingConcertBeforePermission() {
+    assertError(
+        () -> service.create(CONCERT_ID, USER_ID, request(DEADLINE)),
+        ConcertErrorCode.CONCERT_NOT_FOUND);
+    verifyNoInteractions(tempPermissionChecker);
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 아니면 지난 공연보다 AUTH_005가 먼저 나온다")
+  void createPermissionBeforePastConcert() {
+    givenConcert(concert(PAST));
+    givenNotHostLeader();
+
+    assertError(
+        () -> service.create(CONCERT_ID, USER_ID, request(DEADLINE)), AuthErrorCode.FORBIDDEN);
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 아니면 수정은 AUTH_005이고 공고는 그대로다")
+  void updateByNonLeaderRejected() {
+    RecruitPost post = givenPost(PERFORM_DATE, OPEN_DEADLINE);
+    givenNotHostLeader();
+
+    assertError(() -> service.update(POST_ID, USER_ID, request(DEADLINE)), AuthErrorCode.FORBIDDEN);
+    assertThat(post.getDeadline()).isEqualTo(OPEN_DEADLINE);
+    assertThat(post.getDescription()).isEqualTo("기존 소개");
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 아니면 이미 마감된 공고 수정도 409보다 AUTH_005가 먼저 나온다")
+  void updatePermissionBeforeClosed() {
+    givenPost(PERFORM_DATE, PAST);
+    givenNotHostLeader();
+
+    assertError(() -> service.update(POST_ID, USER_ID, request(DEADLINE)), AuthErrorCode.FORBIDDEN);
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 아니면 마감은 AUTH_005이고 status는 그대로다")
+  void closeByNonLeaderRejected() {
+    RecruitPost post = givenPost(PERFORM_DATE, OPEN_DEADLINE);
+    givenNotHostLeader();
+
+    assertError(() -> service.close(POST_ID, USER_ID), AuthErrorCode.FORBIDDEN);
+    assertThat(post.getStatus()).isEqualTo(RecruitPostStatus.RECRUITING);
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 아니면 삭제는 AUTH_005이고 삭제되지 않는다")
+  void deleteByNonLeaderRejected() {
+    RecruitPost post = givenPost(PERFORM_DATE, OPEN_DEADLINE);
+    givenNotHostLeader();
+
+    assertError(() -> service.delete(POST_ID, USER_ID), AuthErrorCode.FORBIDDEN);
+    assertThat(post.getDeletedAt()).isNull();
+  }
+
+  @Test
+  @DisplayName("공고가 없으면 수정·마감·삭제는 대표자 확인 없이 RECRUIT_001(404)이다")
+  void missingPostBeforePermission() {
+    assertError(
+        () -> service.update(POST_ID, USER_ID, request(DEADLINE)),
+        RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
+    assertError(() -> service.close(POST_ID, USER_ID), RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
+    assertError(() -> service.delete(POST_ID, USER_ID), RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
+    verifyNoInteractions(tempPermissionChecker);
+  }
+
+  @Test
+  @DisplayName("주최 대표자 확인은 공연의 주최 밴드와 요청한 사용자로 한다")
+  void permissionCheckedAgainstHostBand() {
+    givenPost(PERFORM_DATE, OPEN_DEADLINE);
+
+    service.close(POST_ID, USER_ID);
+
+    verify(tempPermissionChecker).checkLeader(USER_ID, HOST_BAND_ID);
   }
 
   @Test
@@ -289,6 +392,22 @@ class RecruitPostServiceTest {
     service.update(POST_ID, USER_ID, request(TODAY));
 
     assertThat(post.getDeadline()).isEqualTo(TODAY);
+  }
+
+  @Test
+  @DisplayName("공연이 삭제됐으면 수정·마감·삭제는 대표자 확인 없이 RECRUIT_001(404)이고 공고는 그대로다")
+  void deletedConcertPostIsNotFound() {
+    RecruitPost post = givenPost(PERFORM_DATE, OPEN_DEADLINE);
+    ReflectionTestUtils.setField(post.getConcert(), "deletedAt", TODAY.atStartOfDay());
+
+    assertError(
+        () -> service.update(POST_ID, USER_ID, request(DEADLINE)),
+        RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
+    assertError(() -> service.close(POST_ID, USER_ID), RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
+    assertError(() -> service.delete(POST_ID, USER_ID), RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
+    assertThat(post.getStatus()).isEqualTo(RecruitPostStatus.RECRUITING);
+    assertThat(post.getDeletedAt()).isNull();
+    verifyNoInteractions(tempPermissionChecker);
   }
 
   @Test

@@ -2,6 +2,7 @@ package com.ject.highfive.band.repository;
 
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +36,18 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
           + " where m.user.id = :userId and m.status = :status and m.band.status = :bandStatus")
   Set<Long> findBandIdsByUserIdAndStatusAndBandStatus(
       @Param("userId") Long userId,
+      @Param("status") BandMemberStatus status,
+      @Param("bandStatus") BandStatus bandStatus);
+
+  // 이 밴드의 현재 대표자인지. 나갔거나 삭제된 밴드, 팀원은 false (JECT-248)
+  @Query(
+      "select count(m) > 0 from BandMember m"
+          + " where m.user.id = :userId and m.band.id = :bandId and m.role = :role"
+          + " and m.status = :status and m.band.status = :bandStatus")
+  boolean existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
+      @Param("userId") Long userId,
+      @Param("bandId") Long bandId,
+      @Param("role") BandRole role,
       @Param("status") BandMemberStatus status,
       @Param("bandStatus") BandStatus bandStatus);
 }

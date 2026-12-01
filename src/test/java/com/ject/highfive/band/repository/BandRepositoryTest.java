@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.code.entity.CareerLevel;
 import com.ject.highfive.code.entity.RegionCode;
@@ -229,6 +230,42 @@ class BandRepositoryTest {
             bandMemberRepository.findBandIdsByUserIdAndStatusAndBandStatus(
                 user.getId(), BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
         .containsExactlyInAnyOrder(first.getId(), second.getId());
+  }
+
+  @Test
+  @DisplayName("대표자 판정은 ACTIVE 밴드의 ACTIVE LEADER만 참이고, 팀원·나간 대표자·삭제된 밴드·남의 밴드는 거짓이다")
+  void isLeaderQuery() {
+    User leader = userRepository.saveAndFlush(User.signUp());
+    User teammate = userRepository.saveAndFlush(User.signUp());
+    User leftLeader = userRepository.saveAndFlush(User.signUp());
+    User deletedLeader = userRepository.saveAndFlush(User.signUp());
+    Band alive = bandRepository.saveAndFlush(BandFixture.band());
+    Band leftBand = bandRepository.saveAndFlush(BandFixture.band());
+    Band deletedBand = bandRepository.saveAndFlush(BandFixture.band());
+    Band otherBand = bandRepository.saveAndFlush(BandFixture.band());
+    LocalDateTime now = LocalDateTime.now();
+    bandMemberRepository.saveAndFlush(BandMember.leader(alive, leader, now));
+    bandMemberRepository.saveAndFlush(BandMember.member(alive, teammate, now));
+    bandMemberRepository.saveAndFlush(BandMember.leader(leftBand, leftLeader, now));
+    bandMemberRepository.saveAndFlush(BandMember.leader(deletedBand, deletedLeader, now));
+    bandMemberRepository.saveAndFlush(BandMember.leader(otherBand, teammate, now));
+    nativeUpdate("update band_members set status = 'LEFT' where band_id = :id", leftBand.getId());
+    nativeUpdate("update bands set status = 'DELETED' where id = :id", deletedBand.getId());
+
+    assertThat(isLeader(leader, alive)).isTrue();
+    assertThat(isLeader(teammate, alive)).isFalse();
+    assertThat(isLeader(leader, otherBand)).isFalse();
+    assertThat(isLeader(leftLeader, leftBand)).isFalse();
+    assertThat(isLeader(deletedLeader, deletedBand)).isFalse();
+    assertThat(
+            bandMemberRepository.existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
+                leader.getId(), -1L, BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
+        .isFalse();
+  }
+
+  private boolean isLeader(User user, Band band) {
+    return bandMemberRepository.existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
+        user.getId(), band.getId(), BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
   }
 
   private void nativeUpdate(String sql, Long id) {
