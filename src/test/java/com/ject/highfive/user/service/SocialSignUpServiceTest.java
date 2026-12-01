@@ -3,7 +3,7 @@ package com.ject.highfive.user.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.ject.highfive.support.MySqlRepositoryTest;
+import com.ject.highfive.support.MySqlIntegrationTest;
 import com.ject.highfive.user.entity.SocialProvider;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
@@ -12,15 +12,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
-// 가입 트랜잭션이 실제로 커밋·롤백되는지 보려고 테스트 자체 트랜잭션은 끈다
-@MySqlRepositoryTest
-@Import(SocialSignUpService.class)
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
+// 가입 트랜잭션이 실제로 커밋·롤백되는지 실제 MySQL에서 확인한다
+@MySqlIntegrationTest
 class SocialSignUpServiceTest {
 
   @Autowired SocialSignUpService socialSignUpService;
