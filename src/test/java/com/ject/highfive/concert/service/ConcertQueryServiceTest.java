@@ -3,18 +3,30 @@ package com.ject.highfive.concert.service;
 import static com.ject.highfive.support.TestClock.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandGenre;
+import com.ject.highfive.band.entity.BandStatus;
+import com.ject.highfive.band.repository.BandGenreRepository;
+import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.dto.ConcertDetailResponse;
+import com.ject.highfive.concert.dto.LineupResponse;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertStatus;
+import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.entity.Genre;
+import com.ject.highfive.concert.entity.SetlistItem;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
+import com.ject.highfive.concert.repository.SetlistItemRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.entity.RecruitPost;
@@ -22,6 +34,7 @@ import com.ject.highfive.recruit.entity.RecruitPostStatus;
 import com.ject.highfive.recruit.entity.TeamType;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.TestClock;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -49,6 +62,9 @@ class ConcertQueryServiceTest {
   @Mock ConcertTeamRepository concertTeamRepository;
   @Mock RecruitPostRepository recruitPostRepository;
   @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock BandRepository bandRepository;
+  @Mock BandGenreRepository bandGenreRepository;
+  @Mock SetlistItemRepository setlistItemRepository;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks ConcertQueryService service;
 
@@ -208,5 +224,175 @@ class ConcertQueryServiceTest {
         .extracting("errorCode")
         .isEqualTo(AuthErrorCode.FORBIDDEN);
     verifyNoInteractions(recruitPostRepository, concertTeamRepository);
+  }
+
+  private ConcertTeam team(Long id, Long bandId, Integer lineupOrder) {
+    ConcertTeam team = ConcertTeam.builder().bandId(bandId).lineupOrder(lineupOrder).build();
+    ReflectionTestUtils.setField(team, "id", id);
+    return team;
+  }
+
+  private Band band(Long id, String name) {
+    Band band = BandFixture.band(name);
+    ReflectionTestUtils.setField(band, "id", id);
+    return band;
+  }
+
+  private SetlistItem song(Long teamId, String title, int order) {
+    return SetlistItem.builder().concertTeamId(teamId).songTitle(title).playOrder(order).build();
+  }
+
+  private void givenLineup(ConcertTeam... teams) {
+    given(concertTeamRepository.findLineup(CONCERT_ID, ConcertTeamStatus.JOINED))
+        .willReturn(List.of(teams));
+  }
+
+  private void givenBands(Band... bands) {
+    given(bandRepository.findAllByIdInAndStatus(anyCollection(), eq(BandStatus.ACTIVE)))
+        .willReturn(List.of(bands));
+  }
+
+  @Test
+  @DisplayName("팀은 조회된 라인업 순서 그대로이고 주최 팀 표시, 밴드 정보, 장르(없으면 빈 배열)를 담는다")
+  void mapsTeamsInLineupOrder() {
+    givenConcert();
+    givenParticipating(3L);
+    givenLineup(team(21L, 3L, 1), team(22L, 4L, null));
+    Band host = band(3L, "새벽세시");
+    givenBands(host, band(4L, "토요일밤"));
+    given(bandGenreRepository.findAllByBandIdInOrderByIdAsc(anyCollection()))
+        .willReturn(
+            List.of(
+                new BandGenre(host, GenreCode.ROCK, null),
+                new BandGenre(host, GenreCode.INDIE, null)));
+
+    LineupResponse response = service.getLineup(CONCERT_ID, USER_ID);
+
+    assertThat(response.teams())
+        .extracting(LineupResponse.TeamEntry::concertTeamId)
+        .containsExactly(21L, 22L);
+    assertThat(response.teams())
+        .extracting(LineupResponse.TeamEntry::lineupOrder)
+        .containsExactly(1, null);
+    assertThat(response.teams())
+        .extracting(LineupResponse.TeamEntry::isHost)
+        .containsExactly(true, false);
+    LineupResponse.BandInfo hostInfo = response.teams().get(0).band();
+    assertThat(hostInfo.bandId()).isEqualTo(3L);
+    assertThat(hostInfo.name()).isEqualTo("새벽세시");
+    assertThat(hostInfo.memberCount()).isEqualTo(4);
+    assertThat(hostInfo.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
+    assertThat(response.teams().get(1).band().genres()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("미리보기는 앞 3곡 제목이고 전체 곡 수를 따로 준다. 곡이 없으면 빈 배열과 0이다")
+  void previewIsFirstThreeSongs() {
+    givenConcert();
+    givenParticipating(3L);
+    givenLineup(team(21L, 3L, 1), team(22L, 4L, 2), team(23L, 5L, 3));
+    givenBands(band(3L, "가"), band(4L, "나"), band(5L, "다"));
+    given(
+            setlistItemRepository.findByConcertTeamIdInOrderByConcertTeamIdAscPlayOrderAsc(
+                anyCollection()))
+        .willReturn(
+            List.of(
+                song(21L, "곡1", 1),
+                song(21L, "곡2", 2),
+                song(21L, "곡3", 3),
+                song(21L, "곡4", 4),
+                song(21L, "곡5", 5),
+                song(22L, "나곡1", 1),
+                song(22L, "나곡2", 2)));
+
+    LineupResponse response = service.getLineup(CONCERT_ID, USER_ID);
+
+    assertThat(response.teams().get(0).setlistPreview()).containsExactly("곡1", "곡2", "곡3");
+    assertThat(response.teams().get(0).setlistTotalCount()).isEqualTo(5);
+    assertThat(response.teams().get(1).setlistPreview()).containsExactly("나곡1", "나곡2");
+    assertThat(response.teams().get(1).setlistTotalCount()).isEqualTo(2);
+    assertThat(response.teams().get(2).setlistPreview()).isEmpty();
+    assertThat(response.teams().get(2).setlistTotalCount()).isZero();
+  }
+
+  @Test
+  @DisplayName("빈 자리 수는 모집 팀 수에서 주최 팀을 뺀 합류 팀 수를 뺀 값이다")
+  void emptySlotCount() {
+    givenConcert();
+    givenParticipating(3L);
+    givenLineup(team(21L, 3L, 1), team(22L, 4L, 2));
+    givenBands(band(3L, "가"), band(4L, "나"));
+
+    assertThat(service.getLineup(CONCERT_ID, USER_ID).emptySlotCount()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("합류한 게스트 팀이 모집 팀 수보다 많아도 빈 자리 수는 0이다")
+  void emptySlotCountNeverNegative() {
+    givenConcert();
+    givenParticipating(3L);
+    givenLineup(
+        team(21L, 3L, 1), team(22L, 4L, 2), team(23L, 5L, 3), team(24L, 6L, 4), team(25L, 7L, 5));
+    givenBands(band(3L, "가"), band(4L, "나"), band(5L, "다"), band(6L, "라"), band(7L, "마"));
+
+    assertThat(service.getLineup(CONCERT_ID, USER_ID).emptySlotCount()).isZero();
+  }
+
+  @Test
+  @DisplayName("삭제된 밴드의 팀은 teams에서 빠지지만 빈 자리 계산에는 센다")
+  void deletedBandTeamIsHiddenButStillCounted() {
+    givenConcert();
+    givenParticipating(3L);
+    givenLineup(team(21L, 3L, 1), team(22L, 4L, 2), team(23L, 5L, 3));
+    givenBands(band(3L, "가"), band(5L, "다"));
+
+    LineupResponse response = service.getLineup(CONCERT_ID, USER_ID);
+
+    assertThat(response.teams())
+        .extracting(LineupResponse.TeamEntry::concertTeamId)
+        .containsExactly(21L, 23L);
+    assertThat(response.emptySlotCount()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("팀이 없으면 teams는 빈 배열이고 빈 자리는 모집 팀 수 그대로다")
+  void noTeams() {
+    givenConcert();
+    givenParticipating(3L);
+    givenLineup();
+
+    LineupResponse response = service.getLineup(CONCERT_ID, USER_ID);
+
+    assertThat(response.teams()).isEmpty();
+    assertThat(response.emptySlotCount()).isEqualTo(3);
+  }
+
+  @Test
+  @DisplayName("라인업도 공연이 없으면 권한 검사 전에 CONCERT_001이다")
+  void lineupMissingConcertIsNotFound() {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.getLineup(CONCERT_ID, USER_ID))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND);
+    verifyNoInteractions(
+        tempPermissionChecker, concertTeamRepository, bandRepository, setlistItemRepository);
+  }
+
+  @Test
+  @DisplayName("라인업은 참여 팀 멤버가 아니면 AUTH_005이고 팀·밴드·곡은 읽지 않는다")
+  void lineupNonParticipantRejected() {
+    givenConcert();
+    willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
+        .given(tempPermissionChecker)
+        .findParticipantBandIds(CONCERT_ID, USER_ID);
+
+    assertThatThrownBy(() -> service.getLineup(CONCERT_ID, USER_ID))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
+    verifyNoInteractions(concertTeamRepository, bandRepository, setlistItemRepository);
   }
 }

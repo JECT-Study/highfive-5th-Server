@@ -1,17 +1,31 @@
 package com.ject.highfive.concert.service;
 
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandGenre;
+import com.ject.highfive.band.entity.BandStatus;
+import com.ject.highfive.band.repository.BandGenreRepository;
+import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.dto.ConcertDetailResponse;
+import com.ject.highfive.concert.dto.LineupResponse;
 import com.ject.highfive.concert.entity.Concert;
+import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
+import com.ject.highfive.concert.entity.SetlistItem;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
+import com.ject.highfive.concert.repository.SetlistItemRepository;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +41,9 @@ public class ConcertQueryService {
   private final ConcertTeamRepository concertTeamRepository;
   private final RecruitPostRepository recruitPostRepository;
   private final TempPermissionChecker tempPermissionChecker;
+  private final BandRepository bandRepository;
+  private final BandGenreRepository bandGenreRepository;
+  private final SetlistItemRepository setlistItemRepository;
   private final Clock clock;
 
   public ConcertDetailResponse getDetail(Long concertId, Long userId) {
@@ -44,5 +61,42 @@ public class ConcertQueryService {
                 concertId, ConcertTeamStatus.JOINED, concert.getHostBandId());
     return ConcertDetailResponse.from(
         concert, myBandIds, post, joinedTeamCount, LocalDate.now(clock));
+  }
+
+  // 쿼리는 정상 경로에서 7번 고정이다(공연 1, 멤버 확인 2, 팀 1, 밴드 1, 장르 1, 곡 1).
+  // 팀·밴드가 없어도 빈 목록으로 그대로 보낸다
+  public LineupResponse getLineup(Long concertId, Long userId) {
+    Concert concert =
+        concertRepository
+            .findWithoutLockByIdAndDeletedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    List<ConcertTeam> teams = concertTeamRepository.findLineup(concertId, ConcertTeamStatus.JOINED);
+    Map<Long, Band> bands =
+        bandRepository
+            .findAllByIdInAndStatus(
+                teams.stream().map(ConcertTeam::getBandId).toList(), BandStatus.ACTIVE)
+            .stream()
+            .collect(Collectors.toMap(Band::getId, Function.identity()));
+    List<Long> shownTeamIds =
+        teams.stream()
+            .filter(team -> bands.containsKey(team.getBandId()))
+            .map(ConcertTeam::getId)
+            .toList();
+    Map<Long, List<SetlistItem>> setlists =
+        setlistItemRepository
+            .findByConcertTeamIdInOrderByConcertTeamIdAscPlayOrderAsc(shownTeamIds)
+            .stream()
+            .collect(Collectors.groupingBy(SetlistItem::getConcertTeamId));
+    return LineupResponse.from(concert, teams, bands, genresByBandId(bands.keySet()), setlists);
+  }
+
+  // 장르는 고른 순서(id)대로. RecruitPostQueryService와 같은 방식이고, 빈 목록이어도 건너뛰지 않는다
+  private Map<Long, List<GenreCode>> genresByBandId(Collection<Long> bandIds) {
+    return bandGenreRepository.findAllByBandIdInOrderByIdAsc(bandIds).stream()
+        .collect(
+            Collectors.groupingBy(
+                genre -> genre.getBand().getId(),
+                Collectors.mapping(BandGenre::getGenreCode, Collectors.toList())));
   }
 }

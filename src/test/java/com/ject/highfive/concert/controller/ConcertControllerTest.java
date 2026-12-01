@@ -15,9 +15,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.dto.ConcertCreateResponse;
 import com.ject.highfive.concert.dto.ConcertDetailResponse;
 import com.ject.highfive.concert.dto.ConcertUpdateRequest;
+import com.ject.highfive.concert.dto.LineupResponse;
 import com.ject.highfive.concert.entity.ConcertStatus;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
@@ -393,6 +395,85 @@ class ConcertControllerTest {
   void getWithoutTokenIsUnauthorized() throws Exception {
     mockMvc
         .perform(get(URL + "/12"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_001"));
+    verifyNoInteractions(concertQueryService);
+  }
+
+  private ResultActions getLineup(String concertId) throws Exception {
+    return mockMvc.perform(
+        get(URL + "/" + concertId + "/lineup").header(HttpHeaders.AUTHORIZATION, bearer()));
+  }
+
+  private LineupResponse lineupResponse() {
+    return new LineupResponse(
+        List.of(
+            new LineupResponse.TeamEntry(
+                21L,
+                1,
+                true,
+                new LineupResponse.BandInfo(
+                    3L, "새벽세시", "https://img/3.png", List.of(GenreCode.ROCK, GenreCode.INDIE), 4),
+                List.of("Creep", "한숨", "나는 나비"),
+                5),
+            new LineupResponse.TeamEntry(
+                22L,
+                null,
+                false,
+                new LineupResponse.BandInfo(4L, "토요일밤", null, List.of(), 3),
+                List.of(),
+                0)),
+        1);
+  }
+
+  @Test
+  @DisplayName("라인업 조회에 성공하면 200과 팀·밴드·셋리스트 미리보기·빈 자리 수를 돌려준다. customGenre는 없다")
+  void getLineupReturns200() throws Exception {
+    given(concertQueryService.getLineup(12L, 7L)).willReturn(lineupResponse());
+
+    getLineup("12")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("COMMON_000"))
+        .andExpect(jsonPath("$.data.teams[0].concertTeamId").value(21))
+        .andExpect(jsonPath("$.data.teams[0].lineupOrder").value(1))
+        .andExpect(jsonPath("$.data.teams[0].isHost").value(true))
+        .andExpect(jsonPath("$.data.teams[0].band.genres[1]").value("INDIE"))
+        .andExpect(jsonPath("$.data.teams[0].band.memberCount").value(4))
+        .andExpect(jsonPath("$.data.teams[0].band.customGenre").doesNotExist())
+        .andExpect(jsonPath("$.data.teams[0].setlistPreview[2]").value("나는 나비"))
+        .andExpect(jsonPath("$.data.teams[0].setlistTotalCount").value(5))
+        .andExpect(jsonPath("$.data.teams[1].lineupOrder").value(nullValue()))
+        .andExpect(jsonPath("$.data.teams[1].isHost").value(false))
+        .andExpect(jsonPath("$.data.teams[1].band.profileImageUrl").value(nullValue()))
+        .andExpect(jsonPath("$.data.teams[1].setlistPreview").isEmpty())
+        .andExpect(jsonPath("$.data.emptySlotCount").value(1));
+  }
+
+  @Test
+  @DisplayName("라인업 서비스의 업무 오류는 그 코드와 상태로 내려간다")
+  void getLineupBusinessErrorPassesThrough() throws Exception {
+    given(concertQueryService.getLineup(12L, 7L))
+        .willThrow(new BusinessException(AuthErrorCode.FORBIDDEN));
+
+    getLineup("12")
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("AUTH_005"));
+  }
+
+  @Test
+  @DisplayName("라인업 경로의 공연 ID가 숫자가 아니면 400 COMMON_004")
+  void getLineupNonNumericConcertIdIsBadRequest() throws Exception {
+    getLineup("abc")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+    verifyNoInteractions(concertQueryService);
+  }
+
+  @Test
+  @DisplayName("토큰 없이 라인업을 조회하면 401 AUTH_001이다")
+  void getLineupWithoutTokenIsUnauthorized() throws Exception {
+    mockMvc
+        .perform(get(URL + "/12/lineup"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("AUTH_001"));
     verifyNoInteractions(concertQueryService);
