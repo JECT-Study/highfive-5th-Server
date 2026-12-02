@@ -62,3 +62,13 @@ oidc:
       issuers:
         - https://appleid.apple.com
       audiences: ${OIDC_APPLE_AUDIENCE:}
+
+# 이미지 업로드 (S3 presigned URL + CloudFront, JECT-247). 자격 증명은 액세스 키 없이 EC2 인스턴스 역할로 받는다
+# IMAGE_BUCKET이 비어 있으면 S3 없이 가짜 업로드 주소를 준다 (로컬·저장소를 만들기 전)
+# IMAGE_PUBLIC_BASE_URL(CloudFront 주소)이 있으면 프로필·밴드 사진 주소는 이 주소로 시작해야 한다
+upload:
+  bucket: ${IMAGE_BUCKET:}
+  key-prefix: ${IMAGE_KEY_PREFIX:dev}
+  public-base-url: ${IMAGE_PUBLIC_BASE_URL:}
+  region: ap-northeast-2
+  url-expiry: 5m

@@ -1,6 +1,16 @@
 package com.ject.highfive.upload.dto;
 
-// 업로드 용도 (저장 경로를 정한다). 밴드·포스터 용도는 해당 기능 개발 때 추가
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+// 업로드 용도. 저장 경로를 정한다 ({환경}/{경로}/{회원 ID}/{무작위}.{확장자}).
+// 밴드 사진은 밴드를 만들기 전에도 올리므로 밴드 ID가 아니라 올린 회원 기준으로 둔다
+@Getter
+@RequiredArgsConstructor
 public enum UploadPurpose {
-  USER_PROFILE
+  USER_PROFILE("users/profile"),
+  BAND_PROFILE("bands/profile"),
+  BAND_PHOTO("bands/photos");
+
+  private final String path;
 }

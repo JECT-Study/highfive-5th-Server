@@ -13,6 +13,7 @@ import com.ject.highfive.code.validation.ValidCustomNames;
 import com.ject.highfive.code.validation.ValidDistricts;
 import com.ject.highfive.global.common.validation.EnumValue;
 import com.ject.highfive.global.common.validation.LinkPatterns;
+import com.ject.highfive.upload.validation.UploadedImageUrl;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -83,6 +84,7 @@ public record BandUpdateRequest(
         @Pattern(
             regexp = LinkPatterns.OPTIONAL_LINK,
             message = "프로필 사진 주소는 http:// 또는 https://로 시작해야 합니다.")
+        @UploadedImageUrl
         String profileImageUrl,
     @Schema(description = "SNS 링크 (표시 순서, 최대 5개, http(s)만). 없으면 빈 배열이나 null", nullable = true)
         @Size(max = BandSnsLink.MAX_COUNT, message = "SNS 링크는 5개까지 등록할 수 있습니다.")
@@ -105,7 +107,7 @@ public record BandUpdateRequest(
                 @Pattern(
                     regexp = LinkPatterns.LINK,
                     message = "사진 주소는 http:// 또는 https://로 시작해야 합니다.")
-                String>
+                @UploadedImageUrl String>
             photos,
     @Schema(
             description = "영상 링크 (표시 순서, 최대 5개, http(s)만, 파일 업로드 없음). 없으면 빈 배열이나 null",

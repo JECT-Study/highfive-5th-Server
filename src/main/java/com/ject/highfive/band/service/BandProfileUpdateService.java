@@ -46,7 +46,6 @@ public class BandProfileUpdateService {
   @Transactional
   public BandProfileResponse update(Long userId, Long bandId, BandUpdateRequest request) {
     // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (FE와 정책 확인 후 공통 가드로 일괄 적용)
-    // TODO: 대표 사진·사진 주소는 이미지 저장소(CloudFront) 주소만 허용한다 (JECT-247 저장소 구성 후)
     // 밴드 행을 잠가 같은 밴드의 동시 수정을 차례대로 처리한다 (목록을 지우고 다시 저장하므로)
     Band band =
         bandRepository
