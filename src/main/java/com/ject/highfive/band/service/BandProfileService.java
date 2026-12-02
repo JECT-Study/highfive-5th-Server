@@ -7,6 +7,7 @@ import com.ject.highfive.band.entity.BandMedia;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
 import com.ject.highfive.band.entity.BandPosition;
+import com.ject.highfive.band.entity.BandRegionDistrict;
 import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandSnsLink;
 import com.ject.highfive.band.entity.BandStatus;
@@ -15,6 +16,7 @@ import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandMediaRepository;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandPositionRepository;
+import com.ject.highfive.band.repository.BandRegionDistrictRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.repository.BandSnsLinkRepository;
 import com.ject.highfive.global.exception.BusinessException;
@@ -41,6 +43,7 @@ public class BandProfileService {
   private final BandMemberRepository bandMemberRepository;
   private final BandGenreRepository bandGenreRepository;
   private final BandPositionRepository bandPositionRepository;
+  private final BandRegionDistrictRepository bandRegionDistrictRepository;
   private final BandSnsLinkRepository bandSnsLinkRepository;
   private final BandMediaRepository bandMediaRepository;
   private final UserPositionRepository userPositionRepository;
@@ -57,6 +60,7 @@ public class BandProfileService {
         band,
         bandGenreRepository.findAllByBandIdOrderByIdAsc(bandId),
         bandPositionRepository.findAllByBandIdOrderByIdAsc(bandId),
+        bandRegionDistrictRepository.findAllByBandIdOrderByIdAsc(bandId),
         bandSnsLinkRepository.findAllByBandIdOrderBySortOrderAsc(bandId),
         bandMediaRepository.findAllByBandIdOrderByMediaTypeAscSortOrderAsc(bandId));
   }
@@ -68,6 +72,7 @@ public class BandProfileService {
       Band band,
       List<BandGenre> genres,
       List<BandPosition> positions,
+      List<BandRegionDistrict> districts,
       List<BandSnsLink> snsLinks,
       List<BandMedia> media) {
     List<BandMember> memberships =
@@ -88,7 +93,8 @@ public class BandProfileService {
             .filter(member -> member.getUser().getId().equals(viewerId))
             .findFirst()
             .orElse(null);
-    return BandProfileResponse.of(band, genres, positions, snsLinks, media, members, myMembership);
+    return BandProfileResponse.of(
+        band, genres, positions, districts, snsLinks, media, members, myMembership);
   }
 
   // 팀원들의 개인 프로필 포지션을 한 번에 읽어 회원별로 나눈다. 팀원이 없으면 조회하지 않는다

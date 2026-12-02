@@ -2,8 +2,10 @@ package com.ject.highfive.band.repository;
 
 import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandGenre;
+import com.ject.highfive.band.entity.BandRegionDistrict;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.code.entity.CareerLevel;
+import com.ject.highfive.code.entity.DistrictCodes;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
@@ -14,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -30,10 +33,20 @@ public final class BandSpecifications {
       String region,
       Collection<GenreCode> genres,
       Collection<WantedCareerLevel> careerLevels) {
+    return search(keyword, region, null, genres, careerLevels);
+  }
+
+  public static Specification<Band> search(
+      String keyword,
+      String region,
+      Collection<String> districts,
+      Collection<GenreCode> genres,
+      Collection<WantedCareerLevel> careerLevels) {
     return Stream.of(
             active(),
             nameContains(keyword),
             regionEq(region),
+            districtIn(districts),
             genreIn(genres),
             careerLevelIn(careerLevels))
         .filter(Objects::nonNull)
@@ -64,6 +77,42 @@ public final class BandSpecifications {
       return (root, query, cb) -> cb.disjunction();
     }
     return (root, query, cb) -> cb.equal(root.get("regionCode"), RegionCode.valueOf(region));
+  }
+
+  // 활동 지역의 시·군·구 (결정 BE-DEC-94·BE-DEC-102): 고른 구 중 하나라도 맞거나, 그 구들의 시·도 전체(ALL)인 밴드.
+  // ALL을 보내면 시·군·구로 거르지 않는다(시·도는 regionEq가 거른다). 목록에 없는 코드는 아무것도 맞지 않는다.
+  // 빈 값(?district=%20 등)은 region·keyword처럼 조건이 없는 것으로 본다
+  static Specification<Band> districtIn(Collection<String> rawDistricts) {
+    List<String> districts =
+        rawDistricts == null
+            ? List.of()
+            : rawDistricts.stream()
+                .filter(code -> code != null && !code.isBlank())
+                .map(String::strip)
+                .toList();
+    if (districts.isEmpty() || districts.contains(DistrictCodes.ALL)) {
+      return null;
+    }
+    Set<RegionCode> regions = DistrictCodes.regionsOf(districts);
+    return (root, query, cb) -> {
+      Subquery<Long> picked = query.subquery(Long.class);
+      Root<BandRegionDistrict> district = picked.from(BandRegionDistrict.class);
+      picked
+          .select(district.get("id"))
+          .where(cb.equal(district.get("band"), root), district.get("districtCode").in(districts));
+      if (regions.isEmpty()) {
+        return cb.exists(picked);
+      }
+      Subquery<Long> wholeRegion = query.subquery(Long.class);
+      Root<BandRegionDistrict> all = wholeRegion.from(BandRegionDistrict.class);
+      wholeRegion
+          .select(all.get("id"))
+          .where(
+              cb.equal(all.get("band"), root),
+              cb.equal(all.get("districtCode"), DistrictCodes.ALL));
+      return cb.or(
+          cb.exists(picked), cb.and(root.get("regionCode").in(regions), cb.exists(wholeRegion)));
+    };
   }
 
   // join하면 밴드가 장르 수만큼 중복되어 페이징이 깨지므로 EXISTS로 거른다

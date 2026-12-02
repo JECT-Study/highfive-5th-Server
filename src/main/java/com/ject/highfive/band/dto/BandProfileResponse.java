@@ -6,6 +6,7 @@ import com.ject.highfive.band.entity.BandMedia;
 import com.ject.highfive.band.entity.BandMediaType;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandPosition;
+import com.ject.highfive.band.entity.BandRegionDistrict;
 import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandSnsLink;
 import com.ject.highfive.code.entity.CareerLevel;
@@ -27,7 +28,9 @@ public record BandProfileResponse(
         String positionCustomName,
     CareerLevel careerLevel,
     @Schema(description = "생성·수정 때 입력한 팀원 수 (실제 합류 인원과 별개)") int memberCount,
-    RegionCode regionCode,
+    @Schema(description = "활동 지역 시·도") RegionCode regionCode,
+    @Schema(description = "활동 지역 시·군·구 코드 (고른 순서). \"OO 전체\"면 [\"ALL\"]")
+        List<String> districtCodes,
     String introduction,
     @Schema(description = "밴드 대표 사진. 없으면 null", nullable = true) String profileImageUrl,
     @Schema(description = "SNS 링크 (표시 순서, 최대 5개). 없으면 빈 배열") List<String> snsLinks,
@@ -42,6 +45,7 @@ public record BandProfileResponse(
       Band band,
       List<BandGenre> genres,
       List<BandPosition> positions,
+      List<BandRegionDistrict> districts,
       List<BandSnsLink> snsLinks,
       List<BandMedia> media,
       List<Member> members,
@@ -57,6 +61,7 @@ public record BandProfileResponse(
         band.getCareerLevel(),
         band.getDeclaredMemberCount(),
         band.getRegionCode(),
+        districts.stream().map(BandRegionDistrict::getDistrictCode).toList(),
         band.getIntroduction(),
         band.getProfileImageUrl(),
         snsLinks.stream().map(BandSnsLink::getUrl).toList(),

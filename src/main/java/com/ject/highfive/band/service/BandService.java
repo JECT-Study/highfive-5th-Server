@@ -6,9 +6,11 @@ import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandPosition;
+import com.ject.highfive.band.entity.BandRegionDistrict;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandPositionRepository;
+import com.ject.highfive.band.repository.BandRegionDistrictRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.user.entity.User;
@@ -32,11 +34,12 @@ public class BandService {
   private final BandMemberRepository bandMemberRepository;
   private final BandGenreRepository bandGenreRepository;
   private final BandPositionRepository bandPositionRepository;
+  private final BandRegionDistrictRepository bandRegionDistrictRepository;
   private final UserRepository userRepository;
   private final InviteCodeGenerator inviteCodeGenerator;
   private final Clock clock;
 
-  // 밴드·대표자(만든 회원)·장르·포지션을 한 트랜잭션으로 저장하고 방 코드를 발급한다
+  // 밴드·대표자(만든 회원)·장르·포지션·활동 지역 시·군·구를 한 트랜잭션으로 저장하고 방 코드를 발급한다
   @Transactional
   public BandCreateResponse create(Long userId, BandCreateRequest request) {
     User user =
@@ -68,6 +71,10 @@ public class BandService {
     bandPositionRepository.saveAll(
         request.positions().stream()
             .map(position -> new BandPosition(band, position, positionCustomName))
+            .toList());
+    bandRegionDistrictRepository.saveAll(
+        request.districts().stream()
+            .map(district -> new BandRegionDistrict(band, district))
             .toList());
     return BandCreateResponse.from(band);
   }
