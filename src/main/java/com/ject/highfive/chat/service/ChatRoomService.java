@@ -55,6 +55,7 @@ public class ChatRoomService {
   private final ChatMessageRepository chatMessageRepository;
   private final ChatRoomUserStateRepository chatRoomUserStateRepository;
   private final ChatRoomParticipants chatRoomParticipants;
+  private final ChatLeavePolicy chatLeavePolicy;
 
   @Transactional
   public InquiryCreateResponse createInquiry(Long userId, InquiryCreateRequest request) {
@@ -146,6 +147,7 @@ public class ChatRoomService {
         chatAccessChecker.findMyBandIds(room, userId),
         chatAccessChecker.canWrite(room, userId),
         chatAccessChecker.canAnswer(room, userId),
+        chatLeavePolicy.canLeave(room),
         myLastReadMessageId);
   }
 
@@ -185,12 +187,18 @@ public class ChatRoomService {
                 content.stream().map(ChatRoom::getLastMessageId).filter(Objects::nonNull).toList())
             .stream()
             .collect(Collectors.toMap(ChatMessage::getId, Function.identity()));
-    Map<Long, String> concertTitles =
+
+    // 공연 제목과 공연 채팅방 나가기 판단(공연일)에 함께 쓴다
+    Map<Long, Concert> concerts =
         concertRepository
             .findAllById(
                 content.stream().map(ChatRoom::getConcertId).filter(Objects::nonNull).toList())
             .stream()
-            .collect(Collectors.toMap(Concert::getId, Concert::getTitle));
+            .collect(Collectors.toMap(Concert::getId, Function.identity()));
+
+    Map<Long, String> concertTitles =
+        concerts.values().stream().collect(Collectors.toMap(Concert::getId, Concert::getTitle));
+
     Map<Long, ChatBandSummary> bands =
         chatBandReader.findSummaries(
             content.stream().flatMap(room -> room.getBandIds().stream()).distinct().toList());
@@ -200,7 +208,15 @@ public class ChatRoomService {
         rooms.map(
             room ->
                 ChatRoomSummaryResponse.of(
-                    room, myBandIds, bands, concertTitles, lastMessages, unreadCounts)));
+                    room,
+                    myBandIds,
+                    bands,
+                    concertTitles,
+                    lastMessages,
+                    unreadCounts,
+                    !room.isConcertRoom()
+                        || chatLeavePolicy.canLeaveConcertRoom(
+                            concerts.get(room.getConcertId())))));
   }
 
   // WebSocket 구독(/topic/chat-rooms/{roomId}) 권한. REST 조회와 같은 기준(두 밴드의 멤버)

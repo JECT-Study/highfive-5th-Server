@@ -169,9 +169,10 @@ public class ChatRoomController {
       description =
           "내 메시지함에서 숨긴다. 대화와 권한은 그대로라 알림·링크로 들어오면 방을 열 수 있다.\n\n"
               + "- 나간 뒤 새 메시지(시스템 메시지 포함)가 생기면 메시지함에 다시 보인다\n"
-              + "- 같은 공고에 다시 문의하면 다시 보인다\n"
-              + "- 나가기는 사람마다 따로다(같은 밴드의 다른 멤버에게는 그대로 보인다)\n\n"
-              + "에러: CHAT_001(없는 방), AUTH_005(두 밴드의 멤버가 아님)")
+              + "- 같은 공고·밴드 프로필에 다시 문의하면 다시 보인다\n"
+              + "- 나가기는 사람마다 따로다(같은 밴드의 다른 멤버에게는 그대로 보인다)\n"
+              + "- 공연 채팅방은 공연일이 끝난(23:59가 지난) 뒤에만 나갈 수 있다. 방 상세·메시지함의 canLeave로 버튼을 숨긴다\n\n"
+              + "에러: CHAT_001(없는 방), AUTH_005(방의 멤버가 아님), CHAT_009(공연이 끝나지 않은 공연 채팅방)")
   @PostMapping("/{roomId}/leave")
   public ApiResponse<Map<String, Object>> leave(
       @PathVariable Long roomId, @AuthenticationPrincipal Long userId) {

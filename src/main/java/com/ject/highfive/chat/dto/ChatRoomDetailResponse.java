@@ -21,6 +21,7 @@ public record ChatRoomDetailResponse(
     @Schema(description = "방의 참여 밴드 중 내가 속한 밴드") List<Long> myBandIds,
     @Schema(description = "false면 입력창 대신 \"대표자만 메시지를 보낼 수 있어요\" 안내") boolean canWrite,
     @Schema(description = "수락하기·거절하기 버튼을 보여 줄지") boolean canAnswer,
+    @Schema(description = "나가기를 보여 줄지. 공연 채팅방은 공연이 끝난 뒤에만 true") boolean canLeave,
     @Schema(description = "내가 마지막으로 읽은 메시지 ID. 아직 읽지 않았으면 null") Long myLastReadMessageId) {
 
   public record BandResponse(Long bandId, String name, String profileImageUrl) {

@@ -13,14 +13,17 @@ import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
+import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.support.ChatParticipants;
-import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.RecruitPostFixture;
 import com.ject.highfive.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,6 +53,7 @@ class ChatApiTest {
   @Autowired UserRepository userRepository;
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
+  @Autowired Clock clock;
 
   private Long hostUser;
   private Long hostBand;
@@ -72,10 +76,25 @@ class ChatApiTest {
     outsiderBand = participants.outsiderBand();
   }
 
+  private static final LocalDate FAR_FUTURE = LocalDate.of(2999, 12, 20);
+
+  private Concert savedConcert(Long hostBandId) {
+    return savedConcert(hostBandId, FAR_FUTURE);
+  }
+
   // 실제 공연 생성(ConcertService.create)처럼 주최 밴드를 참여 팀(라인업 1번)으로 함께 저장한다.
   // 공연 채팅방의 참여 밴드를 concert_teams로 계산하므로, 없으면 주최 팀이 방에 들어가지 못한다
-  private Concert savedConcert(Long hostBandId) {
-    Concert concert = concertRepository.save(ConcertFixture.concert(hostBandId));
+  private Concert savedConcert(Long hostBandId, LocalDate performDate) {
+    Concert concert =
+        concertRepository.save(
+            Concert.builder()
+                .hostBandId(hostBandId)
+                .createdBy(1L)
+                .title("겨울 합동공연")
+                .recruitTeamCount(3)
+                .performDate(performDate)
+                .genres(List.of(Genre.ROCK))
+                .build());
     concertTeamRepository.save(
         ConcertTeam.builder().concert(concert).bandId(hostBandId).lineupOrder(1).build());
     return concert;
@@ -860,14 +879,94 @@ class ChatApiTest {
     listRooms(inquirerUser, "CONCERT").andExpect(jsonPath("$.data.totalElements").value(0));
   }
 
+  @Test
+  @DisplayName("공연 채팅방은 공연 전에는 나갈 수 없다 (400 CHAT_009, canLeave false)")
+  void concertRoomNotLeavableBeforeConcert() throws Exception {
+    Long roomId = newConcertRoomId(FAR_FUTURE);
+
+    leave(inquirerUser, roomId)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("CHAT_009"));
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(jsonPath("$.data.canLeave").value(false));
+    listRooms(inquirerUser, "CONCERT")
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].canLeave").value(false));
+  }
+
+  @Test
+  @DisplayName("공연 당일에는 아직 나갈 수 없다 (23:59까지 공연일)")
+  void concertRoomNotLeavableOnConcertDay() throws Exception {
+    Long roomId = newConcertRoomId(LocalDate.now(clock));
+
+    leave(inquirerUser, roomId)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("CHAT_009"));
+  }
+
+  @Test
+  @DisplayName("공연일이 지나면 공연 채팅방을 나갈 수 있고, 메시지함에서 사라진다")
+  void concertRoomLeavableAfterConcert() throws Exception {
+    Long roomId = newConcertRoomId(LocalDate.now(clock).minusDays(1));
+
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(jsonPath("$.data.canLeave").value(true));
+    listRooms(inquirerUser, "CONCERT")
+        .andExpect(jsonPath("$.data.content[0].canLeave").value(true));
+
+    leave(inquirerUser, roomId).andExpect(status().isOk());
+
+    listRooms(inquirerUser, "CONCERT").andExpect(jsonPath("$.data.totalElements").value(0));
+  }
+
+  @Test
+  @DisplayName("공연일이 미정인 공연 채팅방은 나갈 수 없다")
+  void concertRoomNotLeavableWithoutPerformDate() throws Exception {
+    Long roomId = newConcertRoomId(null);
+
+    leave(inquirerUser, roomId)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("CHAT_009"));
+  }
+
+  @Test
+  @DisplayName("문의방은 언제든 나갈 수 있다 (canLeave true)")
+  void inquiryRoomAlwaysLeavable() throws Exception {
+    Long roomId = newRoomId();
+
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(jsonPath("$.data.canLeave").value(true));
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].canLeave").value(true));
+  }
+
   private record Inquiry(Long roomId, Long concertId) {}
 
   private Inquiry newInquiry() throws Exception {
-    Concert concert = savedConcert(hostBand);
+    return newInquiry(FAR_FUTURE);
+  }
+
+  private Inquiry newInquiry(LocalDate performDate) throws Exception {
+    Concert concert = savedConcert(hostBand, performDate);
     Long postId = recruitPostRepository.save(RecruitPostFixture.recruitPost(concert)).getId();
     Long roomId =
         longAt(inquire(inquirerUser, postId, inquirerBand).andReturn(), "$.data.chatRoomId");
     return new Inquiry(roomId, concert.getId());
+  }
+
+  // 공연일을 정해 공연 채팅방을 만든다 (문의 → 수락)
+  private Long newConcertRoomId(LocalDate performDate) throws Exception {
+    Inquiry inquiry = newInquiry(performDate);
+    answer(hostUser, inquiry.roomId(), "accept").andExpect(status().isOk());
+    return longAt(concertRoom(hostUser, inquiry.concertId()).andReturn(), "$.data.chatRoomId");
   }
 
   private ResultActions answer(Long userId, Long roomId, String action) throws Exception {
