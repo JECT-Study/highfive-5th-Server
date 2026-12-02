@@ -12,6 +12,7 @@ import com.ject.highfive.support.FeedFixture;
 import com.ject.highfive.support.MySqlIntegrationTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -26,7 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// 같은 사용자의 PUT이 동시에 와도 PK 위반 없이 행이 하나만 남아야 한다 (insertIgnore의 존재 이유)
+// 같은 사용자의 PUT이 동시에 와도 PK 위반 없이 행이 하나만 남아야 한다 (insert의 ON DUPLICATE KEY UPDATE가 있는 이유)
 @MySqlIntegrationTest
 class FeedReactionConcurrencyTest {
 
@@ -78,7 +79,7 @@ class FeedReactionConcurrencyTest {
               () -> {
                 start.await();
                 transactionTemplate.executeWithoutResult(
-                    status -> reactionRepository.insertIgnore(feedId, userId));
+                    status -> reactionRepository.insert(feedId, userId, LocalDateTime.now()));
                 return null;
               }));
     }

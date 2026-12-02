@@ -2,11 +2,8 @@ package com.ject.highfive.feed.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.ject.highfive.feed.dto.FeedReactionResponse;
@@ -15,6 +12,9 @@ import com.ject.highfive.feed.repository.FeedReactionRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.FeedFixture;
+import com.ject.highfive.support.TestClock;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -32,6 +33,7 @@ class FeedReactionServiceTest {
 
   @Mock FeedAccessChecker accessChecker;
   @Mock FeedReactionRepository reactionRepository;
+  @Spy Clock clock = TestClock.fixed();
   @InjectMocks FeedReactionService service;
 
   private void givenReadable() {
@@ -40,8 +42,8 @@ class FeedReactionServiceTest {
   }
 
   @Test
-  @DisplayName("누르면 insertIgnore 뒤의 개수를 돌려준다")
-  void reactInsertsThenCounts() {
+  @DisplayName("누르면 앱 시계의 현재 시각으로 저장한 뒤의 개수를 돌려준다")
+  void reactInsertsWithClockTimeThenCounts() {
     givenReadable();
     given(reactionRepository.countByIdPostId(FEED_ID)).willReturn(6L);
 
@@ -49,18 +51,8 @@ class FeedReactionServiceTest {
 
     assertThat(response.reactionCount()).isEqualTo(6);
     InOrder order = inOrder(reactionRepository);
-    order.verify(reactionRepository).insertIgnore(FEED_ID, USER_ID);
+    order.verify(reactionRepository).insert(FEED_ID, USER_ID, LocalDateTime.now(clock));
     order.verify(reactionRepository).countByIdPostId(FEED_ID);
-  }
-
-  @Test
-  @DisplayName("이미 눌렀어도(insertIgnore가 0행) 예외 없이 같은 개수를 돌려준다")
-  void reactIsIdempotent() {
-    givenReadable();
-    given(reactionRepository.insertIgnore(FEED_ID, USER_ID)).willReturn(0);
-    given(reactionRepository.countByIdPostId(FEED_ID)).willReturn(6L);
-
-    assertThat(service.react(FEED_ID, USER_ID).reactionCount()).isEqualTo(6);
   }
 
   @Test
@@ -96,8 +88,6 @@ class FeedReactionServiceTest {
     assertThatThrownBy(() -> service.react(FEED_ID, USER_ID)).isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> service.cancel(FEED_ID, USER_ID))
         .isInstanceOf(BusinessException.class);
-    verify(reactionRepository, never()).insertIgnore(any(), any());
-    verify(reactionRepository, never()).deleteByPostAndUser(any(), any());
     verifyNoInteractions(reactionRepository);
   }
 }

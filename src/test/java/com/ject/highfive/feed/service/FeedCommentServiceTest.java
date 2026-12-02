@@ -20,6 +20,7 @@ import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.FeedFixture;
 import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.entity.UserStatus;
 import com.ject.highfive.user.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -69,9 +70,10 @@ class FeedCommentServiceTest {
     return user;
   }
 
+  // 탈퇴해도 닉네임·프로필 이미지가 행에 남아 있을 수 있다. 상태(WITHDRAWN)로 가려야 한다
   private User withdrawnUser(Long id) {
-    User user = User.signUp();
-    ReflectionTestUtils.setField(user, "id", id);
+    User user = user(id, "탈퇴자닉네임", "https://img/withdrawn");
+    ReflectionTestUtils.setField(user, "status", UserStatus.WITHDRAWN);
     return user;
   }
 
@@ -107,7 +109,7 @@ class FeedCommentServiceTest {
   }
 
   @Test
-  @DisplayName("목록: 탈퇴한 작성자(닉네임 null)는 '탈퇴한 사용자'로 나오고 나머지 댓글은 그대로 나온다")
+  @DisplayName("목록: 탈퇴한 작성자는 닉네임·이미지가 남아 있어도 '탈퇴한 사용자'로 나오고 나머지 댓글은 그대로 나온다")
   void listShowsWithdrawnAuthor() {
     given(accessChecker.loadReadable(FEED_ID, ME)).willReturn(feed());
     given(commentRepository.findByPostId(any(), any(Pageable.class)))

@@ -2,6 +2,8 @@ package com.ject.highfive.feed.service;
 
 import com.ject.highfive.feed.dto.FeedReactionResponse;
 import com.ject.highfive.feed.repository.FeedReactionRepository;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,10 +17,11 @@ public class FeedReactionService {
 
   private final FeedAccessChecker accessChecker;
   private final FeedReactionRepository reactionRepository;
+  private final Clock clock;
 
   public FeedReactionResponse react(Long feedId, Long userId) {
     accessChecker.loadReadable(feedId, userId);
-    reactionRepository.insertIgnore(feedId, userId);
+    reactionRepository.insert(feedId, userId, LocalDateTime.now(clock));
     return new FeedReactionResponse(reactionRepository.countByIdPostId(feedId));
   }
 

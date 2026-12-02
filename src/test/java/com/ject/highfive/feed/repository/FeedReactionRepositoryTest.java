@@ -1,9 +1,11 @@
 package com.ject.highfive.feed.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.feed.entity.FeedReaction;
 import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ConcertFixture;
@@ -11,12 +13,14 @@ import com.ject.highfive.support.FeedFixture;
 import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
+import java.time.LocalDateTime;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @MySqlRepositoryTest
 class FeedReactionRepositoryTest {
@@ -27,6 +31,8 @@ class FeedReactionRepositoryTest {
   @Autowired BandRepository bandRepository;
   @Autowired UserRepository userRepository;
   @Autowired TestEntityManager em;
+
+  private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 3, 10, 0);
 
   private Long userA;
   private Long userB;
@@ -45,19 +51,37 @@ class FeedReactionRepositoryTest {
   }
 
   @Test
-  @DisplayName("같은 사용자가 두 번 눌러도 예외 없이 행은 하나, 두 번째는 0행이다")
-  void insertIgnoreIsIdempotent() {
-    assertThat(reactionRepository.insertIgnore(feedId, userA)).isEqualTo(1);
-    assertThat(reactionRepository.insertIgnore(feedId, userA)).isZero();
+  @DisplayName("같은 사용자가 두 번 눌러도 예외 없이 행은 하나다")
+  void insertIsIdempotent() {
+    reactionRepository.insert(feedId, userA, NOW);
+    reactionRepository.insert(feedId, userA, NOW.plusMinutes(1));
 
     assertThat(reactionRepository.countByIdPostId(feedId)).isEqualTo(1);
   }
 
   @Test
+  @DisplayName("없는 글에 누르면 FK 위반이 삼켜지지 않고 예외가 난다")
+  void insertDoesNotSwallowForeignKeyViolation() {
+    assertThatThrownBy(() -> reactionRepository.insert(feedId + 1000, userA, NOW))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("누른 시각은 넘겨 준 시각 그대로 저장된다")
+  void insertStoresGivenTime() {
+    reactionRepository.insert(feedId, userA, NOW);
+    em.clear();
+
+    assertThat(reactionRepository.findAll())
+        .extracting(FeedReaction::getCreatedAt)
+        .containsExactly(NOW);
+  }
+
+  @Test
   @DisplayName("다른 사용자의 반응은 따로 센다")
   void countsPerUser() {
-    reactionRepository.insertIgnore(feedId, userA);
-    reactionRepository.insertIgnore(feedId, userB);
+    reactionRepository.insert(feedId, userA, NOW);
+    reactionRepository.insert(feedId, userB, NOW);
 
     assertThat(reactionRepository.countByIdPostId(feedId)).isEqualTo(2);
   }
@@ -65,8 +89,8 @@ class FeedReactionRepositoryTest {
   @Test
   @DisplayName("취소하면 내 행만 지워지고, 누르지 않은 상태에서 취소해도 예외 없이 0행이다")
   void deleteIsIdempotent() {
-    reactionRepository.insertIgnore(feedId, userA);
-    reactionRepository.insertIgnore(feedId, userB);
+    reactionRepository.insert(feedId, userA, NOW);
+    reactionRepository.insert(feedId, userB, NOW);
 
     assertThat(reactionRepository.deleteByPostAndUser(feedId, userA)).isEqualTo(1);
     assertThat(reactionRepository.deleteByPostAndUser(feedId, userA)).isZero();
@@ -77,8 +101,8 @@ class FeedReactionRepositoryTest {
   @Test
   @DisplayName("글을 지우면 반응이 CASCADE로 모두 사라진다")
   void deletingFeedCascadesToReactions() {
-    reactionRepository.insertIgnore(feedId, userA);
-    reactionRepository.insertIgnore(feedId, userB);
+    reactionRepository.insert(feedId, userA, NOW);
+    reactionRepository.insert(feedId, userB, NOW);
 
     feedPostRepository.deleteById(feedId);
     em.flush();
