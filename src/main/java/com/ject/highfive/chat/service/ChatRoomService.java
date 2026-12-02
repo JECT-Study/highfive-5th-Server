@@ -155,8 +155,8 @@ public class ChatRoomService {
     return bandId == null ? null : BandResponse.of(bandId, bands.get(bandId));
   }
 
-  // 메시지함. 탭(전체·받은 문의·보낸 문의)으로 거르고, 내가 나간 방은 나간 뒤 새 메시지가 없으면 뺀다.
-  // 방마다 안 읽은 수를 함께 준다. 공고 문의와 밴드 프로필 문의가 함께 나온다
+  // 메시지함. 탭(전체·받은 문의·보낸 문의·공연 채팅)으로 거르고, 내가 나간 방은 나간 뒤 새 메시지가 없으면 뺀다.
+  // 방마다 안 읽은 수를 함께 준다
   @Transactional(readOnly = true)
   public PageResponse<ChatRoomSummaryResponse> list(
       Long userId, ChatRoomTab tab, int page, int size) {
@@ -169,7 +169,12 @@ public class ChatRoomService {
 
     Page<ChatRoom> rooms =
         chatRoomRepository.findVisibleRooms(
-            userId, myBandIds, tab.includesReceived(), tab.includesSent(), pageable);
+            userId,
+            myBandIds,
+            tab.includesReceived(),
+            tab.includesSent(),
+            tab.includesConcert(),
+            pageable);
 
     List<ChatRoom> content = rooms.getContent();
 

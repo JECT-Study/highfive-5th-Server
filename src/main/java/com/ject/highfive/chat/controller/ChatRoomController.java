@@ -207,16 +207,17 @@ public class ChatRoomController {
       summary = "메시지함 (채팅방 목록)",
       description =
           "내 밴드가 참여한 채팅방을 최근 활동순(마지막 메시지, 없으면 방을 만든 시각)으로 돌려준다.\n\n"
-              + "- tab: ALL 전체(기본), RECEIVED 받은 문의(우리 공고에 온 문의), SENT 보낸 문의\n"
-              + "- direction: RECEIVED 받은 문의, SENT 보낸 문의\n"
-              + "- counterpartBand: 상대 밴드\n"
+              + "- tab: ALL 전체(기본), RECEIVED 받은 문의, SENT 보낸 문의, CONCERT 공연 채팅\n"
+              + "- direction: RECEIVED 받은 문의, SENT 보낸 문의 (공연 채팅방은 null)\n"
+              + "- counterpartBand: 상대 밴드 (공연 채팅방은 null, concertTitle로 표시)\n"
               + "- unreadCount: 안 읽은 메시지 수 (내가 보낸 메시지 제외, 시스템 메시지 포함)\n"
               + "- page는 1부터(1보다 작으면 1)·최대 10000, size 기본 20·최대 100(넘으면 100)\n\n"
               + "에러: COMMON_004(목록에 없는 tab, 10000 넘는 page)\n\n"
-              + "**알림 끄기·공연 채팅 탭은 아직 없다**")
+              + "**알림 끄기는 아직 없다**")
   @GetMapping
   public ApiResponse<PageResponse<ChatRoomSummaryResponse>> listRooms(
-      @Parameter(description = "탭 (ALL, RECEIVED, SENT)") @RequestParam(defaultValue = "ALL")
+      @Parameter(description = "탭 (ALL, RECEIVED, SENT, CONCERT)")
+          @RequestParam(defaultValue = "ALL")
           ChatRoomTab tab,
       @Parameter(description = "페이지(1부터, 최대 10000)")
           @RequestParam(defaultValue = "1")

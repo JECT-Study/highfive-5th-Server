@@ -483,7 +483,7 @@ class ChatApiTest {
 
     answer(hostUser, roomId, "accept").andExpect(status().isOk());
 
-    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].unreadCount").value(1));
+    listRooms(inquirerUser, "SENT").andExpect(jsonPath("$.data.content[0].unreadCount").value(1));
   }
 
   @Test
@@ -541,7 +541,7 @@ class ChatApiTest {
     newRoomId();
 
     listRooms(inquirerUser).andExpect(jsonPath("$.data.totalElements").value(1));
-    listRooms(inquirerUser, "CONCERT")
+    listRooms(inquirerUser, "UNKNOWN")
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("COMMON_004"));
   }
@@ -809,6 +809,55 @@ class ChatApiTest {
     answer(hostUser, roomId, "accept")
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("CHAT_008"));
+  }
+
+  @Test
+  @DisplayName("메시지함 공연 채팅 탭: 참여 팀 멤버에게 공연 채팅방이 보이고, 전체에는 문의방과 함께 나온다")
+  void listConcertTab() throws Exception {
+    Inquiry inquiry = newInquiry();
+    answer(hostUser, inquiry.roomId(), "accept").andExpect(status().isOk());
+    Long concertRoomId =
+        longAt(concertRoom(hostUser, inquiry.concertId()).andReturn(), "$.data.chatRoomId");
+
+    listRooms(hostUser, "CONCERT")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(concertRoomId))
+        .andExpect(jsonPath("$.data.content[0].type").value("CONCERT"))
+        .andExpect(jsonPath("$.data.content[0].direction").doesNotExist())
+        .andExpect(jsonPath("$.data.content[0].counterpartBand").doesNotExist())
+        .andExpect(jsonPath("$.data.content[0].concertTitle").value("겨울 합동공연"));
+    listRooms(hostUser, "ALL").andExpect(jsonPath("$.data.totalElements").value(2));
+    listRooms(hostUser, "RECEIVED")
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(inquiry.roomId()));
+    // 문의 밴드의 팀원도 공연 채팅방을 본다 (보기만 가능)
+    listRooms(inquirerMember, "CONCERT").andExpect(jsonPath("$.data.totalElements").value(1));
+    // 참여 팀이 아닌 밴드에는 보이지 않는다
+    listRooms(outsiderUser, "CONCERT").andExpect(jsonPath("$.data.totalElements").value(0));
+  }
+
+  @Test
+  @DisplayName("공연 채팅방도 안 읽은 수가 나오고, 공연에서 빠진 팀의 메시지함에서는 바로 사라진다")
+  void listConcertRoomUnreadAndLeavingConcert() throws Exception {
+    Inquiry inquiry = newInquiry();
+    answer(hostUser, inquiry.roomId(), "accept").andExpect(status().isOk());
+    Long concertRoomId =
+        longAt(concertRoom(hostUser, inquiry.concertId()).andReturn(), "$.data.chatRoomId");
+    send(hostUser, concertRoomId, "리허설 일정 공유드려요").andExpect(status().isCreated());
+
+    listRooms(inquirerUser, "CONCERT")
+        .andExpect(jsonPath("$.data.content[0].unreadCount").value(1))
+        .andExpect(jsonPath("$.data.content[0].lastMessage.content").value("리허설 일정 공유드려요"));
+
+    ConcertTeam team =
+        concertTeamRepository
+            .findByConcertIdAndBandId(inquiry.concertId(), inquirerBand)
+            .orElseThrow();
+    team.leave();
+    concertTeamRepository.save(team);
+
+    listRooms(inquirerUser, "CONCERT").andExpect(jsonPath("$.data.totalElements").value(0));
   }
 
   private record Inquiry(Long roomId, Long concertId) {}
