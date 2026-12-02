@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandGenre;
+import com.ject.highfive.band.entity.BandRegionDistrict;
 import com.ject.highfive.code.entity.CareerLevel;
+import com.ject.highfive.code.entity.DistrictCodes;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
@@ -29,6 +31,7 @@ class BandSpecificationsTest {
 
   @Autowired BandRepository bandRepository;
   @Autowired BandGenreRepository bandGenreRepository;
+  @Autowired BandRegionDistrictRepository bandRegionDistrictRepository;
   @Autowired EntityManager entityManager;
 
   private Band dawn;
@@ -103,6 +106,37 @@ class BandSpecificationsTest {
     assertThat(ids(null, "SEOUL", null, null)).containsExactly(sunset.getId(), dawn.getId());
     assertThat(ids(null, "MARS", null, null)).isEmpty();
     assertThat(ids(null, "seoul", null, null)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("시·군·구는 고른 구 중 하나라도 맞거나 그 시·도 전체(ALL)인 밴드만, ALL을 보내면 조건 없음 (결정 BE-DEC-94·102)")
+  void districtFilter() {
+    districts(dawn, "11440"); // 서울 마포구
+    districts(sunset, DistrictCodes.ALL); // 서울 전체
+    districts(factory, "41110"); // 경기 수원시
+    districts(blueNote, DistrictCodes.ALL); // 부산 전체
+
+    assertThat(districtIds(List.of("11440"))).containsExactly(sunset.getId(), dawn.getId());
+    assertThat(districtIds(List.of("11680"))).containsExactly(sunset.getId());
+    assertThat(districtIds(List.of("41110", "11440")))
+        .containsExactly(factory.getId(), sunset.getId(), dawn.getId());
+    assertThat(districtIds(List.of("99999"))).isEmpty();
+    assertThat(districtIds(List.of(DistrictCodes.ALL))).hasSize(4);
+  }
+
+  private void districts(Band band, String... codes) {
+    for (String code : codes) {
+      bandRegionDistrictRepository.saveAndFlush(new BandRegionDistrict(band, code));
+    }
+  }
+
+  private List<Long> districtIds(List<String> districts) {
+    return bandRepository
+        .findAll(
+            BandSpecifications.search(null, null, districts, null, null),
+            PageRequest.of(0, 10, LATEST))
+        .map(Band::getId)
+        .getContent();
   }
 
   @Test

@@ -102,10 +102,12 @@ public class RecruitPostController {
           "밴드 이름·필터로 팀을 찾는다. 최신 등록순, 페이지 단위.\n\n"
               + "- keyword: 선택, 있으면 밴드 이름에 포함되는 팀만(대소문자 무시), 최대 50자\n"
               + "- region: 하나. genre·careerLevel: 여러 개(같은 이름 반복). 장르는 하나라도 맞으면 포함\n"
+              + "- district: 밴드 활동 지역의 시·군·구 코드, 여러 개. 고른 구 중 하나라도 맞거나 "
+              + "그 구의 시·도 전체(ALL)인 밴드를 포함. ALL을 보내면 시·군·구로 거르지 않음\n"
               + "- careerLevel에 ANY가 있으면 연주 기간으로 거르지 않음(공고 탭과 같은 필터를 보내도 됨)\n"
               + "- page는 1부터(1보다 작으면 1)·최대 10000, size 기본 10·최대 100(넘으면 100)\n"
               + "- 삭제된 밴드는 나오지 않음\n"
-              + "- 목록에 없는 region 코드는 오류 없이 빈 목록(2.5와 같음)\n\n"
+              + "- 목록에 없는 region·district 코드는 오류 없이 빈 목록(2.5와 같음)\n\n"
               + "에러: COMMON_004(keyword 50자 초과, 목록에 없는 genre·careerLevel 코드, "
               + "10000 넘는 page, 숫자가 아닌 page·size)")
   @GetMapping("/recruit-posts/bands")
@@ -116,6 +118,9 @@ public class RecruitPostController {
           String keyword,
       @Parameter(description = "밴드 지역 코드", example = "SEOUL") @RequestParam(required = false)
           String region,
+      @Parameter(description = "밴드 활동 지역 시·군·구 코드(코드 목록의 DISTRICT), 여러 개 가능", example = "11440")
+          @RequestParam(required = false)
+          List<String> district,
       @Parameter(description = "장르 코드, 여러 개 가능") @RequestParam(required = false)
           List<GenreCode> genre,
       @Parameter(description = "연주 기간 코드, 여러 개 가능. ANY가 있으면 조건 없음") @RequestParam(required = false)
@@ -128,7 +133,7 @@ public class RecruitPostController {
       @Parameter(description = "페이지 크기(최대 100)") @RequestParam(defaultValue = "10") int size) {
     return ApiResponse.success(
         recruitPostQueryService.searchBands(
-            new BandSearchRequest(keyword, region, genre, careerLevel),
+            new BandSearchRequest(keyword, region, genre, careerLevel, district),
             Math.max(page, 1),
             pageSize(size)));
   }

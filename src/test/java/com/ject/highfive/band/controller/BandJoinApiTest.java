@@ -64,6 +64,7 @@ class BandJoinApiTest {
     body.put("careerLevel", "UNDER_1Y");
     body.put("memberCount", 3);
     body.put("regionCode", "BUSAN");
+    body.put("districtCodes", List.of("ALL"));
     body.put("introduction", "합류 테스트 밴드");
     String response =
         mockMvc

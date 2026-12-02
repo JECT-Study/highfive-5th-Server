@@ -83,6 +83,7 @@ class BandProfileApiTest {
     body.put("careerLevel", "OVER_3Y");
     body.put("memberCount", 5);
     body.put("regionCode", "SEOUL");
+    body.put("districtCodes", List.of("11440", "11410", "11440"));
     body.put("introduction", "프로필 테스트 밴드");
     body.put("profileImageUrl", "https://cdn.example.com/bands/p.jpg");
     String response =
@@ -140,6 +141,7 @@ class BandProfileApiTest {
         .andExpect(jsonPath("$.data.careerLevel").value("OVER_3Y"))
         .andExpect(jsonPath("$.data.memberCount").value(5))
         .andExpect(jsonPath("$.data.regionCode").value("SEOUL"))
+        .andExpect(jsonPath("$.data.districtCodes").value(Matchers.contains("11440", "11410")))
         .andExpect(jsonPath("$.data.introduction").value("프로필 테스트 밴드"))
         .andExpect(jsonPath("$.data.profileImageUrl").value("https://cdn.example.com/bands/p.jpg"))
         .andExpect(

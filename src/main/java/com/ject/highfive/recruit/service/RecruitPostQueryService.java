@@ -111,7 +111,11 @@ public class RecruitPostQueryService {
     Page<Band> bands =
         bandRepository.findAll(
             BandSpecifications.search(
-                request.keyword(), request.region(), request.genres(), request.careerLevels()),
+                request.keyword(),
+                request.region(),
+                request.districts(),
+                request.genres(),
+                request.careerLevels()),
             PageRequest.of(page - 1, size, LATEST));
     Map<Long, List<GenreCode>> genres =
         genresByBandId(bands.getContent().stream().map(Band::getId).toList());

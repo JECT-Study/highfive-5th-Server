@@ -8,6 +8,7 @@ import com.ject.highfive.band.entity.BandMedia;
 import com.ject.highfive.band.entity.BandMediaType;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandPosition;
+import com.ject.highfive.band.entity.BandRegionDistrict;
 import com.ject.highfive.band.entity.BandSnsLink;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.exception.BandErrorCode;
@@ -15,6 +16,7 @@ import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandMediaRepository;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandPositionRepository;
+import com.ject.highfive.band.repository.BandRegionDistrictRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.repository.BandSnsLinkRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
@@ -35,6 +37,7 @@ public class BandProfileUpdateService {
   private final BandMemberRepository bandMemberRepository;
   private final BandGenreRepository bandGenreRepository;
   private final BandPositionRepository bandPositionRepository;
+  private final BandRegionDistrictRepository bandRegionDistrictRepository;
   private final BandSnsLinkRepository bandSnsLinkRepository;
   private final BandMediaRepository bandMediaRepository;
   private final BandProfileService bandProfileService;
@@ -77,6 +80,12 @@ public class BandProfileUpdateService {
             request.positions().stream()
                 .map(position -> new BandPosition(band, position, positionCustomName))
                 .toList());
+    // 시·도를 바꾸면 이전 시·도의 시·군·구는 남지 않는다 (요청이 새 시·도의 값으로 함께 온다, 결정 BE-DEC-94)
+    List<BandRegionDistrict> districts =
+        bandRegionDistrictRepository.saveAll(
+            request.districts().stream()
+                .map(district -> new BandRegionDistrict(band, district))
+                .toList());
     List<String> links = request.snsLinksOrEmpty();
     List<BandSnsLink> snsLinks =
         bandSnsLinkRepository.saveAll(
@@ -89,13 +98,14 @@ public class BandProfileUpdateService {
     media.addAll(
         bandMediaRepository.saveAll(media(band, BandMediaType.VIDEO, request.videosOrEmpty())));
     // 방금 저장한 값으로 응답을 만들어 같은 행을 다시 조회하지 않는다 (팀원·팀원 포지션만 읽음)
-    return bandProfileService.assemble(userId, band, genres, positions, snsLinks, media);
+    return bandProfileService.assemble(userId, band, genres, positions, districts, snsLinks, media);
   }
 
   // 목록은 지우고 다시 저장한다. 벌크 DELETE라 바로 실행돼 같은 값으로 다시 저장해도 UNIQUE에 걸리지 않는다
   private void deleteLists(Long bandId) {
     bandGenreRepository.deleteAllByBandId(bandId);
     bandPositionRepository.deleteAllByBandId(bandId);
+    bandRegionDistrictRepository.deleteAllByBandId(bandId);
     bandSnsLinkRepository.deleteAllByBandId(bandId);
     bandMediaRepository.deleteAllByBandId(bandId);
   }
