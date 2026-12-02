@@ -11,6 +11,7 @@ import com.ject.highfive.band.entity.BandMediaType;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
 import com.ject.highfive.band.entity.BandPosition;
+import com.ject.highfive.band.entity.BandRegionDistrict;
 import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandSnsLink;
 import com.ject.highfive.band.entity.BandStatus;
@@ -42,6 +43,7 @@ class BandRepositoryTest {
   @Autowired BandPositionRepository bandPositionRepository;
   @Autowired BandSnsLinkRepository bandSnsLinkRepository;
   @Autowired BandMediaRepository bandMediaRepository;
+  @Autowired BandRegionDistrictRepository bandRegionDistrictRepository;
   @Autowired UserRepository userRepository;
   @Autowired EntityManager entityManager;
 
@@ -69,22 +71,48 @@ class BandRepositoryTest {
   }
 
   @Test
-  @DisplayName("V5 이후 연주 기간 5년 이상(OVER_5Y)도 저장된다 (결정 #42)")
-  void over5YearsCareerLevelIsStored() {
-    Band band =
-        Band.builder()
-            .name("오년밴드")
-            .careerLevel(CareerLevel.OVER_5Y)
-            .declaredMemberCount(4)
-            .regionCode(RegionCode.SEOUL)
-            .introduction("소개")
-            .inviteCode("MMMM")
-            .createdByUserId(1L)
-            .build();
-    bandRepository.saveAndFlush(band);
+  @DisplayName("V12 이후 연주 기간 컬럼은 3단계만 받는다 (결정 #42, 5년 이상 철회)")
+  void careerLevelColumnHasThreeLevels() {
+    Object columnType =
+        entityManager
+            .createNativeQuery(
+                "select column_type from information_schema.columns"
+                    + " where table_schema = database() and table_name = 'bands'"
+                    + " and column_name = 'career_level'")
+            .getSingleResult();
 
-    assertThat(bandRepository.findById(band.getId()).orElseThrow().getCareerLevel())
-        .isEqualTo(CareerLevel.OVER_5Y);
+    assertThat(columnType).isEqualTo("enum('OVER_3Y','UNDER_1Y','Y1_TO_3')");
+    assertThat(CareerLevel.values())
+        .extracting(Enum::name)
+        .containsExactlyInAnyOrder("UNDER_1Y", "Y1_TO_3", "OVER_3Y");
+  }
+
+  @Test
+  @DisplayName("V12 이후 3단계는 모두 저장되고, OVER_5Y는 DB가 거절한다 (결정 #42)")
+  void over5YearsIsRejectedByDatabase() {
+    Band band = null;
+    for (CareerLevel level : CareerLevel.values()) {
+      band =
+          bandRepository.saveAndFlush(
+              Band.builder()
+                  .name("기간밴드")
+                  .careerLevel(level)
+                  .declaredMemberCount(4)
+                  .regionCode(RegionCode.SEOUL)
+                  .introduction("소개")
+                  .inviteCode("CL" + level.ordinal() + "Z")
+                  .createdByUserId(1L)
+                  .build());
+    }
+    Long bandId = band.getId();
+
+    assertThatThrownBy(
+            () ->
+                entityManager
+                    .createNativeQuery("update bands set career_level = 'OVER_5Y' where id = :id")
+                    .setParameter("id", bandId)
+                    .executeUpdate())
+        .isInstanceOf(RuntimeException.class);
   }
 
   @Test
@@ -290,15 +318,22 @@ class BandRepositoryTest {
     bandPositionRepository.saveAndFlush(new BandPosition(band, PositionCode.VOCAL, null));
     bandSnsLinkRepository.saveAndFlush(new BandSnsLink(band, "https://a", 0));
     bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.PHOTO, "https://p", 0));
+    bandRegionDistrictRepository.saveAndFlush(new BandRegionDistrict(band, "11440"));
 
     bandGenreRepository.deleteAllByBandId(band.getId());
     bandPositionRepository.deleteAllByBandId(band.getId());
     bandSnsLinkRepository.deleteAllByBandId(band.getId());
     bandMediaRepository.deleteAllByBandId(band.getId());
+    bandRegionDistrictRepository.deleteAllByBandId(band.getId());
     bandGenreRepository.saveAndFlush(new BandGenre(band, GenreCode.ROCK, null));
     bandPositionRepository.saveAndFlush(new BandPosition(band, PositionCode.VOCAL, null));
     bandSnsLinkRepository.saveAndFlush(new BandSnsLink(band, "https://b", 0));
     bandMediaRepository.saveAndFlush(new BandMedia(band, BandMediaType.PHOTO, "https://q", 0));
+    bandRegionDistrictRepository.saveAndFlush(new BandRegionDistrict(band, "11440"));
+
+    assertThat(bandRegionDistrictRepository.findAllByBandIdOrderByIdAsc(band.getId()))
+        .extracting(BandRegionDistrict::getDistrictCode)
+        .containsExactly("11440");
 
     assertThat(bandSnsLinkRepository.findAllByBandIdOrderBySortOrderAsc(band.getId()))
         .extracting(BandSnsLink::getUrl)

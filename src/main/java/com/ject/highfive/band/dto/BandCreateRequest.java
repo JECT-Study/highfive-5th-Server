@@ -6,7 +6,9 @@ import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.code.entity.PositionCode;
 import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.code.validation.CustomNameHolder;
+import com.ject.highfive.code.validation.DistrictHolder;
 import com.ject.highfive.code.validation.ValidCustomNames;
+import com.ject.highfive.code.validation.ValidDistricts;
 import com.ject.highfive.global.common.validation.EnumValue;
 import com.ject.highfive.global.common.validation.LinkPatterns;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -21,6 +23,7 @@ import java.util.List;
 
 // 코드는 문자열로 받는다: 없는 코드도 JSON 파싱 오류(COMMON_001)가 아니라 COMMON_004 + errors로 알려 주려고
 @ValidCustomNames
+@ValidDistricts
 public record BandCreateRequest(
     @Schema(
             description = "최대 20자, 한글·영문·숫자·공백만 (공백만은 불가). 다른 밴드와 이름이 같아도 된다. 앞뒤 공백은 지우고 저장",
@@ -64,6 +67,12 @@ public record BandCreateRequest(
         @NotBlank(message = "활동 지역은 필수입니다.")
         @EnumValue(enumClass = RegionCode.class, message = "없는 지역 코드입니다.")
         String regionCode,
+    @Schema(
+            description =
+                "코드 목록 조회 API의 DISTRICT 코드(regionCode의 시·군·구, 여러 개). \"OO 전체\"는 ALL 하나만 보낸다",
+            example = "[\"11440\", \"11410\"]")
+        @NotEmpty(message = "활동 지역의 시·군·구를 1개 이상 골라 주세요.")
+        List<@NotBlank(message = "시·군·구 코드가 비어 있습니다.") String> districtCodes,
     @Schema(description = "밴드 소개 (필수, 200자 이하). 앞뒤 공백은 지우고 저장", example = "주말마다 합주하는 직장인 밴드입니다.")
         @NotBlank(message = "밴드 소개는 필수입니다.")
         @Size(max = Band.INTRODUCTION_MAX_LENGTH, message = "밴드 소개는 200자 이하여야 합니다.")
@@ -76,7 +85,7 @@ public record BandCreateRequest(
             regexp = LinkPatterns.OPTIONAL_LINK,
             message = "프로필 사진 주소는 http:// 또는 https://로 시작해야 합니다.")
         String profileImageUrl)
-    implements CustomNameHolder {
+    implements CustomNameHolder, DistrictHolder {
 
   // 아래는 검증을 통과한 뒤에만 부른다
   public CareerLevel career() {

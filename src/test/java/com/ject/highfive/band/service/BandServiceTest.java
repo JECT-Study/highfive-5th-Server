@@ -11,6 +11,7 @@ import com.ject.highfive.band.dto.BandCreateResponse;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandPositionRepository;
+import com.ject.highfive.band.repository.BandRegionDistrictRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.user.entity.User;
@@ -34,13 +35,24 @@ class BandServiceTest {
           mock(BandMemberRepository.class),
           mock(BandGenreRepository.class),
           mock(BandPositionRepository.class),
+          mock(BandRegionDistrictRepository.class),
           userRepository,
           inviteCodeGenerator,
           Clock.systemDefaultZone());
 
   private static BandCreateRequest request() {
     return new BandCreateRequest(
-        "새벽세시", List.of("ROCK"), List.of("VOCAL"), null, null, "Y1_TO_3", 4, "SEOUL", "소개", null);
+        "새벽세시",
+        List.of("ROCK"),
+        List.of("VOCAL"),
+        null,
+        null,
+        "Y1_TO_3",
+        4,
+        "SEOUL",
+        List.of("ALL"),
+        "소개",
+        null);
   }
 
   @BeforeEach

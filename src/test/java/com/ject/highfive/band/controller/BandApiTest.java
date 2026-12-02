@@ -82,6 +82,7 @@ class BandApiTest {
     body.put("careerLevel", "Y1_TO_3");
     body.put("memberCount", 4);
     body.put("regionCode", "SEOUL");
+    body.put("districtCodes", List.of("ALL"));
     body.put("introduction", "  주말마다 합주해요 ");
     body.put("profileImageUrl", null);
     return body;
@@ -209,6 +210,18 @@ class BandApiTest {
   }
 
   @Test
+  @DisplayName("철회된 연주 기간 5년 이상(OVER_5Y)은 COMMON_004 (결정 #42)")
+  void over5YearsCareerLevelIsRejected() throws Exception {
+    Map<String, Object> body = body(uniqueName());
+    body.put("careerLevel", "OVER_5Y");
+
+    create(newUserWithProfile(), body)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("careerLevel"));
+  }
+
+  @Test
   @DisplayName("대표 사진 주소도 http(s)만 받는다: javascript:·data:는 COMMON_004")
   void profileImageUrlMustBeHttp() throws Exception {
     Long userId = newUserWithProfile();
@@ -273,7 +286,63 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("코드 목록에 활동 지역(시·도 17개)과 연주 기간(4개)이 있다")
+  @DisplayName("시·군·구는 필수이고, 고른 시·도의 코드만, 전체(ALL)는 단독으로만 고를 수 있다 (결정 BE-DEC-94)")
+  void validatesDistricts() throws Exception {
+    Long userId = newUserWithProfile();
+    List<List<String>> invalid =
+        List.of(
+            List.of(), // 비었음
+            List.of("26110"), // 서울이 아닌 부산 중구
+            List.of("ALL", "11440"), // 전체 + 구
+            List.of("99999")); // 없는 코드
+    for (List<String> districts : invalid) {
+      Map<String, Object> body = body(uniqueName());
+      body.put("districtCodes", districts);
+      create(userId, body)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("COMMON_004"))
+          .andExpect(jsonPath("$.errors[0].field").value("districtCodes"));
+    }
+    Map<String, Object> missing = body(uniqueName());
+    missing.remove("districtCodes");
+    create(userId, missing)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("districtCodes"));
+
+    // 빈 원소는 원소 검증(districtCodes[0]) 한 건만 알리고 시·군·구 규칙 오류를 겹쳐 내지 않는다
+    Map<String, Object> blank = body(uniqueName());
+    blank.put("districtCodes", List.of(" "));
+    create(userId, blank)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors.length()").value(1))
+        .andExpect(jsonPath("$.errors[0].field").value("districtCodes[0]"));
+
+    Map<String, Object> sejong = body(uniqueName());
+    sejong.put("regionCode", "SEJONG");
+    sejong.put("districtCodes", List.of("ALL"));
+    create(userId, sejong).andExpect(status().isCreated());
+  }
+
+  @Test
+  @DisplayName("광주·전남은 전남광주(JEONNAM_GWANGJU) 하나이고 옛 코드는 COMMON_004")
+  void mergedJeonnamGwangju() throws Exception {
+    Long userId = newUserWithProfile();
+    Map<String, Object> merged = body(uniqueName());
+    merged.put("regionCode", "JEONNAM_GWANGJU");
+    merged.put("districtCodes", List.of("12330", "12110")); // 광산구, 목포시
+    create(userId, merged).andExpect(status().isCreated());
+
+    for (String old : List.of("GWANGJU", "JEONNAM")) {
+      Map<String, Object> body = body(uniqueName());
+      body.put("regionCode", old);
+      create(userId, body)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.errors[0].field").value("regionCode"));
+    }
+  }
+
+  @Test
+  @DisplayName("코드 목록에 활동 지역(시·도 16개)과 연주 기간(3개)이 있다")
   void codesIncludeRegionAndCareerLevel() throws Exception {
     mockMvc
         .perform(
@@ -281,11 +350,64 @@ class BandApiTest {
                 .header(HttpHeaders.AUTHORIZATION, bearer(newUserWithProfile()))
                 .param("types", "REGION,CAREER_LEVEL"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.REGION.length()").value(17))
+        .andExpect(jsonPath("$.data.REGION.length()").value(16))
         .andExpect(jsonPath("$.data.REGION[0].code").value("SEOUL"))
         .andExpect(
+            jsonPath("$.data.REGION[*].code")
+                .value(org.hamcrest.Matchers.hasItem("JEONNAM_GWANGJU")))
+        .andExpect(
             jsonPath("$.data.CAREER_LEVEL[*].code")
-                .value(
-                    org.hamcrest.Matchers.contains("UNDER_1Y", "Y1_TO_3", "OVER_3Y", "OVER_5Y")));
+                .value(org.hamcrest.Matchers.contains("UNDER_1Y", "Y1_TO_3", "OVER_3Y")));
+  }
+
+  @Test
+  @DisplayName("DISTRICT는 region의 시·군·구를 \"OO 전체\"(ALL) 다음에 주고, 세종은 ALL만, region이 없으면 COMMON_004")
+  void codesIncludeDistrictsOfRegion() throws Exception {
+    String token = bearer(newUserWithProfile());
+    mockMvc
+        .perform(
+            get("/api/v1/codes")
+                .header(HttpHeaders.AUTHORIZATION, token)
+                .param("types", "DISTRICT")
+                .param("region", "SEOUL"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.DISTRICT.length()").value(26))
+        .andExpect(jsonPath("$.data.DISTRICT[0].code").value("ALL"))
+        .andExpect(jsonPath("$.data.DISTRICT[0].name").value("서울 전체"))
+        .andExpect(jsonPath("$.data.DISTRICT[1].code").value("11110"))
+        .andExpect(jsonPath("$.data.DISTRICT[1].name").value("종로구"));
+    mockMvc
+        .perform(
+            get("/api/v1/codes")
+                .header(HttpHeaders.AUTHORIZATION, token)
+                .param("types", "DISTRICT")
+                .param("region", "SEJONG"))
+        .andExpect(
+            jsonPath("$.data.DISTRICT[*].code").value(org.hamcrest.Matchers.contains("ALL")));
+    mockMvc
+        .perform(
+            get("/api/v1/codes")
+                .header(HttpHeaders.AUTHORIZATION, token)
+                .param("types", "DISTRICT"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("region"));
+    mockMvc
+        .perform(
+            get("/api/v1/codes")
+                .header(HttpHeaders.AUTHORIZATION, token)
+                .param("types", "DISTRICT")
+                .param("region", ""))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("region"));
+    mockMvc
+        .perform(
+            get("/api/v1/codes")
+                .header(HttpHeaders.AUTHORIZATION, token)
+                .param("types", "DISTRICT")
+                .param("region", "GWANGJU"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("region"));
   }
 }

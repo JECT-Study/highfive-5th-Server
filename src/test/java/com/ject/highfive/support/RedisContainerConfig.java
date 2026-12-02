@@ -1,5 +1,6 @@
 package com.ject.highfive.support;
 
+import java.util.Map;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
@@ -13,7 +14,11 @@ public class RedisContainerConfig {
   private static final int REDIS_PORT = 6379;
 
   private static final GenericContainer<?> REDIS =
-      new GenericContainer<>("redis:7").withExposedPorts(REDIS_PORT).withReuse(true);
+      new GenericContainer<>("redis:7")
+          .withExposedPorts(REDIS_PORT)
+          // 이미지의 /data 익명 볼륨이 컨테이너마다 쌓이지 않도록 메모리에 둔다
+          .withTmpFs(Map.of("/data", "rw"))
+          .withReuse(true);
 
   @Bean(destroyMethod = "")
   @ServiceConnection(name = "redis")
