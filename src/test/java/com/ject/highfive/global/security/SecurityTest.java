@@ -239,7 +239,7 @@ class SecurityTest {
 
   @Test
   @DisplayName("재발급할 수 없는 리프레시 토큰은 401 AUTH_004, 다른 기기에서 로그인했으면 401 AUTH_008")
-  void invalidRefreshTokenIsAuth004() throws Exception {
+  void invalidRefreshTokenIsAuth004OrAuth008() throws Exception {
     given(refreshTokenRepository.rotate(any(), any(), any(), any(), any()))
         .willReturn(RotateResult.STALE_TOKEN);
     expectError(

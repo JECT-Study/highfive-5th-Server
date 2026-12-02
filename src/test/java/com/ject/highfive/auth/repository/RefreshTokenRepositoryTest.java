@@ -1,6 +1,7 @@
 package com.ject.highfive.auth.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ject.highfive.auth.repository.RefreshTokenRepository.RotateResult;
 import com.ject.highfive.support.RedisContainerConfig;
@@ -87,6 +88,23 @@ class RefreshTokenRepositoryTest {
     redisTemplate.opsForValue().set(KEY, RefreshTokenRepository.hash("old"));
     assertThat(refreshTokenRepository.rotate(7L, SESSION, "old", "new", TTL))
         .isEqualTo(RotateResult.NOT_FOUND);
+
+    // 세션 ID가 빈 깨진 값도 다른 세션(AUTH_008)이 아니라 값 없음으로 본다
+    redisTemplate.opsForValue().set(KEY, "|" + RefreshTokenRepository.hash("old"));
+    assertThat(refreshTokenRepository.rotate(7L, SESSION, "old", "new", TTL))
+        .isEqualTo(RotateResult.NOT_FOUND);
+  }
+
+  @Test
+  @DisplayName("세션 ID가 비었거나 구분자(|)를 담고 있으면 저장·교체하지 않고 바로 실패한다")
+  void rejectsInvalidSessionId() {
+    for (String invalid : new String[] {null, "", "   ", "a|b"}) {
+      assertThatThrownBy(() -> refreshTokenRepository.save(7L, invalid, "token", TTL))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> refreshTokenRepository.rotate(7L, invalid, "old", "new", TTL))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+    assertThat(redisTemplate.hasKey(KEY)).isFalse();
   }
 
   @Test

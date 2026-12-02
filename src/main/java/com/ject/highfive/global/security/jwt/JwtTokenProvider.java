@@ -60,6 +60,9 @@ public class JwtTokenProvider {
 
   // 재발급은 같은 세션 ID를 이어 쓴다
   public String createRefreshToken(Long userId, String sessionId) {
+    if (sessionId == null || sessionId.isBlank()) {
+      throw new IllegalArgumentException("리프레시 토큰에는 세션 ID가 필요합니다.");
+    }
     return create(userId, TokenType.REFRESH, properties.refreshTokenExpiry(), sessionId);
   }
 

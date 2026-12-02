@@ -12,7 +12,14 @@ import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.support.RedisContainerConfig;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,6 +74,52 @@ class AuthServiceRedisTest {
     assertRejected(deviceA2.refreshToken(), AuthErrorCode.LOGGED_IN_ELSEWHERE);
     TokenResponse deviceB2 = authService.refresh(deviceB.refreshToken());
     assertThat(authService.refresh(deviceB2.refreshToken()).refreshToken()).isNotBlank();
+  }
+
+  @Test
+  @DisplayName("같은 토큰으로 동시에 재발급하면 한 요청만 성공하고 나머지는 AUTH_004(AUTH_008 아님)")
+  void concurrentRefreshWithSameToken() throws Exception {
+    String refreshToken = authService.issueTokens(USER_ID).refreshToken();
+    int threads = 8;
+    ExecutorService executor = Executors.newFixedThreadPool(threads);
+    CountDownLatch ready = new CountDownLatch(threads);
+    CountDownLatch start = new CountDownLatch(1);
+    List<Future<Object>> results = new ArrayList<>();
+    try {
+      for (int i = 0; i < threads; i++) {
+        results.add(
+            executor.submit(
+                () -> {
+                  ready.countDown();
+                  start.await();
+                  try {
+                    return authService.refresh(refreshToken);
+                  } catch (BusinessException e) {
+                    return e.getErrorCode();
+                  }
+                }));
+      }
+      ready.await(5, TimeUnit.SECONDS);
+      start.countDown();
+      List<Object> outcomes = new ArrayList<>();
+      for (Future<Object> result : results) {
+        outcomes.add(result.get(10, TimeUnit.SECONDS));
+      }
+
+      List<TokenResponse> winners =
+          outcomes.stream()
+              .filter(TokenResponse.class::isInstance)
+              .map(TokenResponse.class::cast)
+              .toList();
+      assertThat(winners).hasSize(1);
+      assertThat(outcomes)
+          .filteredOn(AuthErrorCode.class::isInstance)
+          .hasSize(threads - 1)
+          .containsOnly(AuthErrorCode.REFRESH_TOKEN_INVALID);
+      assertThat(authService.refresh(winners.get(0).refreshToken()).refreshToken()).isNotBlank();
+    } finally {
+      executor.shutdownNow();
+    }
   }
 
   @Test

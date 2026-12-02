@@ -61,6 +61,10 @@ class JwtTokenProviderTest {
   @DisplayName("리프레시 토큰에는 세션 ID가 들어가고, 지정하면 그 값을 이어 쓴다")
   void refreshTokenCarriesSessionId() {
     JwtTokenProvider provider = providerAt(NOW);
+    for (String invalid : new String[] {null, "", "  "}) {
+      assertThatThrownBy(() -> provider.createRefreshToken(7L, invalid))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
 
     RefreshTokenClaims fresh = provider.parseRefresh(provider.createRefreshToken(7L));
     RefreshTokenClaims kept = provider.parseRefresh(provider.createRefreshToken(7L, "session-a"));

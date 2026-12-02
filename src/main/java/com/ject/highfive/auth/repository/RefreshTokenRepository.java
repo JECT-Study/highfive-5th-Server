@@ -31,7 +31,7 @@ public class RefreshTokenRepository {
             return -2
           end
           local sep = string.find(current, '|', 1, true)
-          if not sep then
+          if not sep or sep == 1 then
             return -2
           end
           if string.sub(current, 1, sep - 1) ~= ARGV[1] then
@@ -64,6 +64,7 @@ public class RefreshTokenRepository {
 
   public RotateResult rotate(
       Long userId, String sessionId, String oldToken, String newToken, Duration ttl) {
+    requireSessionId(sessionId);
     Long result =
         redisTemplate.execute(
             ROTATE_SCRIPT,
@@ -92,7 +93,16 @@ public class RefreshTokenRepository {
   }
 
   static String value(String sessionId, String refreshToken) {
+    requireSessionId(sessionId);
     return sessionId + SEPARATOR + hash(refreshToken);
+  }
+
+  // 세션 ID는 저장값을 나누는 구분자(|)를 담을 수 없고 비어 있으면 안 된다. 서버가 만든 UUID만 오므로
+  // 어기면 호출하는 쪽의 버그라 바로 실패시킨다
+  private static void requireSessionId(String sessionId) {
+    if (sessionId == null || sessionId.isBlank() || sessionId.contains(SEPARATOR)) {
+      throw new IllegalArgumentException("세션 ID가 비었거나 구분자를 포함합니다.");
+    }
   }
 
   static String hash(String token) {

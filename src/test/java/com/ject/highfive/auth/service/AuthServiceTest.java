@@ -134,19 +134,30 @@ class AuthServiceTest {
     assertRefreshRejected(
         () -> authService.refresh(legacyRefreshTokenWithoutSession()),
         AuthErrorCode.REFRESH_TOKEN_INVALID);
+    assertRefreshRejected(
+        () -> authService.refresh(refreshTokenWithSession("   ")),
+        AuthErrorCode.REFRESH_TOKEN_INVALID);
     verify(refreshTokenRepository, never()).rotate(any(), any(), any(), any(), any());
   }
 
   // 세션 ID(sid)를 넣기 전에 발급한 리프레시 토큰
   private static String legacyRefreshTokenWithoutSession() {
+    return refreshTokenWithSession(null);
+  }
+
+  // 서명은 맞지만 세션 ID를 마음대로 넣은 리프레시 토큰 (null이면 sid 없음)
+  private static String refreshTokenWithSession(String sessionId) {
     Instant now = Instant.now();
-    JwtClaimsSet claims =
+    JwtClaimsSet.Builder builder =
         JwtClaimsSet.builder()
             .subject("7")
             .claim("type", TokenType.REFRESH.name())
             .issuedAt(now)
-            .expiresAt(now.plus(REFRESH_EXPIRY))
-            .build();
+            .expiresAt(now.plus(REFRESH_EXPIRY));
+    if (sessionId != null) {
+      builder.claim("sid", sessionId);
+    }
+    JwtClaimsSet claims = builder.build();
     return NimbusJwtEncoder.withSecretKey(new SecretKeySpec(SECRET, "HmacSHA256"))
         .build()
         .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))

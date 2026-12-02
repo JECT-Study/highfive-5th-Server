@@ -34,7 +34,7 @@ public class AuthService {
   // (잘못됐거나 만료된 토큰·로그아웃·같은 세션의 이미 쓴 토큰·세션 ID 없는 예전 토큰)는 AUTH_004
   public TokenResponse refresh(String refreshToken) {
     RefreshTokenClaims claims = parseRefreshToken(refreshToken);
-    if (claims.sessionId() == null) {
+    if (claims.sessionId() == null || claims.sessionId().isBlank()) {
       throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID);
     }
     TokenResponse tokens = createTokens(claims.userId(), claims.sessionId());
