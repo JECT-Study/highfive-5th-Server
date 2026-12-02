@@ -22,10 +22,12 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 // 서비스 자체 JWT(HS256)를 만들고 검증한다.
-// 클레임은 사용자 정보 없이 sub(userId)와 type만 넣는다 (그 밖에는 표준 클레임 jti·iat·exp)
+// 클레임은 사용자 정보 없이 sub(userId)와 type만 넣는다 (그 밖에는 표준 클레임 jti·iat·exp).
+// 리프레시 토큰에는 로그인 세션 ID(sid)를 더해 다른 기기 로그인을 만료와 구분한다
 public class JwtTokenProvider {
 
   private static final String TYPE_CLAIM = "type";
+  private static final String SESSION_CLAIM = "sid";
   private static final int MIN_SECRET_BYTES = 32;
 
   private final JwtEncoder encoder;
@@ -48,15 +50,31 @@ public class JwtTokenProvider {
   }
 
   public String createAccessToken(Long userId) {
-    return create(userId, TokenType.ACCESS, properties.accessTokenExpiry());
+    return create(userId, TokenType.ACCESS, properties.accessTokenExpiry(), null);
   }
 
+  // 새 로그인 세션의 리프레시 토큰 (세션 ID를 새로 만든다)
   public String createRefreshToken(Long userId) {
-    return create(userId, TokenType.REFRESH, properties.refreshTokenExpiry());
+    return createRefreshToken(userId, UUID.randomUUID().toString());
+  }
+
+  // 재발급은 같은 세션 ID를 이어 쓴다
+  public String createRefreshToken(Long userId, String sessionId) {
+    return create(userId, TokenType.REFRESH, properties.refreshTokenExpiry(), sessionId);
+  }
+
+  // parse(token, REFRESH)와 같은 검사를 하고 세션 ID도 함께 읽는다
+  public RefreshTokenClaims parseRefresh(String token) {
+    Jwt jwt = decode(token, TokenType.REFRESH);
+    return new RefreshTokenClaims(userIdOf(jwt), jwt.getClaimAsString(SESSION_CLAIM));
   }
 
   // 서명·형식이 잘못됐거나 기대한 종류가 아니거나 exp가 없으면 AUTH_003, 만료됐으면 AUTH_002
   public Long parse(String token, TokenType expectedType) {
+    return userIdOf(decode(token, expectedType));
+  }
+
+  private Jwt decode(String token, TokenType expectedType) {
     if (token == null || token.isBlank()) {
       throw new BusinessException(AuthErrorCode.INVALID_TOKEN);
     }
@@ -77,6 +95,10 @@ public class JwtTokenProvider {
     if (!clock.instant().isBefore(expiresAt)) {
       throw new BusinessException(AuthErrorCode.TOKEN_EXPIRED);
     }
+    return jwt;
+  }
+
+  private static Long userIdOf(Jwt jwt) {
     try {
       return Long.valueOf(jwt.getSubject());
     } catch (NumberFormatException e) {
@@ -84,18 +106,20 @@ public class JwtTokenProvider {
     }
   }
 
-  private String create(Long userId, TokenType type, Duration expiry) {
+  private String create(Long userId, TokenType type, Duration expiry, String sessionId) {
     Instant now = clock.instant();
-    JwtClaimsSet claims =
+    JwtClaimsSet.Builder claims =
         JwtClaimsSet.builder()
             .id(UUID.randomUUID().toString())
             .subject(String.valueOf(userId))
             .claim(TYPE_CLAIM, type.name())
             .issuedAt(now)
-            .expiresAt(now.plus(expiry))
-            .build();
+            .expiresAt(now.plus(expiry));
+    if (sessionId != null) {
+      claims.claim(SESSION_CLAIM, sessionId);
+    }
     JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
-    return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+    return encoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
   }
 
   // 설정이 빠지거나 0 이하면 로그인·재발급 때가 아니라 서버 시작 때 실패하게 한다

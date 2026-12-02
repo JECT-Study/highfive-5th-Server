@@ -53,7 +53,8 @@ public class AuthController {
       summary = "토큰 재발급",
       description =
           "리프레시 토큰으로 액세스·리프레시 토큰을 둘 다 새로 발급한다. 앱은 AUTH_002를 받았을 때만 호출한다.\n\n"
-              + "에러: AUTH_004(리프레시 토큰 만료·불일치, 다른 기기 로그인, 이미 쓴 토큰), COMMON_004")
+              + "에러: AUTH_008(다른 기기에서 로그인되어 로그아웃됨 → \"다른 기기 로그인\" 안내 후 로그인 화면), "
+              + "AUTH_004(리프레시 토큰 만료·잘못됨·로그아웃됨·이미 쓴 토큰 → 로그인 화면), COMMON_004")
   @SecurityRequirements
   @PostMapping("/refresh")
   public ApiResponse<TokenResponse> refresh(@RequestBody @Valid TokenRefreshRequest request) {

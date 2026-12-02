@@ -12,28 +12,34 @@ import static org.mockito.Mockito.verify;
 
 import com.ject.highfive.auth.dto.TokenResponse;
 import com.ject.highfive.auth.repository.RefreshTokenRepository;
+import com.ject.highfive.auth.repository.RefreshTokenRepository.RotateResult;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.security.jwt.JwtProperties;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.global.security.jwt.RefreshTokenClaims;
 import com.ject.highfive.global.security.jwt.TokenType;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 class AuthServiceTest {
 
   private static final Duration REFRESH_EXPIRY = Duration.ofDays(14);
+  private static final byte[] SECRET = "test-secret-key-that-is-at-least-32-bytes!!".getBytes();
   private static final JwtProperties PROPERTIES =
       new JwtProperties(
-          Base64.getEncoder()
-              .encodeToString("test-secret-key-that-is-at-least-32-bytes!!".getBytes()),
-          Duration.ofMinutes(30),
-          REFRESH_EXPIRY);
+          Base64.getEncoder().encodeToString(SECRET), Duration.ofMinutes(30), REFRESH_EXPIRY);
 
   private final JwtTokenProvider jwtTokenProvider =
       new JwtTokenProvider(PROPERTIES, Clock.systemUTC());
@@ -41,58 +47,110 @@ class AuthServiceTest {
   private final AuthService authService =
       new AuthService(jwtTokenProvider, PROPERTIES, refreshTokenRepository);
 
-  private static void assertRefreshRejected(Runnable action) {
+  private static void assertRefreshRejected(Runnable action, AuthErrorCode expected) {
     assertThatThrownBy(action::run)
         .isInstanceOf(BusinessException.class)
         .extracting(e -> ((BusinessException) e).getErrorCode())
-        .isEqualTo(AuthErrorCode.REFRESH_TOKEN_INVALID);
+        .isEqualTo(expected);
+  }
+
+  private void rotateReturns(RotateResult result) {
+    given(refreshTokenRepository.rotate(any(), any(), any(), any(), any())).willReturn(result);
   }
 
   @Test
-  @DisplayName("로그인하면 토큰을 발급하고 리프레시 토큰을 14일 동안 저장한다")
+  @DisplayName("로그인하면 새 세션 ID로 토큰을 발급하고 리프레시 토큰을 14일 동안 저장한다")
   void issueTokensSavesRefreshToken() {
     TokenResponse tokens = authService.issueTokens(7L);
 
+    RefreshTokenClaims claims = jwtTokenProvider.parseRefresh(tokens.refreshToken());
     assertThat(jwtTokenProvider.parse(tokens.accessToken(), TokenType.ACCESS)).isEqualTo(7L);
-    assertThat(jwtTokenProvider.parse(tokens.refreshToken(), TokenType.REFRESH)).isEqualTo(7L);
-    verify(refreshTokenRepository).save(7L, tokens.refreshToken(), REFRESH_EXPIRY);
+    assertThat(claims.userId()).isEqualTo(7L);
+    assertThat(claims.sessionId()).isNotBlank();
+    verify(refreshTokenRepository)
+        .save(7L, claims.sessionId(), tokens.refreshToken(), REFRESH_EXPIRY);
+    assertThat(
+            jwtTokenProvider.parseRefresh(authService.issueTokens(7L).refreshToken()).sessionId())
+        .isNotEqualTo(claims.sessionId());
   }
 
   @Test
-  @DisplayName("재발급하면 저장된 리프레시 토큰을 새 토큰으로 바꾼다")
-  void refreshRotatesToken() {
-    String refreshToken = jwtTokenProvider.createRefreshToken(7L);
-    given(refreshTokenRepository.rotate(eq(7L), eq(refreshToken), anyString(), eq(REFRESH_EXPIRY)))
-        .willReturn(true);
+  @DisplayName("재발급하면 같은 세션 ID로 새 토큰을 만들어 저장된 토큰을 바꾼다")
+  void refreshRotatesTokenKeepingSession() {
+    String refreshToken = jwtTokenProvider.createRefreshToken(7L, "session-a");
+    given(
+            refreshTokenRepository.rotate(
+                eq(7L), eq("session-a"), eq(refreshToken), anyString(), eq(REFRESH_EXPIRY)))
+        .willReturn(RotateResult.ROTATED);
 
     TokenResponse tokens = authService.refresh(refreshToken);
 
     assertThat(tokens.refreshToken()).isNotEqualTo(refreshToken);
+    assertThat(jwtTokenProvider.parseRefresh(tokens.refreshToken()).sessionId())
+        .isEqualTo("session-a");
     assertThat(jwtTokenProvider.parse(tokens.accessToken(), TokenType.ACCESS)).isEqualTo(7L);
-    verify(refreshTokenRepository).rotate(7L, refreshToken, tokens.refreshToken(), REFRESH_EXPIRY);
+    verify(refreshTokenRepository)
+        .rotate(7L, "session-a", refreshToken, tokens.refreshToken(), REFRESH_EXPIRY);
   }
 
   @Test
-  @DisplayName("저장된 값과 다른 리프레시 토큰(다른 기기 로그인·이미 쓴 토큰)은 AUTH_004")
-  void refreshWithReplacedTokenIsRejected() {
-    String refreshToken = jwtTokenProvider.createRefreshToken(7L);
-    given(refreshTokenRepository.rotate(any(), any(), any(), any())).willReturn(false);
+  @DisplayName("다른 기기에서 로그인해 세션이 바뀌었으면 AUTH_008")
+  void refreshAfterLoginElsewhereIsAuth008() {
+    rotateReturns(RotateResult.OTHER_SESSION);
 
-    assertRefreshRejected(() -> authService.refresh(refreshToken));
+    assertRefreshRejected(
+        () -> authService.refresh(jwtTokenProvider.createRefreshToken(7L)),
+        AuthErrorCode.LOGGED_IN_ELSEWHERE);
   }
 
   @Test
-  @DisplayName("잘못됐거나 만료됐거나 액세스 토큰을 보내면 저장소를 보지 않고 AUTH_004")
+  @DisplayName("같은 세션의 이미 쓴 토큰, 로그아웃해 저장값이 없으면 AUTH_004")
+  void staleOrMissingTokenIsAuth004() {
+    rotateReturns(RotateResult.STALE_TOKEN);
+    assertRefreshRejected(
+        () -> authService.refresh(jwtTokenProvider.createRefreshToken(7L)),
+        AuthErrorCode.REFRESH_TOKEN_INVALID);
+
+    rotateReturns(RotateResult.NOT_FOUND);
+    assertRefreshRejected(
+        () -> authService.refresh(jwtTokenProvider.createRefreshToken(7L)),
+        AuthErrorCode.REFRESH_TOKEN_INVALID);
+  }
+
+  @Test
+  @DisplayName("잘못됐거나 만료됐거나 액세스 토큰·세션 ID 없는 예전 토큰을 보내면 저장소를 보지 않고 AUTH_004")
   void refreshWithInvalidTokenIsRejected() {
     String expired =
         new JwtTokenProvider(
                 PROPERTIES, Clock.fixed(Instant.now().minus(Duration.ofDays(15)), ZoneOffset.UTC))
             .createRefreshToken(7L);
 
-    assertRefreshRejected(() -> authService.refresh("not-a-jwt"));
-    assertRefreshRejected(() -> authService.refresh(expired));
-    assertRefreshRejected(() -> authService.refresh(jwtTokenProvider.createAccessToken(7L)));
-    verify(refreshTokenRepository, never()).rotate(any(), any(), any(), any());
+    assertRefreshRejected(
+        () -> authService.refresh("not-a-jwt"), AuthErrorCode.REFRESH_TOKEN_INVALID);
+    assertRefreshRejected(() -> authService.refresh(expired), AuthErrorCode.REFRESH_TOKEN_INVALID);
+    assertRefreshRejected(
+        () -> authService.refresh(jwtTokenProvider.createAccessToken(7L)),
+        AuthErrorCode.REFRESH_TOKEN_INVALID);
+    assertRefreshRejected(
+        () -> authService.refresh(legacyRefreshTokenWithoutSession()),
+        AuthErrorCode.REFRESH_TOKEN_INVALID);
+    verify(refreshTokenRepository, never()).rotate(any(), any(), any(), any(), any());
+  }
+
+  // 세션 ID(sid)를 넣기 전에 발급한 리프레시 토큰
+  private static String legacyRefreshTokenWithoutSession() {
+    Instant now = Instant.now();
+    JwtClaimsSet claims =
+        JwtClaimsSet.builder()
+            .subject("7")
+            .claim("type", TokenType.REFRESH.name())
+            .issuedAt(now)
+            .expiresAt(now.plus(REFRESH_EXPIRY))
+            .build();
+    return NimbusJwtEncoder.withSecretKey(new SecretKeySpec(SECRET, "HmacSHA256"))
+        .build()
+        .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+        .getTokenValue();
   }
 
   @Test

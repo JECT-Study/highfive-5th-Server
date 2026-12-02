@@ -2,6 +2,7 @@ package com.ject.highfive.auth.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ject.highfive.auth.repository.RefreshTokenRepository.RotateResult;
 import com.ject.highfive.support.RedisContainerConfig;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,7 @@ class RefreshTokenRepositoryTest {
 
   private static final Duration TTL = Duration.ofDays(14);
   private static final String KEY = "refresh:7";
+  private static final String SESSION = "session-a";
 
   @Autowired RefreshTokenRepository refreshTokenRepository;
   @Autowired StringRedisTemplate redisTemplate;
@@ -27,55 +29,70 @@ class RefreshTokenRepositoryTest {
     redisTemplate.delete(KEY);
   }
 
-  @Test
-  @DisplayName("refresh:{userId}에 만료 시간과 함께 저장하고, 다시 저장하면 덮어쓴다")
-  void saveOverwritesWithTtl() {
-    refreshTokenRepository.save(7L, "first", TTL);
-    refreshTokenRepository.save(7L, "second", TTL);
+  private String stored() {
+    return redisTemplate.opsForValue().get(KEY);
+  }
 
-    assertThat(redisTemplate.opsForValue().get(KEY))
-        .isEqualTo(RefreshTokenRepository.hash("second"));
+  @Test
+  @DisplayName("refresh:{userId}에 \"세션ID|해시\"를 만료 시간과 함께 저장하고, 다시 저장하면 덮어쓴다")
+  void saveOverwritesWithTtl() {
+    refreshTokenRepository.save(7L, "session-a", "first", TTL);
+    refreshTokenRepository.save(7L, "session-b", "second", TTL);
+
+    assertThat(stored()).isEqualTo("session-b|" + RefreshTokenRepository.hash("second"));
     assertThat(redisTemplate.getExpire(KEY)).isPositive().isLessThanOrEqualTo(TTL.toSeconds());
   }
 
   @Test
-  @DisplayName("저장된 값과 같은 토큰이면 새 토큰으로 바꾸고 만료 시간을 다시 잡는다")
+  @DisplayName("같은 세션의 저장된 토큰이면 새 토큰으로 바꾸고(세션 ID 유지) 만료 시간을 다시 잡는다")
   void rotateReplacesMatchingToken() {
-    refreshTokenRepository.save(7L, "old", Duration.ofMinutes(1));
+    refreshTokenRepository.save(7L, SESSION, "old", Duration.ofMinutes(1));
 
-    boolean rotated = refreshTokenRepository.rotate(7L, "old", "new", TTL);
+    RotateResult result = refreshTokenRepository.rotate(7L, SESSION, "old", "new", TTL);
 
-    assertThat(rotated).isTrue();
-    assertThat(redisTemplate.opsForValue().get(KEY)).isEqualTo(RefreshTokenRepository.hash("new"));
+    assertThat(result).isEqualTo(RotateResult.ROTATED);
+    assertThat(stored()).isEqualTo(SESSION + "|" + RefreshTokenRepository.hash("new"));
     assertThat(redisTemplate.getExpire(KEY)).isGreaterThan(Duration.ofMinutes(1).toSeconds());
   }
 
   @Test
-  @DisplayName("저장된 값과 다르거나 없으면 바꾸지 않는다")
-  void rotateRejectsMismatchedToken() {
-    assertThat(refreshTokenRepository.rotate(7L, "old", "new", TTL)).isFalse();
-    assertThat(redisTemplate.hasKey(KEY)).isFalse();
+  @DisplayName("다른 기기에서 로그인해 세션이 바뀌었으면 OTHER_SESSION, 바꾸지 않는다")
+  void rotateDetectsOtherSession() {
+    refreshTokenRepository.save(7L, "new-device", "current", TTL);
 
-    refreshTokenRepository.save(7L, "current", TTL);
-    assertThat(refreshTokenRepository.rotate(7L, "old", "new", TTL)).isFalse();
-    assertThat(redisTemplate.opsForValue().get(KEY))
-        .isEqualTo(RefreshTokenRepository.hash("current"));
+    assertThat(refreshTokenRepository.rotate(7L, SESSION, "old", "new", TTL))
+        .isEqualTo(RotateResult.OTHER_SESSION);
+    assertThat(stored()).isEqualTo("new-device|" + RefreshTokenRepository.hash("current"));
   }
 
   @Test
-  @DisplayName("같은 토큰으로 두 번 바꾸면 두 번째는 실패한다")
+  @DisplayName("같은 토큰으로 두 번 바꾸면 두 번째는 STALE_TOKEN(이미 쓴 토큰)")
   void rotateSucceedsOnlyOnce() {
-    refreshTokenRepository.save(7L, "old", TTL);
+    refreshTokenRepository.save(7L, SESSION, "old", TTL);
 
-    assertThat(refreshTokenRepository.rotate(7L, "old", "new1", TTL)).isTrue();
-    assertThat(refreshTokenRepository.rotate(7L, "old", "new2", TTL)).isFalse();
-    assertThat(redisTemplate.opsForValue().get(KEY)).isEqualTo(RefreshTokenRepository.hash("new1"));
+    assertThat(refreshTokenRepository.rotate(7L, SESSION, "old", "new1", TTL))
+        .isEqualTo(RotateResult.ROTATED);
+    assertThat(refreshTokenRepository.rotate(7L, SESSION, "old", "new2", TTL))
+        .isEqualTo(RotateResult.STALE_TOKEN);
+    assertThat(stored()).isEqualTo(SESSION + "|" + RefreshTokenRepository.hash("new1"));
+  }
+
+  @Test
+  @DisplayName("값이 없거나(로그아웃·만료) 세션 ID 도입 전 형식이면 NOT_FOUND")
+  void rotateWithoutStoredSession() {
+    assertThat(refreshTokenRepository.rotate(7L, SESSION, "old", "new", TTL))
+        .isEqualTo(RotateResult.NOT_FOUND);
+    assertThat(redisTemplate.hasKey(KEY)).isFalse();
+
+    redisTemplate.opsForValue().set(KEY, RefreshTokenRepository.hash("old"));
+    assertThat(refreshTokenRepository.rotate(7L, SESSION, "old", "new", TTL))
+        .isEqualTo(RotateResult.NOT_FOUND);
   }
 
   @Test
   @DisplayName("로그아웃하면 지운다")
   void deleteRemovesToken() {
-    refreshTokenRepository.save(7L, "token", TTL);
+    refreshTokenRepository.save(7L, SESSION, "token", TTL);
 
     refreshTokenRepository.deleteByUserId(7L);
 
@@ -83,11 +100,10 @@ class RefreshTokenRepositoryTest {
   }
 
   @Test
-  @DisplayName("원문이 아니라 SHA-256 해시를 저장한다")
+  @DisplayName("토큰 원문이 아니라 SHA-256 해시를 저장한다")
   void storesHashNotRawToken() {
-    refreshTokenRepository.save(7L, "raw-refresh-token", TTL);
+    refreshTokenRepository.save(7L, SESSION, "raw-refresh-token", TTL);
 
-    String stored = redisTemplate.opsForValue().get(KEY);
-    assertThat(stored).isNotEqualTo("raw-refresh-token").hasSize(64).matches("[0-9a-f]+");
+    assertThat(stored()).doesNotContain("raw-refresh-token").matches(SESSION + "\\|[0-9a-f]{64}");
   }
 }
