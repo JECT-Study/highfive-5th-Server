@@ -80,7 +80,7 @@ class BandProfileApiTest {
     body.put("genreCodes", List.of("ROCK", "ETC"));
     body.put("genreCustomName", "시티팝");
     body.put("positionCodes", List.of("VOCAL", "DRUM"));
-    body.put("careerLevel", "OVER_5Y");
+    body.put("careerLevel", "OVER_3Y");
     body.put("memberCount", 5);
     body.put("regionCode", "SEOUL");
     body.put("introduction", "프로필 테스트 밴드");
@@ -137,7 +137,7 @@ class BandProfileApiTest {
         .andExpect(jsonPath("$.data.genreCustomName").value("시티팝"))
         .andExpect(jsonPath("$.data.positionCodes").value(Matchers.contains("VOCAL", "DRUM")))
         .andExpect(jsonPath("$.data.positionCustomName").value(Matchers.nullValue()))
-        .andExpect(jsonPath("$.data.careerLevel").value("OVER_5Y"))
+        .andExpect(jsonPath("$.data.careerLevel").value("OVER_3Y"))
         .andExpect(jsonPath("$.data.memberCount").value(5))
         .andExpect(jsonPath("$.data.regionCode").value("SEOUL"))
         .andExpect(jsonPath("$.data.introduction").value("프로필 테스트 밴드"))
