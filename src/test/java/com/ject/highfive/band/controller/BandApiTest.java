@@ -309,6 +309,14 @@ class BandApiTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors[0].field").value("districtCodes"));
 
+    // 빈 원소는 원소 검증(districtCodes[0]) 한 건만 알리고 시·군·구 규칙 오류를 겹쳐 내지 않는다
+    Map<String, Object> blank = body(uniqueName());
+    blank.put("districtCodes", List.of(" "));
+    create(userId, blank)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors.length()").value(1))
+        .andExpect(jsonPath("$.errors[0].field").value("districtCodes[0]"));
+
     Map<String, Object> sejong = body(uniqueName());
     sejong.put("regionCode", "SEJONG");
     sejong.put("districtCodes", List.of("ALL"));
@@ -382,7 +390,16 @@ class BandApiTest {
                 .header(HttpHeaders.AUTHORIZATION, token)
                 .param("types", "DISTRICT"))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("COMMON_004"));
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("region"));
+    mockMvc
+        .perform(
+            get("/api/v1/codes")
+                .header(HttpHeaders.AUTHORIZATION, token)
+                .param("types", "DISTRICT")
+                .param("region", ""))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("region"));
     mockMvc
         .perform(
             get("/api/v1/codes")
@@ -390,6 +407,7 @@ class BandApiTest {
                 .param("types", "DISTRICT")
                 .param("region", "GWANGJU"))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("COMMON_004"));
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("region"));
   }
 }

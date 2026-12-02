@@ -8,8 +8,6 @@ import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.code.entity.PositionCode;
 import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.global.common.response.ApiResponse;
-import com.ject.highfive.global.exception.BusinessException;
-import com.ject.highfive.global.exception.CommonErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,6 +18,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -71,7 +70,12 @@ public class CodeController {
               description = "DISTRICT를 가져올 시·도 (REGION 코드). DISTRICT를 요청할 때만 필수",
               example = "SEOUL")
           @RequestParam(required = false)
-          RegionCode region) {
+          RegionCode region)
+      throws MissingServletRequestParameterException {
+    // region이 없으면(?region= 포함) 다른 파라미터 누락과 같은 COMMON_004 + errors[region]으로 알린다
+    if (types.contains(CodeType.DISTRICT) && region == null) {
+      throw new MissingServletRequestParameterException("region", RegionCode.class.getSimpleName());
+    }
     Map<CodeType, List<CodeResponse>> codes = new EnumMap<>(CodeType.class);
     types.forEach(
         type -> codes.put(type, type == CodeType.DISTRICT ? districtsOf(region) : CODES.get(type)));
@@ -79,9 +83,6 @@ public class CodeController {
   }
 
   private static List<CodeResponse> districtsOf(RegionCode region) {
-    if (region == null) {
-      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
-    }
     List<CodeResponse> districts = new ArrayList<>();
     districts.add(new CodeResponse(DistrictCodes.ALL, region.getDisplayName() + " 전체"));
     DistrictCodes.of(region).stream()

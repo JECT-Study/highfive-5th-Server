@@ -18,7 +18,10 @@ class DistrictsValidator implements ConstraintValidator<ValidDistricts, District
   public boolean isValid(DistrictHolder request, ConstraintValidatorContext context) {
     RegionCode region = regionOrNull(request.regionCode());
     List<String> codes = request.districtCodes();
-    if (region == null || codes == null || codes.isEmpty() || codes.contains(null)) {
+    if (region == null
+        || codes == null
+        || codes.isEmpty()
+        || codes.stream().anyMatch(code -> code == null || code.isBlank())) {
       return true;
     }
     context.disableDefaultConstraintViolation();

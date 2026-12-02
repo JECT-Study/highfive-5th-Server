@@ -39,7 +39,9 @@ public final class DistrictCodes {
     Map<String, District> byCode = new HashMap<>();
     for (District district : load()) {
       byRegion.get(district.region()).add(district);
-      byCode.put(district.code(), district);
+      if (byCode.put(district.code(), district) != null) {
+        throw new IllegalStateException("시·군·구 목록에 겹치는 코드가 있습니다: " + district.code());
+      }
     }
     byRegion.replaceAll((region, districts) -> List.copyOf(districts));
     BY_REGION = Collections.unmodifiableMap(byRegion);

@@ -121,6 +121,8 @@ class BandSpecificationsTest {
     assertThat(districtIds(List.of("41110", "11440")))
         .containsExactly(factory.getId(), sunset.getId(), dawn.getId());
     assertThat(districtIds(List.of("99999"))).isEmpty();
+    // 빈 값은 region·keyword처럼 조건 없음
+    assertThat(districtIds(List.of(" "))).hasSize(4);
     assertThat(districtIds(List.of(DistrictCodes.ALL))).hasSize(4);
   }
 
