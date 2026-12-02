@@ -16,6 +16,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.ject.highfive.auth.oidc.OidcTokenVerifier;
 import com.ject.highfive.auth.oidc.SocialUserInfo;
 import com.ject.highfive.auth.repository.RefreshTokenRepository;
+import com.ject.highfive.auth.repository.RefreshTokenRepository.RotateResult;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.security.jwt.JwtProperties;
@@ -221,8 +222,8 @@ class SecurityTest {
   @DisplayName("토큰 재발급은 만료된 액세스 토큰을 함께 보내도 부를 수 있고 새 토큰 두 개를 돌려준다")
   void refreshIsPublic() throws Exception {
     String refreshToken = jwtTokenProvider.createRefreshToken(7L);
-    given(refreshTokenRepository.rotate(eq(7L), eq(refreshToken), anyString(), any()))
-        .willReturn(true);
+    given(refreshTokenRepository.rotate(eq(7L), anyString(), eq(refreshToken), anyString(), any()))
+        .willReturn(RotateResult.ROTATED);
 
     mockMvc
         .perform(
@@ -237,16 +238,25 @@ class SecurityTest {
   }
 
   @Test
-  @DisplayName("재발급할 수 없는 리프레시 토큰은 401 AUTH_004")
-  void invalidRefreshTokenIsAuth004() throws Exception {
-    given(refreshTokenRepository.rotate(any(), any(), any(), any())).willReturn(false);
-
+  @DisplayName("재발급할 수 없는 리프레시 토큰은 401 AUTH_004, 다른 기기에서 로그인했으면 401 AUTH_008")
+  void invalidRefreshTokenIsAuth004OrAuth008() throws Exception {
+    given(refreshTokenRepository.rotate(any(), any(), any(), any(), any()))
+        .willReturn(RotateResult.STALE_TOKEN);
     expectError(
         mockMvc.perform(
             post("/api/v1/auth/refresh")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"refreshToken\":\"" + jwtTokenProvider.createRefreshToken(7L) + "\"}")),
         "AUTH_004");
+
+    given(refreshTokenRepository.rotate(any(), any(), any(), any(), any()))
+        .willReturn(RotateResult.OTHER_SESSION);
+    expectError(
+        mockMvc.perform(
+            post("/api/v1/auth/refresh")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"refreshToken\":\"" + jwtTokenProvider.createRefreshToken(7L) + "\"}")),
+        "AUTH_008");
   }
 
   @Test

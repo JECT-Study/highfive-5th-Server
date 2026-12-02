@@ -58,6 +58,31 @@ class JwtTokenProviderTest {
   }
 
   @Test
+  @DisplayName("리프레시 토큰에는 세션 ID가 들어가고, 지정하면 그 값을 이어 쓴다")
+  void refreshTokenCarriesSessionId() {
+    JwtTokenProvider provider = providerAt(NOW);
+    for (String invalid : new String[] {null, "", "  "}) {
+      assertThatThrownBy(() -> provider.createRefreshToken(7L, invalid))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    RefreshTokenClaims fresh = provider.parseRefresh(provider.createRefreshToken(7L));
+    RefreshTokenClaims kept = provider.parseRefresh(provider.createRefreshToken(7L, "session-a"));
+
+    assertThat(fresh.userId()).isEqualTo(7L);
+    assertThat(fresh.sessionId()).isNotBlank();
+    assertThat(provider.parseRefresh(provider.createRefreshToken(7L)).sessionId())
+        .isNotEqualTo(fresh.sessionId());
+    assertThat(kept.sessionId()).isEqualTo("session-a");
+    assertErrorCode(
+        () -> provider.parseRefresh(provider.createAccessToken(7L)), AuthErrorCode.INVALID_TOKEN);
+    assertErrorCode(
+        () ->
+            providerAt(NOW.plus(Duration.ofDays(14))).parseRefresh(provider.createRefreshToken(7L)),
+        AuthErrorCode.TOKEN_EXPIRED);
+  }
+
+  @Test
   @DisplayName("같은 사용자라도 발급할 때마다 다른 토큰이다")
   void tokensAreUnique() {
     JwtTokenProvider provider = providerAt(NOW);
