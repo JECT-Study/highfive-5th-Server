@@ -26,7 +26,7 @@ public class MyBandService {
     if (!userRepository.existsById(userId)) {
       throw new BusinessException(UserErrorCode.USER_NOT_FOUND);
     }
-    // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (결정 #53 FE 확인 후 공통 가드로 일괄 적용)
+    // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (FE와 정책 확인 후 공통 가드로 일괄 적용)
     return MyBandListResponse.from(
         bandMemberRepository.findMyBands(userId, BandMemberStatus.ACTIVE, BandStatus.ACTIVE));
   }

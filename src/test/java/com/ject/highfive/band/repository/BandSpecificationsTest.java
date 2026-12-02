@@ -109,7 +109,7 @@ class BandSpecificationsTest {
   }
 
   @Test
-  @DisplayName("시·군·구는 고른 구 중 하나라도 맞거나 그 시·도 전체(ALL)인 밴드만, ALL을 보내면 조건 없음 (결정 BE-DEC-94·102)")
+  @DisplayName("시·군·구는 고른 구 중 하나라도 맞거나 그 시·도 전체(ALL)인 밴드만, ALL을 보내면 조건 없음")
   void districtFilter() {
     districts(dawn, "11440"); // 서울 마포구
     districts(sunset, DistrictCodes.ALL); // 서울 전체

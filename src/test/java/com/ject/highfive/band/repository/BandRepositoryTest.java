@@ -60,7 +60,7 @@ class BandRepositoryTest {
   }
 
   @Test
-  @DisplayName("V5 이후 이름이 같은 밴드도, 공백 포함 20자 이름도 저장된다 (결정 #90)")
+  @DisplayName("V5 이후 이름이 같은 밴드도, 공백 포함 20자 이름도 저장된다")
   void sameNameAndTwentyCharsAreAllowed() {
     String twenty = "가나다라마바사아자 ABCDEFGHI1";
     bandRepository.saveAndFlush(band("새벽세시", "CCCC"));
@@ -71,7 +71,7 @@ class BandRepositoryTest {
   }
 
   @Test
-  @DisplayName("V12 이후 연주 기간 컬럼은 3단계만 받는다 (결정 #42, 5년 이상 철회)")
+  @DisplayName("V12 이후 연주 기간 컬럼은 3단계만 받는다 (5년 이상 철회)")
   void careerLevelColumnHasThreeLevels() {
     Object columnType =
         entityManager
@@ -88,7 +88,7 @@ class BandRepositoryTest {
   }
 
   @Test
-  @DisplayName("V12 이후 3단계는 모두 저장되고, OVER_5Y는 DB가 거절한다 (결정 #42)")
+  @DisplayName("V12 이후 3단계는 모두 저장되고, OVER_5Y는 DB가 거절한다")
   void over5YearsIsRejectedByDatabase() {
     Band band = null;
     for (CareerLevel level : CareerLevel.values()) {
@@ -116,7 +116,7 @@ class BandRepositoryTest {
   }
 
   @Test
-  @DisplayName("V5 이후 소개는 NOT NULL이라 비우면 저장되지 않는다 (결정 #91)")
+  @DisplayName("V5 이후 소개는 NOT NULL이라 비우면 저장되지 않는다")
   void introductionIsNotNull() {
     Band noIntroduction =
         Band.builder()

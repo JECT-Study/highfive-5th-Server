@@ -29,7 +29,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class BandMedia {
 
-  // BE 임시안: 사진 10장, 영상 링크 5개 (명세에 개수가 없어 결정 로그에서 PM 확인)
+  // 사진 10장, 영상 링크 5개 (12/1 PM 확정)
   public static final int MAX_PHOTOS = 10;
   public static final int MAX_VIDEOS = 5;
 

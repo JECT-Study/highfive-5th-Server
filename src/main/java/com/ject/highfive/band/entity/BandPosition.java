@@ -17,7 +17,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-// 밴드 전체 편성 (여러 개, 예: 보컬·기타·드럼). 팀원 개인 파트는 두지 않는다 (결정 #92)
+// 밴드 전체 편성 (여러 개, 예: 보컬·기타·드럼). 팀원 개인 파트는 두지 않는다
 // 포지션 직접입력(CUSTOM) 행에만 custom_name이 있다
 @Getter
 @Entity

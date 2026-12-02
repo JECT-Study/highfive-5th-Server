@@ -45,7 +45,7 @@ public class BandProfileUpdateService {
   // 모든 항목을 요청 값으로 통째로 바꾸고, 바뀐 프로필을 조회 API와 같은 형태로 돌려준다
   @Transactional
   public BandProfileResponse update(Long userId, Long bandId, BandUpdateRequest request) {
-    // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (결정 #53 FE 확인 후 공통 가드로 일괄 적용)
+    // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (FE와 정책 확인 후 공통 가드로 일괄 적용)
     // TODO: 대표 사진·사진 주소는 이미지 저장소(CloudFront) 주소만 허용한다 (JECT-247 저장소 구성 후)
     // 밴드 행을 잠가 같은 밴드의 동시 수정을 차례대로 처리한다 (목록을 지우고 다시 저장하므로)
     Band band =
@@ -80,7 +80,7 @@ public class BandProfileUpdateService {
             request.positions().stream()
                 .map(position -> new BandPosition(band, position, positionCustomName))
                 .toList());
-    // 시·도를 바꾸면 이전 시·도의 시·군·구는 남지 않는다 (요청이 새 시·도의 값으로 함께 온다, 결정 BE-DEC-94)
+    // 시·도를 바꾸면 이전 시·도의 시·군·구는 남지 않는다 (요청이 새 시·도의 값으로 함께 온다)
     List<BandRegionDistrict> districts =
         bandRegionDistrictRepository.saveAll(
             request.districts().stream()

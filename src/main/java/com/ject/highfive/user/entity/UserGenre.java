@@ -18,7 +18,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 // 개인 프로필의 선호 장르 (여러 개). 수정할 때는 회원의 행을 모두 지우고 다시 저장한다.
-// 장르 기타(ETC) 행에만 custom_name이 있다 (결정 #62)
+// 장르 기타(ETC) 행에만 custom_name이 있다
 @Getter
 @Entity
 @Table(

@@ -50,7 +50,7 @@ public class BandProfileService {
 
   @Transactional(readOnly = true)
   public BandProfileResponse getProfile(Long viewerId, Long bandId) {
-    // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (결정 #53 FE 확인 후 공통 가드로 일괄 적용)
+    // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (FE와 정책 확인 후 공통 가드로 일괄 적용)
     Band band =
         bandRepository
             .findByIdAndStatus(bandId, BandStatus.ACTIVE)

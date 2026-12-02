@@ -20,7 +20,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 // 회원과 밴드를 잇는 소속 + 역할(대표자/팀원). 합동공연·티켓·채팅 권한 판단의 시작점
-// 팀원 파트는 따로 두지 않고 개인 프로필 포지션을 보여 준다 (결정 #92)
+// 팀원 파트는 따로 두지 않고 개인 프로필 포지션을 보여 준다
 @Getter
 @Entity
 @Table(
@@ -73,7 +73,7 @@ public class BandMember extends BaseTimeEntity {
     return new BandMember(band, user, BandRole.LEADER, joinedAt);
   }
 
-  // 방 코드로 합류한 회원은 팀원이 된다 (결정 #23, 승인 없음)
+  // 방 코드로 합류한 회원은 팀원이 된다 (승인 없음)
   public static BandMember member(Band band, User user, LocalDateTime joinedAt) {
     return new BandMember(band, user, BandRole.MEMBER, joinedAt);
   }

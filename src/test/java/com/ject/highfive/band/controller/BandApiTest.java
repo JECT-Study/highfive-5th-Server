@@ -143,7 +143,7 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("다른 밴드와 이름이 같아도 만들 수 있다 (결정 #90)")
+  @DisplayName("다른 밴드와 이름이 같아도 만들 수 있다")
   void sameNameIsAllowed() throws Exception {
     String name = uniqueName();
     create(newUserWithProfile(), body(name)).andExpect(status().isCreated());
@@ -201,7 +201,7 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("팀원 수는 99명까지 된다 (결정 #42)")
+  @DisplayName("팀원 수는 99명까지 된다")
   void memberCountUpTo99() throws Exception {
     Map<String, Object> body = body(uniqueName());
     body.put("memberCount", Band.MEMBER_COUNT_MAX);
@@ -210,7 +210,7 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("철회된 연주 기간 5년 이상(OVER_5Y)은 COMMON_004 (결정 #42)")
+  @DisplayName("철회된 연주 기간 5년 이상(OVER_5Y)은 COMMON_004")
   void over5YearsCareerLevelIsRejected() throws Exception {
     Map<String, Object> body = body(uniqueName());
     body.put("careerLevel", "OVER_5Y");
@@ -235,7 +235,7 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("소개가 없거나 공백만이면 COMMON_004 (결정 #91)")
+  @DisplayName("소개가 없거나 공백만이면 COMMON_004")
   void introductionIsRequired() throws Exception {
     Long userId = newUserWithProfile();
     for (String introduction : new String[] {null, "", "   "}) {
@@ -286,7 +286,7 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("시·군·구는 필수이고, 고른 시·도의 코드만, 전체(ALL)는 단독으로만 고를 수 있다 (결정 BE-DEC-94)")
+  @DisplayName("시·군·구는 필수이고, 고른 시·도의 코드만, 전체(ALL)는 단독으로만 고를 수 있다")
   void validatesDistricts() throws Exception {
     Long userId = newUserWithProfile();
     List<List<String>> invalid =
