@@ -1,0 +1,89 @@
+package com.ject.highfive.feed.repository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.feed.entity.FeedVisibility;
+import com.ject.highfive.support.BandFixture;
+import com.ject.highfive.support.ConcertFixture;
+import com.ject.highfive.support.FeedFixture;
+import com.ject.highfive.support.MySqlRepositoryTest;
+import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.repository.UserRepository;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+
+@MySqlRepositoryTest
+class FeedReactionRepositoryTest {
+
+  @Autowired FeedReactionRepository reactionRepository;
+  @Autowired FeedPostRepository feedPostRepository;
+  @Autowired ConcertRepository concertRepository;
+  @Autowired BandRepository bandRepository;
+  @Autowired UserRepository userRepository;
+  @Autowired TestEntityManager em;
+
+  private Long userA;
+  private Long userB;
+  private Long feedId;
+
+  @BeforeEach
+  void saveBase() {
+    userA = userRepository.saveAndFlush(User.signUp()).getId();
+    userB = userRepository.saveAndFlush(User.signUp()).getId();
+    Long bandId = bandRepository.saveAndFlush(BandFixture.band()).getId();
+    Long concertId = concertRepository.saveAndFlush(ConcertFixture.concert(bandId)).getId();
+    feedId =
+        feedPostRepository
+            .saveAndFlush(FeedFixture.feed(concertId, userA, FeedVisibility.ALL, Set.of(bandId)))
+            .getId();
+  }
+
+  @Test
+  @DisplayName("같은 사용자가 두 번 눌러도 예외 없이 행은 하나, 두 번째는 0행이다")
+  void insertIgnoreIsIdempotent() {
+    assertThat(reactionRepository.insertIgnore(feedId, userA)).isEqualTo(1);
+    assertThat(reactionRepository.insertIgnore(feedId, userA)).isZero();
+
+    assertThat(reactionRepository.countByIdPostId(feedId)).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("다른 사용자의 반응은 따로 센다")
+  void countsPerUser() {
+    reactionRepository.insertIgnore(feedId, userA);
+    reactionRepository.insertIgnore(feedId, userB);
+
+    assertThat(reactionRepository.countByIdPostId(feedId)).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("취소하면 내 행만 지워지고, 누르지 않은 상태에서 취소해도 예외 없이 0행이다")
+  void deleteIsIdempotent() {
+    reactionRepository.insertIgnore(feedId, userA);
+    reactionRepository.insertIgnore(feedId, userB);
+
+    assertThat(reactionRepository.deleteByPostAndUser(feedId, userA)).isEqualTo(1);
+    assertThat(reactionRepository.deleteByPostAndUser(feedId, userA)).isZero();
+
+    assertThat(reactionRepository.countByIdPostId(feedId)).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("글을 지우면 반응이 CASCADE로 모두 사라진다")
+  void deletingFeedCascadesToReactions() {
+    reactionRepository.insertIgnore(feedId, userA);
+    reactionRepository.insertIgnore(feedId, userB);
+
+    feedPostRepository.deleteById(feedId);
+    em.flush();
+    em.clear();
+
+    assertThat(reactionRepository.count()).isZero();
+  }
+}
