@@ -86,6 +86,34 @@ class BandRepositoryTest {
   }
 
   @Test
+  @DisplayName("V12 이후 3단계는 모두 저장되고, OVER_5Y는 DB가 거절한다 (결정 #42)")
+  void over5YearsIsRejectedByDatabase() {
+    Band band = null;
+    for (CareerLevel level : CareerLevel.values()) {
+      band =
+          bandRepository.saveAndFlush(
+              Band.builder()
+                  .name("기간밴드")
+                  .careerLevel(level)
+                  .declaredMemberCount(4)
+                  .regionCode(RegionCode.SEOUL)
+                  .introduction("소개")
+                  .inviteCode("CL" + level.ordinal() + "Z")
+                  .createdByUserId(1L)
+                  .build());
+    }
+    Long bandId = band.getId();
+
+    assertThatThrownBy(
+            () ->
+                entityManager
+                    .createNativeQuery("update bands set career_level = 'OVER_5Y' where id = :id")
+                    .setParameter("id", bandId)
+                    .executeUpdate())
+        .isInstanceOf(RuntimeException.class);
+  }
+
+  @Test
   @DisplayName("V5 이후 소개는 NOT NULL이라 비우면 저장되지 않는다 (결정 #91)")
   void introductionIsNotNull() {
     Band noIntroduction =

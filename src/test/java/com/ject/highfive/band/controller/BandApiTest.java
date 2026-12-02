@@ -209,6 +209,18 @@ class BandApiTest {
   }
 
   @Test
+  @DisplayName("철회된 연주 기간 5년 이상(OVER_5Y)은 COMMON_004 (결정 #42)")
+  void over5YearsCareerLevelIsRejected() throws Exception {
+    Map<String, Object> body = body(uniqueName());
+    body.put("careerLevel", "OVER_5Y");
+
+    create(newUserWithProfile(), body)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("careerLevel"));
+  }
+
+  @Test
   @DisplayName("대표 사진 주소도 http(s)만 받는다: javascript:·data:는 COMMON_004")
   void profileImageUrlMustBeHttp() throws Exception {
     Long userId = newUserWithProfile();
@@ -273,7 +285,7 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("코드 목록에 활동 지역(시·도 17개)과 연주 기간(4개)이 있다")
+  @DisplayName("코드 목록에 활동 지역(시·도 17개)과 연주 기간(3개)이 있다")
   void codesIncludeRegionAndCareerLevel() throws Exception {
     mockMvc
         .perform(
