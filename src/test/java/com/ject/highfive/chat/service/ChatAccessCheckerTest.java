@@ -11,6 +11,7 @@ import com.ject.highfive.global.exception.BusinessException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -23,7 +24,8 @@ class ChatAccessCheckerTest {
   private static final Long OTHER_BAND = 3L;
 
   private final FakeChatBandReader reader = new FakeChatBandReader();
-  private final ChatAccessChecker checker = new ChatAccessChecker(reader);
+  private final FakeParticipants participants = new FakeParticipants();
+  private final ChatAccessChecker checker = new ChatAccessChecker(reader, participants);
   private final ChatRoom room = ChatRoom.inquiry(100L, 200L, TARGET_BAND, INQUIRER_BAND);
 
   @Test
@@ -147,5 +149,89 @@ class ChatAccessCheckerTest {
 
     room.accept();
     assertThat(checker.canAnswer(room, 10L)).isFalse();
+  }
+
+  @Test
+  @DisplayName("공연 채팅방: 참여 팀 멤버는 보고, 참여 팀 대표자만 보낼 수 있다")
+  void concertRoomAccess() {
+    participants.joined(300L, TARGET_BAND, INQUIRER_BAND);
+    reader.leader(10L, TARGET_BAND);
+    reader.member(11L, INQUIRER_BAND);
+    reader.leader(12L, OTHER_BAND);
+    ChatRoom concertRoom = ChatRoom.concertRoom(300L);
+
+    assertThatCode(() -> checker.checkReadable(concertRoom, 10L)).doesNotThrowAnyException();
+    assertThatCode(() -> checker.checkReadable(concertRoom, 11L)).doesNotThrowAnyException();
+    assertForbidden(() -> checker.checkReadable(concertRoom, 12L));
+
+    assertThat(checker.resolveWritableBand(concertRoom, 10L, null)).isEqualTo(TARGET_BAND);
+    assertThat(checker.canWrite(concertRoom, 11L)).isFalse();
+    assertThat(checker.canAnswer(concertRoom, 10L)).isFalse();
+  }
+
+  @Test
+  @DisplayName("공연 채팅방: 공연에서 빠진 밴드는 더 이상 볼 수 없다")
+  void concertRoomAfterLeavingConcert() {
+    final ChatRoom concertRoom = ChatRoom.concertRoom(300L);
+    reader.leader(10L, INQUIRER_BAND);
+    participants.joined(300L, TARGET_BAND, INQUIRER_BAND);
+    assertThatCode(() -> checker.checkReadable(concertRoom, 10L)).doesNotThrowAnyException();
+
+    participants.joined(300L, TARGET_BAND);
+
+    assertForbidden(() -> checker.checkReadable(concertRoom, 10L));
+  }
+
+  @Test
+  @DisplayName("공연 채팅방: 참여 팀 여러 곳의 대표자면 보낼 밴드를 골라야 한다")
+  void concertRoomMultipleLeaderBands() {
+    final ChatRoom concertRoom = ChatRoom.concertRoom(300L);
+    participants.joined(300L, TARGET_BAND, INQUIRER_BAND, OTHER_BAND);
+    reader.leader(10L, TARGET_BAND);
+    reader.leader(10L, OTHER_BAND);
+
+    assertThatThrownBy(() -> checker.resolveWritableBand(concertRoom, 10L, null))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ChatErrorCode.SENDER_BAND_REQUIRED);
+    assertThat(checker.resolveWritableBand(concertRoom, 10L, OTHER_BAND)).isEqualTo(OTHER_BAND);
+  }
+
+  @Test
+  @DisplayName("공연 채팅방과 밴드 프로필 문의방은 수락·거절 대상이 아니다 (CHAT_008)")
+  void notAnswerableRooms() {
+    reader.leader(10L, TARGET_BAND);
+
+    assertThatThrownBy(() -> checker.checkTargetLeader(ChatRoom.concertRoom(300L), 10L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ChatErrorCode.NOT_ANSWERABLE);
+    assertThatThrownBy(
+            () -> checker.checkTargetLeader(ChatRoom.bandInquiry(TARGET_BAND, INQUIRER_BAND), 10L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ChatErrorCode.NOT_ANSWERABLE);
+  }
+
+  // 문의방은 실제처럼 두 밴드를, 공연 채팅방은 테스트가 정한 참여 밴드를 돌려준다
+  private static class FakeParticipants extends ChatRoomParticipants {
+
+    private final Map<Long, List<Long>> concertBands = new HashMap<>();
+
+    FakeParticipants() {
+      super(null);
+    }
+
+    void joined(Long concertId, Long... bandIds) {
+      concertBands.put(concertId, List.of(bandIds));
+    }
+
+    @Override
+    public List<Long> bandIdsOf(ChatRoom room) {
+      if (room.isConcertRoom()) {
+        return concertBands.getOrDefault(room.getConcertId(), List.of());
+      }
+      return room.getBandIds();
+    }
   }
 }

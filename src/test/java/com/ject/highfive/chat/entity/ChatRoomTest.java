@@ -66,9 +66,6 @@ class ChatRoomTest {
   void hasBand() {
     ChatRoom room = pendingRoom();
 
-    assertThat(room.hasBand(1L)).isTrue();
-    assertThat(room.hasBand(2L)).isTrue();
-    assertThat(room.hasBand(3L)).isFalse();
     assertThat(room.isTargetBand(1L)).isTrue();
     assertThat(room.isTargetBand(2L)).isFalse();
   }
@@ -116,6 +113,34 @@ class ChatRoomTest {
         .extracting("errorCode")
         .isEqualTo(ChatErrorCode.NOT_ANSWERABLE);
     assertThatThrownBy(room::reject)
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ChatErrorCode.NOT_ANSWERABLE);
+  }
+
+  @Test
+  @DisplayName("공연 채팅방은 공연마다 하나이고, 두 밴드·공고·수락 상태가 없다")
+  void concertRoom() {
+    ChatRoom room = ChatRoom.concertRoom(300L);
+
+    assertThat(room.isConcertRoom()).isTrue();
+    assertThat(room.getType()).isEqualTo(ChatRoomType.CONCERT);
+    assertThat(room.getConcertId()).isEqualTo(300L);
+    assertThat(room.getConcertRoomConcertId()).isEqualTo(300L);
+    assertThat(room.getTargetBandId()).isNull();
+    assertThat(room.getInquirerBandId()).isNull();
+    assertThat(room.getInquiryStatus()).isNull();
+    assertThat(room.getBandIds()).isEmpty();
+    assertThat(room.isBandProfileInquiry()).isFalse();
+    assertThat(room.isAnswerable()).isFalse();
+  }
+
+  @Test
+  @DisplayName("공연 채팅방은 수락·거절할 수 없다 (CHAT_008)")
+  void concertRoomNotAnswerable() {
+    ChatRoom room = ChatRoom.concertRoom(300L);
+
+    assertThatThrownBy(room::accept)
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(ChatErrorCode.NOT_ANSWERABLE);

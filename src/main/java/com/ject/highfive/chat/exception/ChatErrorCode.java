@@ -18,7 +18,7 @@ public enum ChatErrorCode implements ErrorCode {
   INQUIRY_CONFLICT(HttpStatus.CONFLICT, "CHAT_006", "문의를 처리하는 중입니다. 다시 시도해 주세요."),
   // 읽음 처리에 다른 방의 메시지(또는 없는 메시지)를 보냄
   MESSAGE_NOT_IN_ROOM(HttpStatus.BAD_REQUEST, "CHAT_007", "이 채팅방의 메시지가 아닙니다."),
-  // 밴드 프로필 문의(공고 없는 문의)에는 수락·거절이 없다
+  // 공고 문의가 아닌 방(밴드 프로필 문의, 공연 채팅방)에는 수락·거절이 없다
   NOT_ANSWERABLE(HttpStatus.BAD_REQUEST, "CHAT_008", "수락·거절할 수 없는 문의입니다.");
 
   private final HttpStatus status;

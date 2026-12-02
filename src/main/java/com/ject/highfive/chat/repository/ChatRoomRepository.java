@@ -60,4 +60,7 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
   // 이미 같은 밴드 프로필에 문의했으면 기존 방으로 보낸다
   Optional<ChatRoom> findByProfileTargetBandIdAndInquirerBandId(
       Long profileTargetBandId, Long inquirerBandId);
+
+  // 공연 채팅방 (공연마다 하나)
+  Optional<ChatRoom> findByConcertRoomConcertId(Long concertId);
 }
