@@ -54,6 +54,7 @@ public class ChatRoomService {
   private final Clock clock;
   private final ChatMessageRepository chatMessageRepository;
   private final ChatRoomUserStateRepository chatRoomUserStateRepository;
+  private final ChatRoomParticipants chatRoomParticipants;
 
   @Transactional
   public InquiryCreateResponse createInquiry(Long userId, InquiryCreateRequest request) {
@@ -106,8 +107,23 @@ public class ChatRoomService {
         chatRoomRepository
             .findById(roomId)
             .orElseThrow(() -> new BusinessException(ChatErrorCode.ROOM_NOT_FOUND));
+    return toDetail(room, userId);
+  }
+
+  // 합동공연 페이지의 공연 채팅 바로가기. 합류한 팀이 없어 방이 아직 없으면 CHAT_001
+  @Transactional(readOnly = true)
+  public ChatRoomDetailResponse getConcertRoom(Long concertId, Long userId) {
+    ChatRoom room =
+        chatRoomRepository
+            .findByConcertRoomConcertId(concertId)
+            .orElseThrow(() -> new BusinessException(ChatErrorCode.ROOM_NOT_FOUND));
+    return toDetail(room, userId);
+  }
+
+  private ChatRoomDetailResponse toDetail(ChatRoom room, Long userId) {
     chatAccessChecker.checkReadable(room, userId);
-    Map<Long, ChatBandSummary> bands = chatBandReader.findSummaries(room.getBandIds());
+    List<Long> participantBandIds = chatRoomParticipants.bandIdsOf(room);
+    Map<Long, ChatBandSummary> bands = chatBandReader.findSummaries(participantBandIds);
     String concertTitle =
         room.getConcertId() == null
             ? null
@@ -124,12 +140,19 @@ public class ChatRoomService {
         room.getRecruitPostId(),
         room.getConcertId(),
         concertTitle,
-        BandResponse.of(room.getTargetBandId(), bands.get(room.getTargetBandId())),
-        BandResponse.of(room.getInquirerBandId(), bands.get(room.getInquirerBandId())),
+        bandOrNull(room.getTargetBandId(), bands),
+        bandOrNull(room.getInquirerBandId(), bands),
+        participantBandIds.stream().map(id -> BandResponse.of(id, bands.get(id))).toList(),
         chatAccessChecker.findMyBandIds(room, userId),
         chatAccessChecker.canWrite(room, userId),
         chatAccessChecker.canAnswer(room, userId),
         myLastReadMessageId);
+  }
+
+  // 공연 채팅방에는 문의를 받은 밴드·문의한 밴드가 없다.
+  // Map.of()는 get(null)에서 예외를 던지므로 id가 없으면 찾지 않는다
+  private static BandResponse bandOrNull(Long bandId, Map<Long, ChatBandSummary> bands) {
+    return bandId == null ? null : BandResponse.of(bandId, bands.get(bandId));
   }
 
   // 메시지함. 탭(전체·받은 문의·보낸 문의)으로 거르고, 내가 나간 방은 나간 뒤 새 메시지가 없으면 뺀다.

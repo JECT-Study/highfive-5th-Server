@@ -46,7 +46,16 @@ public class ChatInquiryAnswerService {
                         .concert(concert)
                         .bandId(room.getInquirerBandId())
                         .build()));
+    openConcertRoom(concert.getId());
     return chatMessageService.saveSystem(room, SystemMessageType.ACCEPTED);
+  }
+
+  // 공연 채팅방은 첫 팀이 합류할 때 만든다(주최 팀뿐인 공연은 대화 상대가 없다).
+  // 위에서 공연을 잠갔으므로 같은 공연의 수락은 차례로 처리되어, 방이 두 번 만들어지지 않는다
+  private void openConcertRoom(Long concertId) {
+    if (chatRoomRepository.findByConcertRoomConcertId(concertId).isEmpty()) {
+      chatRoomRepository.save(ChatRoom.concertRoom(concertId));
+    }
   }
 
   @Transactional

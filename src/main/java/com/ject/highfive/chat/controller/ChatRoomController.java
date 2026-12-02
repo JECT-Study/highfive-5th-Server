@@ -102,6 +102,21 @@ public class ChatRoomController {
   }
 
   @Operation(
+      summary = "공연 채팅방",
+      description =
+          "합동공연 페이지의 공연 채팅 바로가기. 공연마다 하나인 참여 팀 대표자 채팅방을 돌려준다(방 상세와 같은 형식).\n\n"
+              + "- 참여 팀(주최 포함)의 멤버는 볼 수 있고, 대표자만 메시지를 보낼 수 있다\n"
+              + "- 첫 팀이 합류(문의 수락)할 때 방이 생긴다. 그 전에는 CHAT_001\n"
+              + "- 공연에서 빠진 팀은 바로 방에서도 빠진다\n"
+              + "- 메시지 보내기·조회·읽음·실시간 수신은 방 id로 기존 API를 그대로 쓴다\n\n"
+              + "에러: CHAT_001(방이 아직 없음), AUTH_005(참여 팀 멤버가 아님)")
+  @GetMapping("/concerts/{concertId}")
+  public ApiResponse<ChatRoomDetailResponse> getConcertRoom(
+      @PathVariable Long concertId, @AuthenticationPrincipal Long userId) {
+    return ApiResponse.success(chatRoomService.getConcertRoom(concertId, userId));
+  }
+
+  @Operation(
       summary = "메시지 보내기",
       description =
           "두 밴드의 대표자만 보낼 수 있다. 양쪽 밴드의 대표자면 bandId로 보낼 밴드를 고른다.\n\n"
