@@ -35,7 +35,7 @@ class NextStepResolverTest {
   }
 
   @Test
-  @DisplayName("프로필까지 마친 회원도 필수 약관이 개정돼 미동의 상태면 다시 TERMS (결정 #37)")
+  @DisplayName("프로필까지 마친 회원도 필수 약관이 개정돼 미동의 상태면 다시 TERMS")
   void activeUserGoesBackToTermsAfterRevision() {
     User user = User.signUp();
     user.updateProfile("두현", null);

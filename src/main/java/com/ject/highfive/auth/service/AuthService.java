@@ -2,11 +2,13 @@ package com.ject.highfive.auth.service;
 
 import com.ject.highfive.auth.dto.TokenResponse;
 import com.ject.highfive.auth.repository.RefreshTokenRepository;
+import com.ject.highfive.auth.repository.RefreshTokenRepository.RotateResult;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.security.jwt.JwtProperties;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
-import com.ject.highfive.global.security.jwt.TokenType;
+import com.ject.highfive.global.security.jwt.RefreshTokenClaims;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -18,38 +20,52 @@ public class AuthService {
   private final JwtProperties jwtProperties;
   private final RefreshTokenRepository refreshTokenRepository;
 
-  // 로그인 성공 시 토큰을 발급한다. 기존 리프레시 토큰을 덮어써 다른 기기는 로그아웃된다
+  // 로그인 성공 시 새 세션으로 토큰을 발급한다. 기존 리프레시 토큰을 덮어써 다른 기기는 로그아웃된다
   public TokenResponse issueTokens(Long userId) {
-    TokenResponse tokens = createTokens(userId);
-    refreshTokenRepository.save(userId, tokens.refreshToken(), jwtProperties.refreshTokenExpiry());
+    String sessionId = UUID.randomUUID().toString();
+    TokenResponse tokens = createTokens(userId, sessionId);
+    refreshTokenRepository.save(
+        userId, sessionId, tokens.refreshToken(), jwtProperties.refreshTokenExpiry());
     return tokens;
   }
 
-  // 리프레시 토큰이 잘못됐거나 만료됐거나 저장된 값과 다르면(다른 기기 로그인·이미 쓴 토큰) AUTH_004
+  // 같은 세션 ID로 새 토큰을 발급하고 저장된 토큰을 바꾼다.
+  // 그사이 다른 기기에서 로그인해 세션이 바뀌었으면 AUTH_008, 그 밖의 실패
+  // (잘못됐거나 만료된 토큰·로그아웃·같은 세션의 이미 쓴 토큰·세션 ID 없는 예전 토큰)는 AUTH_004
   public TokenResponse refresh(String refreshToken) {
-    Long userId = parseRefreshToken(refreshToken);
-    TokenResponse tokens = createTokens(userId);
-    boolean rotated =
-        refreshTokenRepository.rotate(
-            userId, refreshToken, tokens.refreshToken(), jwtProperties.refreshTokenExpiry());
-    if (!rotated) {
+    RefreshTokenClaims claims = parseRefreshToken(refreshToken);
+    if (claims.sessionId() == null || claims.sessionId().isBlank()) {
       throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID);
     }
-    return tokens;
+    TokenResponse tokens = createTokens(claims.userId(), claims.sessionId());
+    RotateResult result =
+        refreshTokenRepository.rotate(
+            claims.userId(),
+            claims.sessionId(),
+            refreshToken,
+            tokens.refreshToken(),
+            jwtProperties.refreshTokenExpiry());
+    return switch (result) {
+      case ROTATED -> tokens;
+      case OTHER_SESSION -> throw new BusinessException(AuthErrorCode.LOGGED_IN_ELSEWHERE);
+      case STALE_TOKEN, NOT_FOUND ->
+          throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID);
+    };
   }
 
   public void logout(Long userId) {
     refreshTokenRepository.deleteByUserId(userId);
   }
 
-  private TokenResponse createTokens(Long userId) {
+  private TokenResponse createTokens(Long userId, String sessionId) {
     return new TokenResponse(
-        jwtTokenProvider.createAccessToken(userId), jwtTokenProvider.createRefreshToken(userId));
+        jwtTokenProvider.createAccessToken(userId),
+        jwtTokenProvider.createRefreshToken(userId, sessionId));
   }
 
-  private Long parseRefreshToken(String refreshToken) {
+  private RefreshTokenClaims parseRefreshToken(String refreshToken) {
     try {
-      return jwtTokenProvider.parse(refreshToken, TokenType.REFRESH);
+      return jwtTokenProvider.parseRefresh(refreshToken);
     } catch (BusinessException e) {
       throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID);
     }

@@ -4,7 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 // 선호 장르 선택지. 코드값은 공연 장르(concert.entity.Genre)와 같게 유지한다 (GenreCodeTest가 확인)
-// TODO: 밴드·공고 필터도 같은 목록을 쓰는지 확정되면(결정 로그 #29) 한 곳으로 합친다
+// TODO: 밴드·공고 필터도 같은 목록을 쓰는지 확정되면 한 곳으로 합친다
 @Getter
 @RequiredArgsConstructor
 public enum GenreCode {

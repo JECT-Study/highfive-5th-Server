@@ -3,7 +3,7 @@ package com.ject.highfive.code.entity;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-// 밴드 활동 지역의 시·도 16개 (결정 BE-DEC-94). 행정표준코드 기준으로 광주광역시·전라남도는
+// 밴드 활동 지역의 시·도 16개. 행정표준코드 기준으로 광주광역시·전라남도는
 // 전남광주통합특별시 하나다 (JECT-275). 시·군·구는 DistrictCodes에서 시·도별로 나눠 둔다
 @Getter
 @RequiredArgsConstructor

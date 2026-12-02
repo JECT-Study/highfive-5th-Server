@@ -14,7 +14,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-// 밴드 활동 지역의 시·군·구 (여러 개, 결정 BE-DEC-94). 시·도는 bands.region_code이고,
+// 밴드 활동 지역의 시·군·구 (여러 개). 시·도는 bands.region_code이고,
 // district_code는 행정표준 시·군·구 5자리 또는 "그 시·도 전체"를 뜻하는 ALL(단독)
 @Getter
 @Entity

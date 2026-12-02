@@ -25,7 +25,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseTimeEntity {
 
-  // 닉네임 규칙 (결정 #31): 2~10자, 한글(완성형)·영문·숫자만. 요청 검증과 닉네임 확인 API가 함께 쓴다
+  // 닉네임 규칙: 2~10자, 한글(완성형)·영문·숫자만. 요청 검증과 닉네임 확인 API가 함께 쓴다
   public static final int NICKNAME_MIN_LENGTH = 2;
   public static final int NICKNAME_MAX_LENGTH = 10;
   public static final String NICKNAME_REGEX = "^[가-힣a-zA-Z0-9]+$";
@@ -36,7 +36,7 @@ public class User extends BaseTimeEntity {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
-  // 프로필을 만들기 전과 탈퇴 후에는 null. 영문 대소문자를 구분하므로(Rock ≠ rock, 결정 #32)
+  // 프로필을 만들기 전과 탈퇴 후에는 null. 영문 대소문자를 구분하므로(Rock ≠ rock)
   // DB 기본 정렬 규칙(utf8mb4_unicode_ci) 대신 utf8mb4_bin으로 저장·비교한다 (UNIQUE도 같은 기준)
   @Column(columnDefinition = "varchar(10) collate utf8mb4_bin")
   private String nickname;

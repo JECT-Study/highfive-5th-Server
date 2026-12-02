@@ -8,7 +8,7 @@ import org.springframework.http.HttpStatus;
 @Getter
 @RequiredArgsConstructor
 public enum BandErrorCode implements ErrorCode {
-  // BAND_001(이름 중복)은 이름 중복을 허용하면서 쓰지 않는다 (결정 #90). 번호는 다시 쓰지 않는다
+  // BAND_001(이름 중복)은 이름 중복을 허용하면서 쓰지 않는다. 번호는 다시 쓰지 않는다
   // 방 코드로 찾을 수 있는 살아 있는 밴드가 없음 (없는 코드, 삭제된 밴드의 코드)
   INVITE_CODE_NOT_FOUND(HttpStatus.NOT_FOUND, "BAND_002", "잘못된 방 코드입니다."),
   // 이미 이 밴드에 소속(ACTIVE)돼 있음 (합류 버튼을 두 번 눌러 동시에 들어온 경우 포함)

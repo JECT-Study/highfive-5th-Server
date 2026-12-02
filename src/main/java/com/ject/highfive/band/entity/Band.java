@@ -29,13 +29,13 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Band extends BaseTimeEntity {
 
-  // 밴드 이름 규칙 (결정 #90): 한글·영문·숫자·공백 최대 20자, 공백만으로는 불가. 이름 중복은 허용한다
+  // 밴드 이름 규칙: 한글·영문·숫자·공백 최대 20자, 공백만으로는 불가. 이름 중복은 허용한다
   public static final int NAME_MAX_LENGTH = 20;
   public static final String NAME_REGEX = "^[가-힣a-zA-Z0-9 ]+$";
-  // 밴드 소개는 필수, 최대 200자 (결정 #91)
+  // 밴드 소개는 필수, 최대 200자
   public static final int INTRODUCTION_MAX_LENGTH = 200;
   public static final int MEMBER_COUNT_MIN = 1;
-  // 팀원 수는 정책상 제한이 없어 입력 실수만 막을 만큼 넉넉하게 둔다 (결정 #42)
+  // 팀원 수는 정책상 제한이 없어 입력 실수만 막을 만큼 넉넉하게 둔다
   public static final int MEMBER_COUNT_MAX = 99;
   public static final int URL_MAX_LENGTH = 500;
   public static final int INVITE_CODE_LENGTH = 4;
@@ -65,7 +65,7 @@ public class Band extends BaseTimeEntity {
   @Column(name = "profile_image_url", length = URL_MAX_LENGTH)
   private String profileImageUrl;
 
-  // 방 코드: 영문 대문자+숫자 4자리. 만들 때 한 번 발급되고 바뀌지 않는다 (결정 #70)
+  // 방 코드: 영문 대문자+숫자 4자리. 만들 때 한 번 발급되고 바뀌지 않는다
   @Column(
       name = "invite_code",
       nullable = false,
