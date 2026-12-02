@@ -285,7 +285,6 @@ class BandApiTest {
         .andExpect(jsonPath("$.data.REGION[0].code").value("SEOUL"))
         .andExpect(
             jsonPath("$.data.CAREER_LEVEL[*].code")
-                .value(
-                    org.hamcrest.Matchers.contains("UNDER_1Y", "Y1_TO_3", "OVER_3Y", "OVER_5Y")));
+                .value(org.hamcrest.Matchers.contains("UNDER_1Y", "Y1_TO_3", "OVER_3Y")));
   }
 }

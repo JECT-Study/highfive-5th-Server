@@ -69,22 +69,20 @@ class BandRepositoryTest {
   }
 
   @Test
-  @DisplayName("V5 이후 연주 기간 5년 이상(OVER_5Y)도 저장된다 (결정 #42)")
-  void over5YearsCareerLevelIsStored() {
-    Band band =
-        Band.builder()
-            .name("오년밴드")
-            .careerLevel(CareerLevel.OVER_5Y)
-            .declaredMemberCount(4)
-            .regionCode(RegionCode.SEOUL)
-            .introduction("소개")
-            .inviteCode("MMMM")
-            .createdByUserId(1L)
-            .build();
-    bandRepository.saveAndFlush(band);
+  @DisplayName("V12 이후 연주 기간 컬럼은 3단계만 받는다 (결정 #42, 5년 이상 철회)")
+  void careerLevelColumnHasThreeLevels() {
+    Object columnType =
+        entityManager
+            .createNativeQuery(
+                "select column_type from information_schema.columns"
+                    + " where table_schema = database() and table_name = 'bands'"
+                    + " and column_name = 'career_level'")
+            .getSingleResult();
 
-    assertThat(bandRepository.findById(band.getId()).orElseThrow().getCareerLevel())
-        .isEqualTo(CareerLevel.OVER_5Y);
+    assertThat(columnType).isEqualTo("enum('OVER_3Y','UNDER_1Y','Y1_TO_3')");
+    assertThat(CareerLevel.values())
+        .extracting(Enum::name)
+        .containsExactlyInAnyOrder("UNDER_1Y", "Y1_TO_3", "OVER_3Y");
   }
 
   @Test
