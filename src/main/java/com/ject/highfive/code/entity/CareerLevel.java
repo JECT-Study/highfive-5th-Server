@@ -3,7 +3,7 @@ package com.ject.highfive.code.entity;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-// 밴드 연주 기간(수준), 선택지 3개 (결정 #42, 5년 이상은 철회). 모집 공고 필터(WantedCareerLevel)와 같은 값을 쓰고,
+// 밴드 연주 기간(수준), 선택지 3개 (5년 이상은 철회). 모집 공고 필터(WantedCareerLevel)와 같은 값을 쓰고,
 // 공고에만 있는 ANY(무관)는 없다
 @Getter
 @RequiredArgsConstructor

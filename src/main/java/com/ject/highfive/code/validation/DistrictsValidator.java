@@ -8,7 +8,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
-// 시·군·구 규칙 (결정 BE-DEC-94): 고른 시·도에 속한 코드만, "OO 전체"(ALL)는 다른 구와 함께 고를 수 없다.
+// 시·군·구 규칙: 고른 시·도에 속한 코드만, "OO 전체"(ALL)는 다른 구와 함께 고를 수 없다.
 // 시·도 코드가 없거나 틀렸고, 목록이 비었거나 빈 원소가 있으면 각 필드의 검증이 따로 알려 주므로 여기서는 넘긴다
 class DistrictsValidator implements ConstraintValidator<ValidDistricts, DistrictHolder> {
 

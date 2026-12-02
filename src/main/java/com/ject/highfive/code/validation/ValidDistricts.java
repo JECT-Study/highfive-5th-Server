@@ -7,7 +7,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-// 활동 지역의 시·도와 시·군·구 짝을 검사한다 (DistrictHolder에 붙인다, 결정 BE-DEC-94).
+// 활동 지역의 시·도와 시·군·구 짝을 검사한다 (DistrictHolder에 붙인다).
 // 오류는 districtCodes 필드에 붙어 COMMON_004 errors로 나간다
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

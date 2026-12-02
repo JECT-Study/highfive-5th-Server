@@ -37,7 +37,7 @@ public record BandProfileResponse(
     @Schema(description = "사진 주소 (표시 순서). 없으면 빈 배열") List<String> photos,
     @Schema(description = "영상 링크 (표시 순서). 없으면 빈 배열") List<String> videos,
     @Schema(description = "지금 속한 팀원 (대표자 먼저, 그다음 합류한 순서)") List<Member> members,
-    @Schema(description = "내가 이 밴드의 팀원인지. 내 밴드면 앱은 문의하기 버튼을 숨긴다 (결정 #97)") boolean isMyBand,
+    @Schema(description = "내가 이 밴드의 팀원인지. 내 밴드면 앱은 문의하기 버튼을 숨긴다") boolean isMyBand,
     @Schema(description = "이 밴드에서 내 역할. 팀원이 아니면 null", nullable = true) BandRole myRole,
     @Schema(description = "방 코드. 팀원에게만 주고 그 밖에는 null", nullable = true) String inviteCode) {
 
@@ -85,7 +85,7 @@ public record BandProfileResponse(
         .toList();
   }
 
-  // 팀원 포지션은 밴드별로 따로 두지 않고 개인 프로필 포지션을 보여 준다 (결정 #92)
+  // 팀원 포지션은 밴드별로 따로 두지 않고 개인 프로필 포지션을 보여 준다
   public record Member(
       Long userId,
       @Schema(description = "닉네임. 프로필을 만들기 전이면 null", nullable = true) String nickname,

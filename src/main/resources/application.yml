@@ -28,7 +28,7 @@ spring:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
   # 스키마는 Flyway 마이그레이션(classpath:db/migration)이 만들고, Hibernate는 엔티티와 맞는지만 확인한다
-  # 엔티티를 바꾸면 V{번호}__{설명}.sql을 추가한다 (결정 BE-DEC-69). 로컬만 application-local.yml에서 update
+  # 엔티티를 바꾸면 V{번호}__{설명}.sql을 추가한다. 로컬만 application-local.yml에서 update
   flyway:
     enabled: true
   jpa:

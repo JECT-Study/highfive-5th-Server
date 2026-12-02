@@ -56,7 +56,7 @@ public class BandTeamService {
     bandRepository
         .findForUpdate(bandId, BandStatus.ACTIVE)
         .orElseThrow(() -> new BusinessException(BandErrorCode.BAND_NOT_FOUND));
-    // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (결정 #53 FE 확인 후 공통 가드로 일괄 적용).
+    // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (FE와 정책 확인 후 공통 가드로 일괄 적용).
     // 회원 조회는 위 락 뒤에 두거나 트랜잭션 밖 공통 가드로 처리한다
     return bandMemberRepository
         .findByBandIdAndUserId(bandId, userId)

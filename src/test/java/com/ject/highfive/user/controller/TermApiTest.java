@@ -71,7 +71,7 @@ class TermApiTest {
     oldService = termRepository.save(term("SERVICE", "0.9", true, past.minusDays(30)));
     service = termRepository.save(term("SERVICE", "1.0", true, past));
     privacy = termRepository.save(term("PRIVACY", "1.0", true, past));
-    // 지금은 선택 약관이 없지만(결정 #34) 생기면 쓸 처리를 함께 확인한다
+    // 지금은 선택 약관이 없지만 생기면 쓸 처리를 함께 확인한다
     marketing = termRepository.save(term("MARKETING", "1.0", false, past));
     // 아직 시행 전인 개정판은 목록에 나오지 않는다
     futurePrivacy = termRepository.save(term("PRIVACY", "2.0", true, now().plusDays(7)));
@@ -256,7 +256,7 @@ class TermApiTest {
   }
 
   @Test
-  @DisplayName("필수 약관이 개정돼 시행되면 동의했던 회원도 다시 TERMS (결정 #37)")
+  @DisplayName("필수 약관이 개정돼 시행되면 동의했던 회원도 다시 TERMS")
   void revisedRequiredTermNeedsReconsent() throws Exception {
     Long userId = newUser();
     agree(userId, answers(true, true, false)).andExpect(status().isOk());
@@ -294,7 +294,7 @@ class TermApiTest {
   }
 
   @Test
-  @DisplayName("선택 약관이 개정돼도 다시 동의받지 않는다 (결정 #37)")
+  @DisplayName("선택 약관이 개정돼도 다시 동의받지 않는다")
   void revisedOptionalTermNeedsNoReconsent() throws Exception {
     Long userId = newUser();
     agree(userId, answers(true, true, true)).andExpect(status().isOk());

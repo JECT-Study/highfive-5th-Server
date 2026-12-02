@@ -79,7 +79,7 @@ public final class BandSpecifications {
     return (root, query, cb) -> cb.equal(root.get("regionCode"), RegionCode.valueOf(region));
   }
 
-  // 활동 지역의 시·군·구 (결정 BE-DEC-94·BE-DEC-102): 고른 구 중 하나라도 맞거나, 그 구들의 시·도 전체(ALL)인 밴드.
+  // 활동 지역의 시·군·구: 고른 구 중 하나라도 맞거나, 그 구들의 시·도 전체(ALL)인 밴드.
   // ALL을 보내면 시·군·구로 거르지 않는다(시·도는 regionEq가 거른다). 목록에 없는 코드는 아무것도 맞지 않는다.
   // 빈 값(?district=%20 등)은 region·keyword처럼 조건이 없는 것으로 본다
   static Specification<Band> districtIn(Collection<String> rawDistricts) {

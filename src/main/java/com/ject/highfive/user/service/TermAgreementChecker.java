@@ -8,7 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 // 지금 시행 중인 필수 약관에 모두 동의했는지. nextStep(TERMS)과 프로필 저장(USER_003)이 쓴다.
-// 필수 약관이 개정되면(새 버전 시행) 새 버전에는 동의 기록이 없으니 기존 회원도 다시 TERMS가 된다 (결정 #37)
+// 필수 약관이 개정되면(새 버전 시행) 새 버전에는 동의 기록이 없으니 기존 회원도 다시 TERMS가 된다
 @Slf4j
 @Component
 @RequiredArgsConstructor

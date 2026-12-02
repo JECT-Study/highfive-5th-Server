@@ -14,7 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 // 회원 가입 약관의 버전별 원본. 개정하면 같은 code로 새 버전 행을 추가하고 이전 행은 지우지 않는다.
-// 약관 목록은 데이터라 code는 enum이 아닌 문자열 (SERVICE / PRIVACY / AGE_OVER_14 …, 결정 #34)
+// 약관 목록은 데이터라 code는 enum이 아닌 문자열 (SERVICE / PRIVACY / AGE_OVER_14 …)
 @Getter
 @Entity
 @Table(
@@ -43,7 +43,7 @@ public class Term {
   private boolean required;
 
   // 약관 전문(공개 웹페이지) 주소. 공개 페이지(Notion)를 만들기 전까지는 null.
-  // 개정해도 같은 페이지 내용을 고쳐 URL은 유지하고 버전 행만 추가한다 (결정 #35)
+  // 개정해도 같은 페이지 내용을 고쳐 URL은 유지하고 버전 행만 추가한다
   @Column(name = "content_url", length = 500)
   private String contentUrl;
 

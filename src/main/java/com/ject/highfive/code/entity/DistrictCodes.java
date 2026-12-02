@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-// 밴드 활동 지역의 시·군·구 목록 (결정 BE-DEC-94, JECT-275).
+// 밴드 활동 지역의 시·군·구 목록 (JECT-275).
 // 코드는 행정표준 시·군·구 5자리이고 기초자치단체 단위다(수원시 장안구 같은 일반구는 수원시로 묶는다).
 // 목록이 230개라 enum 대신 codes/districts.csv에 두고 처음 쓸 때 한 번 읽는다
 public final class DistrictCodes {
