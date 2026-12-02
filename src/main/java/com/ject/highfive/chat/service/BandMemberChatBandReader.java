@@ -7,6 +7,7 @@ import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -47,5 +48,10 @@ public class BandMemberChatBandReader implements ChatBandReader {
 
   private static ChatBandSummary toSummary(Band band) {
     return new ChatBandSummary(band.getId(), band.getName(), band.getProfileImageUrl());
+  }
+
+  @Override
+  public boolean isActiveBand(Long bandId) {
+    return !bandRepository.findAllByIdInAndStatus(List.of(bandId), BandStatus.ACTIVE).isEmpty();
   }
 }

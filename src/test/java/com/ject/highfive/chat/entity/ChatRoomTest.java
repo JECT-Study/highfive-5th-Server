@@ -72,4 +72,52 @@ class ChatRoomTest {
     assertThat(room.isTargetBand(1L)).isTrue();
     assertThat(room.isTargetBand(2L)).isFalse();
   }
+
+  @Test
+  @DisplayName("밴드 프로필 문의는 공고·공연·수락 상태 없이 만들어진다")
+  void bandInquiry() {
+    ChatRoom room = ChatRoom.bandInquiry(1L, 2L);
+
+    assertThat(room.isBandProfileInquiry()).isTrue();
+    assertThat(room.getType()).isEqualTo(ChatRoomType.INQUIRY);
+    assertThat(room.getRecruitPostId()).isNull();
+    assertThat(room.getConcertId()).isNull();
+    assertThat(room.getInquiryStatus()).isNull();
+    assertThat(room.getTargetBandId()).isEqualTo(1L);
+    assertThat(room.getProfileTargetBandId()).isEqualTo(1L);
+    assertThat(room.getBandIds()).containsExactly(1L, 2L);
+  }
+
+  @Test
+  @DisplayName("공고 문의는 프로필 문의가 아니고 profileTargetBandId가 비어 있다")
+  void postInquiryIsNotBandProfileInquiry() {
+    ChatRoom room = ChatRoom.inquiry(100L, 200L, 1L, 2L);
+
+    assertThat(room.isBandProfileInquiry()).isFalse();
+    assertThat(room.getProfileTargetBandId()).isNull();
+  }
+
+  @Test
+  @DisplayName("우리 밴드 프로필에는 문의할 수 없다")
+  void bandInquirySameBand() {
+    assertThatThrownBy(() -> ChatRoom.bandInquiry(1L, 1L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ChatErrorCode.SAME_BAND_INQUIRY);
+  }
+
+  @Test
+  @DisplayName("밴드 프로필 문의는 수락·거절할 수 없다 (CHAT_008)")
+  void bandInquiryNotAnswerable() {
+    ChatRoom room = ChatRoom.bandInquiry(1L, 2L);
+
+    assertThatThrownBy(room::accept)
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ChatErrorCode.NOT_ANSWERABLE);
+    assertThatThrownBy(room::reject)
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ChatErrorCode.NOT_ANSWERABLE);
+  }
 }

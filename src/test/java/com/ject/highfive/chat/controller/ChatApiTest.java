@@ -609,6 +609,110 @@ class ChatApiTest {
         .andExpect(jsonPath("$.code").value("CHAT_001"));
   }
 
+  @Test
+  @DisplayName("밴드 프로필 문의: 처음이면 201로 방을 만들고, 같은 문의는 200으로 기존 방을 돌려준다")
+  void bandInquiryCreatesThenReuses() throws Exception {
+    MvcResult first =
+        bandInquire(inquirerUser, hostBand, inquirerBand)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.created").value(true))
+            .andReturn();
+    Long roomId = longAt(first, "$.data.chatRoomId");
+
+    bandInquire(inquirerUser, hostBand, inquirerBand)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.created").value(false))
+        .andExpect(jsonPath("$.data.chatRoomId").value(roomId));
+  }
+
+  @Test
+  @DisplayName("밴드 프로필 문의방에는 공고·수락 상태가 없고, 양쪽 대표자 모두 입력할 수 있지만 수락 버튼은 없다")
+  void bandInquiryDetail() throws Exception {
+    Long roomId = newBandInquiryRoomId();
+
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(hostUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.recruitPostId").doesNotExist())
+        .andExpect(jsonPath("$.data.concertId").doesNotExist())
+        .andExpect(jsonPath("$.data.concertTitle").doesNotExist())
+        .andExpect(jsonPath("$.data.inquiryStatus").doesNotExist())
+        .andExpect(jsonPath("$.data.targetBand.bandId").value(hostBand))
+        .andExpect(jsonPath("$.data.inquirerBand.bandId").value(inquirerBand))
+        .andExpect(jsonPath("$.data.canWrite").value(true))
+        .andExpect(jsonPath("$.data.canAnswer").value(false));
+
+    send(hostUser, roomId, "프로필 보고 연락 주셨군요").andExpect(status().isCreated());
+    send(inquirerUser, roomId, "네 반갑습니다").andExpect(status().isCreated());
+  }
+
+  @Test
+  @DisplayName("밴드 프로필 문의는 수락·거절할 수 없다 (400 CHAT_008)")
+  void bandInquiryNotAnswerable() throws Exception {
+    Long roomId = newBandInquiryRoomId();
+
+    answer(hostUser, roomId, "accept")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("CHAT_008"));
+    answer(hostUser, roomId, "reject")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("CHAT_008"));
+  }
+
+  @Test
+  @DisplayName("밴드 프로필 문의: 우리 밴드면 400, 대표자가 아니면 403, 없는 밴드면 404 BAND_004")
+  void bandInquiryRejected() throws Exception {
+    bandInquire(hostUser, hostBand, hostBand)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("CHAT_002"));
+    bandInquire(inquirerMember, hostBand, inquirerBand).andExpect(status().isForbidden());
+    bandInquire(inquirerUser, Long.MAX_VALUE, inquirerBand)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("BAND_004"));
+  }
+
+  @Test
+  @DisplayName("밴드 프로필 문의는 방향마다 따로이고, 메시지함에 받은 문의·보낸 문의로 나뉜다")
+  void bandInquiryDirection() throws Exception {
+    Long toHost = newBandInquiryRoomId();
+    Long toInquirer =
+        longAt(bandInquire(hostUser, inquirerBand, hostBand).andReturn(), "$.data.chatRoomId");
+
+    assertThat(toHost).isNotEqualTo(toInquirer);
+    listRooms(hostUser, "RECEIVED")
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(toHost));
+    listRooms(hostUser, "SENT")
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(toInquirer));
+  }
+
+  @Test
+  @DisplayName("같은 두 밴드라도 공고 문의방과 밴드 프로필 문의방은 따로다")
+  void bandInquirySeparateFromPostInquiry() throws Exception {
+    Long postRoom = newRoomId();
+    Long profileRoom = newBandInquiryRoomId();
+
+    assertThat(postRoom).isNotEqualTo(profileRoom);
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.totalElements").value(2));
+  }
+
+  @Test
+  @DisplayName("나간 밴드 프로필 문의방은 같은 프로필에 다시 문의하면 다시 보인다")
+  void bandInquiryAgainAfterLeave() throws Exception {
+    Long roomId = newBandInquiryRoomId();
+    leave(inquirerUser, roomId).andExpect(status().isOk());
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.totalElements").value(0));
+
+    bandInquire(inquirerUser, hostBand, inquirerBand)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.chatRoomId").value(roomId));
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].chatRoomId").value(roomId));
+  }
+
   private record Inquiry(Long roomId, Long concertId) {}
 
   private Inquiry newInquiry() throws Exception {
@@ -641,5 +745,19 @@ class ChatApiTest {
     return mockMvc.perform(
         post("/api/v1/chat-rooms/{roomId}/leave", roomId)
             .header(HttpHeaders.AUTHORIZATION, bearer(userId)));
+  }
+
+  private ResultActions bandInquire(Long userId, Long targetBandId, Long bandId) throws Exception {
+    return mockMvc.perform(
+        post("/api/v1/chat-rooms/band-inquiries")
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"targetBandId\": %d, \"bandId\": %d}".formatted(targetBandId, bandId)));
+  }
+
+  // 문의 밴드가 주최자 밴드 프로필에 문의한 방
+  private Long newBandInquiryRoomId() throws Exception {
+    return longAt(
+        bandInquire(inquirerUser, hostBand, inquirerBand).andReturn(), "$.data.chatRoomId");
   }
 }

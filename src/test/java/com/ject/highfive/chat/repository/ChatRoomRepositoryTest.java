@@ -154,4 +154,47 @@ class ChatRoomRepositoryTest {
     assertThat(found.getLastMessageId()).isEqualTo(newer.getId());
     assertThat(found.getVersion()).isEqualTo(version);
   }
+
+  @Test
+  @DisplayName("같은 밴드 프로필에 같은 밴드의 문의방은 하나뿐이다")
+  void uniqueProfileInquirer() {
+    chatRoomRepository.saveAndFlush(ChatRoom.bandInquiry(hostBandId, inquirerBandId));
+
+    assertThatThrownBy(
+            () -> chatRoomRepository.saveAndFlush(ChatRoom.bandInquiry(hostBandId, inquirerBandId)))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("프로필 문의는 방향마다 따로이고, 같은 두 밴드의 공고 문의와도 따로다")
+  void profileInquiryCoexists() {
+    chatRoomRepository.saveAndFlush(ChatRoom.bandInquiry(hostBandId, inquirerBandId));
+    // 반대 방향 프로필 문의
+    chatRoomRepository.saveAndFlush(ChatRoom.bandInquiry(inquirerBandId, hostBandId));
+    // 같은 두 밴드의 공고 문의
+    chatRoomRepository.saveAndFlush(inquiry(savedPost(), inquirerBandId));
+
+    assertThat(chatRoomRepository.count()).isEqualTo(3);
+  }
+
+  @Test
+  @DisplayName("프로필 주인 밴드와 문의 밴드로 기존 프로필 문의방을 찾는다")
+  void findByProfileTargetBandIdAndInquirerBandId() {
+    ChatRoom saved =
+        chatRoomRepository.saveAndFlush(ChatRoom.bandInquiry(hostBandId, inquirerBandId));
+    // 공고 문의방은 찾지 않는다
+    chatRoomRepository.saveAndFlush(inquiry(savedPost(), inquirerBandId));
+    em.clear();
+
+    assertThat(
+            chatRoomRepository.findByProfileTargetBandIdAndInquirerBandId(
+                hostBandId, inquirerBandId))
+        .get()
+        .extracting(ChatRoom::getId)
+        .isEqualTo(saved.getId());
+    assertThat(
+            chatRoomRepository.findByProfileTargetBandIdAndInquirerBandId(
+                inquirerBandId, hostBandId))
+        .isEmpty();
+  }
 }

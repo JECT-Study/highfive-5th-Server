@@ -56,4 +56,8 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
       @Param("received") boolean received,
       @Param("sent") boolean sent,
       Pageable pageable);
+
+  // 이미 같은 밴드 프로필에 문의했으면 기존 방으로 보낸다
+  Optional<ChatRoom> findByProfileTargetBandIdAndInquirerBandId(
+      Long profileTargetBandId, Long inquirerBandId);
 }

@@ -1,5 +1,6 @@
 package com.ject.highfive.chat.controller;
 
+import com.ject.highfive.chat.dto.BandInquiryCreateRequest;
 import com.ject.highfive.chat.dto.ChatMessageListResponse;
 import com.ject.highfive.chat.dto.ChatMessageResponse;
 import com.ject.highfive.chat.dto.ChatMessageSendRequest;
@@ -66,6 +67,25 @@ public class ChatRoomController {
     InquiryCreateResponse response = chatRoomService.createInquiry(userId, request);
     HttpStatus status = response.created() ? HttpStatus.CREATED : HttpStatus.OK;
     // 본문 status는 ApiResponseStatusAdvice가 실제 상태 코드로 맞춘다
+    return ResponseEntity.status(status).body(ApiResponse.success(response));
+  }
+
+  @Operation(
+      summary = "밴드 프로필 문의하기",
+      description =
+          "밴드 프로필에서 공고 없이 문의한다. 문의하는 밴드와 프로필 밴드의 채팅방을 만들고, "
+              + "이미 같은 밴드 프로필에 문의했으면 기존 방을 돌려준다.\n\n"
+              + "- 새로 만들면 201, 기존 방이면 200 (data.created로도 구분)\n"
+              + "- bandId는 내가 대표자인 밴드여야 한다\n"
+              + "- 수락·거절이 없다 (방 상세의 canAnswer는 항상 false, recruitPostId·inquiryStatus는 null)\n"
+              + "- 방향마다 따로다: A가 B에게, B가 A에게 문의하면 서로 다른 방이다\n\n"
+              + "에러: AUTH_005(대표자가 아닌 밴드), BAND_004(없거나 삭제된 밴드), CHAT_002(우리 밴드), "
+              + "CHAT_006(동시에 같은 문의, 다시 요청하면 기존 방)")
+  @PostMapping("/band-inquiries")
+  public ResponseEntity<ApiResponse<InquiryCreateResponse>> createBandInquiry(
+      @AuthenticationPrincipal Long userId, @RequestBody @Valid BandInquiryCreateRequest request) {
+    InquiryCreateResponse response = chatRoomService.createBandInquiry(userId, request);
+    HttpStatus status = response.created() ? HttpStatus.CREATED : HttpStatus.OK;
     return ResponseEntity.status(status).body(ApiResponse.success(response));
   }
 
