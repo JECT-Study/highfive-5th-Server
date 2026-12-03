@@ -104,4 +104,17 @@ public class ChatMessageService {
     eventPublisher.publishEvent(new ChatMessageCreatedEvent(response));
     return response;
   }
+
+  // "대표자가 OO님으로 변경되었습니다". 부른 쪽 트랜잭션 안에서 저장하고, 커밋 뒤 구독자에게 보낸다
+  @Transactional
+  public ChatMessageResponse saveLeaderChanged(ChatRoom room, Long bandId, Long newLeaderUserId) {
+    ChatMessage message =
+        chatMessageRepository.save(ChatMessage.leaderChanged(room, bandId, newLeaderUserId));
+    chatRoomRepository.updateLastMessage(room.getId(), message.getId(), message.getCreatedAt());
+    ChatMessageResponse response =
+        ChatMessageResponse.of(
+            message, null, userRepository.findById(newLeaderUserId).orElse(null));
+    eventPublisher.publishEvent(new ChatMessageCreatedEvent(response));
+    return response;
+  }
 }
