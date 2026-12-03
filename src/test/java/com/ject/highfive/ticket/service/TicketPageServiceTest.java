@@ -1,0 +1,185 @@
+package com.ject.highfive.ticket.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import com.ject.highfive.concert.entity.Concert;
+import com.ject.highfive.concert.entity.ConcertStatus;
+import com.ject.highfive.concert.entity.Genre;
+import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.global.exception.AuthErrorCode;
+import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.support.TestClock;
+import com.ject.highfive.support.TicketPageFixture;
+import com.ject.highfive.ticket.dto.TicketPageCreateRequest;
+import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
+import com.ject.highfive.ticket.entity.TicketPage;
+import com.ject.highfive.ticket.exception.TicketErrorCode;
+import com.ject.highfive.ticket.repository.TicketPageRepository;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.Spy;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class TicketPageServiceTest {
+
+  private static final Long USER_ID = 10L;
+  private static final Long HOST_BAND_ID = 3L;
+  private static final Long CONCERT_ID = 12L;
+  private static final LocalDate PERFORM_DATE = LocalDate.of(2026, 2, 1);
+  private static final LocalTime START = LocalTime.of(19, 0);
+  private static final LocalDateTime PERFORM_START = PERFORM_DATE.atTime(START);
+
+  @Mock TicketPageRepository ticketPageRepository;
+  @Mock ConcertRepository concertRepository;
+  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock ConcertSnapshotMapper concertSnapshotMapper;
+  @Spy Clock clock = TestClock.fixed();
+  @InjectMocks TicketPageService service;
+
+  private Concert concert(LocalDate performDate, LocalTime startTime) {
+    Concert concert =
+        Concert.builder()
+            .hostBandId(HOST_BAND_ID)
+            .createdBy(USER_ID)
+            .title("겨울 합동공연")
+            .recruitTeamCount(3)
+            .performDate(performDate)
+            .startTime(startTime)
+            .endTime(startTime == null ? null : startTime.plusHours(2))
+            .genres(List.of(Genre.ROCK))
+            .build();
+    ReflectionTestUtils.setField(concert, "id", CONCERT_ID);
+    return concert;
+  }
+
+  private TicketPageCreateRequest request(LocalDateTime cancelDeadline, String phone, String link) {
+    return new TicketPageCreateRequest(
+        15000,
+        100,
+        cancelDeadline,
+        "국민은행",
+        "123456-01-234567",
+        "홍길동",
+        phone,
+        link,
+        null,
+        null,
+        true);
+  }
+
+  private void givenConcert(Concert concert) {
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(concert));
+  }
+
+  @Test
+  @DisplayName("취소 마감을 비우면 공연 시작으로 저장하고, 공연이 판매 중이 된다")
+  void createsWithDefaultCancelDeadlineAndStartsSelling() {
+    Concert concert = concert(PERFORM_DATE, START);
+    givenConcert(concert);
+    given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.empty());
+    given(concertSnapshotMapper.write(concert)).willReturn("{}");
+    given(ticketPageRepository.save(any(TicketPage.class))).willAnswer(inv -> inv.getArgument(0));
+
+    TicketPageCreateResponse response =
+        service.create(CONCERT_ID, USER_ID, request(null, "010-1234-5678", null));
+
+    ArgumentCaptor<TicketPage> saved = ArgumentCaptor.forClass(TicketPage.class);
+    verify(ticketPageRepository).save(saved.capture());
+    assertThat(saved.getValue().getCancelDeadline()).isEqualTo(PERFORM_START);
+    assertThat(saved.getValue().getAccountOwnerUserId()).isEqualTo(USER_ID);
+    assertThat(saved.getValue().getSlug()).hasSize(32);
+    assertThat(concert.getStatus()).isEqualTo(ConcertStatus.SELLING);
+    assertThat(response.created()).isTrue();
+  }
+
+  @Test
+  @DisplayName("이미 페이지가 있으면 새로 만들지 않고 기존 페이지를 돌려준다")
+  void returnsExistingPage() {
+    givenConcert(concert(PERFORM_DATE, START));
+    TicketPage existing = TicketPageFixture.ticketPage(CONCERT_ID);
+    given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(existing));
+
+    TicketPageCreateResponse response =
+        service.create(CONCERT_ID, USER_ID, request(null, "010-1234-5678", null));
+
+    assertThat(response.created()).isFalse();
+    assertThat(response.slug()).isEqualTo(existing.getSlug());
+    verify(ticketPageRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 아니면 403이고 저장하지 않는다")
+  void rejectsNonLeader() {
+    givenConcert(concert(PERFORM_DATE, START));
+    willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
+        .given(tempPermissionChecker)
+        .checkLeader(USER_ID, HOST_BAND_ID);
+
+    assertThatThrownBy(
+            () -> service.create(CONCERT_ID, USER_ID, request(null, "010-1234-5678", null)))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
+    verify(ticketPageRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("문의 전화번호와 링크가 모두 비어 있으면 거절한다")
+  void rejectsWithoutContact() {
+    assertThatThrownBy(() -> service.create(CONCERT_ID, USER_ID, request(null, "", null)))
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.CONTACT_REQUIRED);
+  }
+
+  @Test
+  @DisplayName("공연 시작 시간이 미정이면 만들 수 없다")
+  void rejectsWithoutPerformSchedule() {
+    givenConcert(concert(PERFORM_DATE, null));
+    given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.empty());
+
+    assertThatThrownBy(
+            () -> service.create(CONCERT_ID, USER_ID, request(null, "010-1234-5678", null)))
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.PERFORM_SCHEDULE_REQUIRED);
+  }
+
+  @Test
+  @DisplayName("취소 마감이 공연 시작보다 늦으면 거절한다")
+  void rejectsCancelDeadlineAfterPerformStart() {
+    givenConcert(concert(PERFORM_DATE, START));
+    given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.empty());
+
+    assertThatThrownBy(
+            () ->
+                service.create(
+                    CONCERT_ID,
+                    USER_ID,
+                    request(PERFORM_START.plusMinutes(1), "010-1234-5678", null)))
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.CANCEL_DEADLINE_AFTER_PERFORM_START);
+  }
+}

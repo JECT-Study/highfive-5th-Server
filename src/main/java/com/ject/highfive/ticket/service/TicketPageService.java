@@ -1,0 +1,111 @@
+package com.ject.highfive.ticket.service;
+
+import com.ject.highfive.concert.entity.Concert;
+import com.ject.highfive.concert.exception.ConcertErrorCode;
+import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.ticket.dto.TicketPageCreateRequest;
+import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
+import com.ject.highfive.ticket.dto.TicketPageResponse;
+import com.ject.highfive.ticket.entity.TicketPage;
+import com.ject.highfive.ticket.exception.TicketErrorCode;
+import com.ject.highfive.ticket.repository.TicketPageRepository;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 생성 검사 순서: 문의 채널(400) → 공연 존재(404) → 주최 대표자(403) → 이미 있으면 기존 페이지(200)
+//   → 공연 일정 미정(400) → 이미 시작(400) → 취소 마감 범위(400)
+@Service
+@Transactional
+@RequiredArgsConstructor
+public class TicketPageService {
+
+  private final TicketPageRepository ticketPageRepository;
+  private final ConcertRepository concertRepository;
+  private final TempPermissionChecker tempPermissionChecker;
+  private final ConcertSnapshotMapper concertSnapshotMapper;
+  private final Clock clock;
+
+  public TicketPageCreateResponse create(
+      Long concertId, Long userId, TicketPageCreateRequest request) {
+    if (!request.hasContact()) {
+      throw new BusinessException(TicketErrorCode.CONTACT_REQUIRED);
+    }
+    // 공연 행에 락을 건다. 같은 공연에 동시에 만들어도 차례로 처리되어 페이지는 하나만 생긴다
+    Concert concert =
+        concertRepository
+            .findByIdAndDeletedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    tempPermissionChecker.checkLeader(userId, concert.getHostBandId());
+
+    // 공연 하나에 페이지 하나. 이미 있으면 기존 페이지로 보낸다 (#31, #33)
+    Optional<TicketPage> existing =
+        ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(concertId);
+    if (existing.isPresent()) {
+      return TicketPageCreateResponse.existing(existing.get());
+    }
+
+    LocalDateTime performStartAt = concert.performStartAt();
+    if (performStartAt == null) {
+      throw new BusinessException(TicketErrorCode.PERFORM_SCHEDULE_REQUIRED);
+    }
+    LocalDateTime now = LocalDateTime.now(clock);
+    if (!now.isBefore(performStartAt)) {
+      throw new BusinessException(TicketErrorCode.PERFORM_ALREADY_STARTED);
+    }
+    LocalDateTime cancelDeadline =
+        resolveCancelDeadline(request.cancelDeadline(), performStartAt, now);
+
+    TicketPage page =
+        ticketPageRepository.save(
+            request.toEntity(
+                concertId,
+                newSlug(),
+                cancelDeadline,
+                concertSnapshotMapper.write(concert),
+                userId));
+    concert.startSelling();
+    return TicketPageCreateResponse.created(page);
+  }
+
+  @Transactional(readOnly = true)
+  public TicketPageResponse get(Long concertId, Long userId) {
+    concertRepository
+        .findWithoutLockByIdAndDeletedAtIsNull(concertId)
+        .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    // 보기는 참여 팀 멤버 모두 (#34)
+    tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    TicketPage page =
+        ticketPageRepository
+            .findByConcertIdAndDeactivatedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_PAGE_NOT_FOUND));
+    return TicketPageResponse.of(
+        page, concertSnapshotMapper.read(page.getConcertSnapshot()), LocalDateTime.now(clock));
+  }
+
+  // 기본값은 공연 시작. 공연 시작 이후나 지난 시각은 고를 수 없다 (#32)
+  private LocalDateTime resolveCancelDeadline(
+      LocalDateTime requested, LocalDateTime performStartAt, LocalDateTime now) {
+    if (requested == null) {
+      return performStartAt;
+    }
+    if (requested.isAfter(performStartAt)) {
+      throw new BusinessException(TicketErrorCode.CANCEL_DEADLINE_AFTER_PERFORM_START);
+    }
+    if (!requested.isAfter(now)) {
+      throw new BusinessException(TicketErrorCode.CANCEL_DEADLINE_PAST);
+    }
+    return requested;
+  }
+
+  // 링크에 들어가는 값. 32자 랜덤이라 추측하기 어렵다
+  private String newSlug() {
+    return UUID.randomUUID().toString().replace("-", "");
+  }
+}
