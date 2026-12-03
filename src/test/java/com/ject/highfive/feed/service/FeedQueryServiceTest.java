@@ -2,7 +2,12 @@ package com.ject.highfive.feed.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.repository.BandRepository;
@@ -10,17 +15,25 @@ import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.service.TempPermissionChecker;
 import com.ject.highfive.feed.dto.FeedDetailResponse;
+import com.ject.highfive.feed.dto.FeedListItemResponse;
+import com.ject.highfive.feed.dto.FeedNoticeItemResponse;
 import com.ject.highfive.feed.entity.FeedAttachment;
 import com.ject.highfive.feed.entity.FeedLink;
 import com.ject.highfive.feed.entity.FeedPost;
+import com.ject.highfive.feed.entity.FeedScope;
+import com.ject.highfive.feed.entity.FeedSort;
 import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.repository.FeedCommentRepository;
 import com.ject.highfive.feed.repository.FeedPostRepository;
 import com.ject.highfive.feed.repository.FeedReactionRepository;
+import com.ject.highfive.feed.repository.PostCount;
+import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.BandFixture;
+import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.entity.UserStatus;
 import com.ject.highfive.user.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -31,8 +44,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -189,5 +206,250 @@ class FeedQueryServiceTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             e -> assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.FORBIDDEN));
+  }
+
+  // ---- 목록·공지 공통 준비 ----
+
+  private void givenConcertAndMyBands(Set<Long> myBandIds) {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.concert()));
+    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, ME)).willReturn(myBandIds);
+  }
+
+  private FeedPostRepository.PostBand postBand(Long postId, Long bandId) {
+    return new FeedPostRepository.PostBand() {
+      @Override
+      public Long getPostId() {
+        return postId;
+      }
+
+      @Override
+      public Long getBandId() {
+        return bandId;
+      }
+    };
+  }
+
+  private FeedPostRepository.PostImage postImage(Long postId, String fileKey) {
+    return new FeedPostRepository.PostImage() {
+      @Override
+      public Long getPostId() {
+        return postId;
+      }
+
+      @Override
+      public String getFileKey() {
+        return fileKey;
+      }
+    };
+  }
+
+  private PostCount postCount(Long postId, long count) {
+    return new PostCount() {
+      @Override
+      public Long getPostId() {
+        return postId;
+      }
+
+      @Override
+      public Long getCount() {
+        return count;
+      }
+    };
+  }
+
+  // ---- 목록 ----
+
+  @Test
+  @DisplayName("목록: 공지를 뺀 쿼리를 최신순(createdAt, id 내림차순)·0부터 센 페이지로 부르고 카드를 채운다")
+  void listBuildsCards() {
+    givenConcertAndMyBands(Set.of(3L));
+    FeedPost mine = post(40L, ME, false, FeedVisibility.ALL, Set.of(3L));
+    FeedPost others = post(41L, 8L, false, FeedVisibility.TEAM, Set.of(3L, 4L));
+    given(
+            feedPostRepository.findVisible(
+                eq(CONCERT_ID), eq(false), eq(Set.of(3L)), eq(false), any(Pageable.class)))
+        .willReturn(new PageImpl<>(List.of(mine, others), PageRequest.of(1, 2), 5));
+    given(userRepository.findAllById(any()))
+        .willReturn(List.of(user(ME, "기타리스트"), user(8L, "드러머")));
+    given(feedPostRepository.findBandRows(any()))
+        .willReturn(List.of(postBand(40L, 3L), postBand(41L, 4L), postBand(41L, 3L)));
+    given(bandRepository.findAllById(any())).willReturn(List.of(band(4L, "한밤"), band(3L, "새벽세시")));
+    given(feedPostRepository.findImageRows(any()))
+        .willReturn(List.of(postImage(40L, "feed/a.jpg"), postImage(40L, "feed/b.jpg")));
+    given(commentRepository.countByPostIds(any())).willReturn(List.of(postCount(40L, 3)));
+    given(reactionRepository.countByPostIds(any()))
+        .willReturn(List.of(postCount(40L, 5), postCount(41L, 1)));
+    given(reactionRepository.findReactedPostIds(any(), eq(ME))).willReturn(List.of(40L));
+
+    PageResponse<FeedListItemResponse> response =
+        service.list(CONCERT_ID, ME, FeedScope.ALL, FeedSort.LATEST, 2, 2);
+
+    ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+    verify(feedPostRepository)
+        .findVisible(eq(CONCERT_ID), eq(false), eq(Set.of(3L)), eq(false), pageable.capture());
+    assertThat(pageable.getValue().getPageNumber()).isEqualTo(1);
+    assertThat(pageable.getValue().getPageSize()).isEqualTo(2);
+    assertThat(pageable.getValue().getSort().getOrderFor("createdAt").isDescending()).isTrue();
+    assertThat(pageable.getValue().getSort().getOrderFor("id").isDescending()).isTrue();
+    assertThat(response.page()).isEqualTo(2);
+    assertThat(response.totalElements()).isEqualTo(5);
+
+    FeedListItemResponse first = response.content().get(0);
+    assertThat(first.feedId()).isEqualTo(40L);
+    assertThat(first.thumbnailUrl()).isEqualTo("https://cdn.example.com/dev/feed/a.jpg");
+    assertThat(first.author().nickname()).isEqualTo("기타리스트");
+    assertThat(first.bands()).extracting(b -> b.bandName()).containsExactly("새벽세시");
+    assertThat(first.commentCount()).isEqualTo(3);
+    assertThat(first.reactionCount()).isEqualTo(5);
+    assertThat(first.isReacted()).isTrue();
+    assertThat(first.isMine()).isTrue();
+
+    FeedListItemResponse second = response.content().get(1);
+    assertThat(second.thumbnailUrl()).isNull();
+    assertThat(second.bands()).extracting(b -> b.bandId()).containsExactly(3L, 4L);
+    assertThat(second.commentCount()).isZero();
+    assertThat(second.reactionCount()).isEqualTo(1);
+    assertThat(second.isReacted()).isFalse();
+    assertThat(second.isMine()).isFalse();
+  }
+
+  @Test
+  @DisplayName("목록: sort=OLDEST는 오래된순(createdAt, id 오름차순), scope=TEAM은 teamOnly=true로 부른다")
+  void listPassesSortAndScope() {
+    givenConcertAndMyBands(Set.of(3L));
+    given(
+            feedPostRepository.findVisible(
+                eq(CONCERT_ID), eq(false), eq(Set.of(3L)), eq(true), any(Pageable.class)))
+        .willReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
+
+    service.list(CONCERT_ID, ME, FeedScope.TEAM, FeedSort.OLDEST, 1, 10);
+
+    ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+    verify(feedPostRepository)
+        .findVisible(eq(CONCERT_ID), eq(false), eq(Set.of(3L)), eq(true), pageable.capture());
+    assertThat(pageable.getValue().getSort().getOrderFor("createdAt").isAscending()).isTrue();
+    assertThat(pageable.getValue().getSort().getOrderFor("id").isAscending()).isTrue();
+  }
+
+  @Test
+  @DisplayName("목록: 글이 없으면 일괄 조회를 하지 않는다")
+  void listEmptySkipsBatchQueries() {
+    givenConcertAndMyBands(Set.of(3L));
+    given(feedPostRepository.findVisible(any(), eq(false), any(), eq(false), any(Pageable.class)))
+        .willReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
+
+    PageResponse<FeedListItemResponse> response =
+        service.list(CONCERT_ID, ME, FeedScope.ALL, FeedSort.LATEST, 1, 10);
+
+    assertThat(response.content()).isEmpty();
+    verify(userRepository, never()).findAllById(any());
+    verify(feedPostRepository, never()).findBandRows(any());
+    verify(commentRepository, never()).countByPostIds(any());
+  }
+
+  @Test
+  @DisplayName("목록: 공연이 없거나 삭제됐으면 404 CONCERT_001이고 권한·글은 보지 않는다")
+  void listConcertMissing() {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.list(CONCERT_ID, ME, FeedScope.ALL, FeedSort.LATEST, 1, 10))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND));
+    verify(tempPermissionChecker, never()).findParticipantBandIds(any(), any());
+  }
+
+  @Test
+  @DisplayName("목록: 참여 팀 멤버가 아니면 403이고 글을 읽지 않는다")
+  void listNotParticipant() {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.concert()));
+    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, ME))
+        .willThrow(new BusinessException(AuthErrorCode.FORBIDDEN));
+
+    assertThatThrownBy(() -> service.list(CONCERT_ID, ME, FeedScope.ALL, FeedSort.LATEST, 1, 10))
+        .isInstanceOf(BusinessException.class);
+    verify(feedPostRepository, never())
+        .findVisible(any(), anyBoolean(), any(), anyBoolean(), any());
+  }
+
+  @Test
+  @DisplayName("목록: 탈퇴한 작성자는 '탈퇴한 사용자'로 나온다")
+  void listShowsWithdrawnAuthor() {
+    givenConcertAndMyBands(Set.of(3L));
+    FeedPost withdrawnPost = post(40L, 8L, false, FeedVisibility.ALL, Set.of(3L));
+    given(feedPostRepository.findVisible(any(), eq(false), any(), eq(false), any(Pageable.class)))
+        .willReturn(new PageImpl<>(List.of(withdrawnPost), PageRequest.of(0, 10), 1));
+    User withdrawn = user(8L, "탈퇴자닉네임");
+    ReflectionTestUtils.setField(withdrawn, "status", UserStatus.WITHDRAWN);
+    given(userRepository.findAllById(any())).willReturn(List.of(withdrawn));
+    given(feedPostRepository.findBandRows(any())).willReturn(List.of(postBand(40L, 3L)));
+    given(bandRepository.findAllById(any())).willReturn(List.of(band(3L, "새벽세시")));
+    given(feedPostRepository.findImageRows(any())).willReturn(List.of());
+    given(commentRepository.countByPostIds(any())).willReturn(List.of());
+    given(reactionRepository.countByPostIds(any())).willReturn(List.of());
+    given(reactionRepository.findReactedPostIds(any(), eq(ME))).willReturn(List.of());
+
+    PageResponse<FeedListItemResponse> response =
+        service.list(CONCERT_ID, ME, FeedScope.ALL, FeedSort.LATEST, 1, 10);
+
+    assertThat(response.content().get(0).author().nickname()).isEqualTo("탈퇴한 사용자");
+  }
+
+  // ---- 공지 ----
+
+  @Test
+  @DisplayName("공지: 공지만 최신순으로 읽고 제목·작성자·밴드·시각만 채운다")
+  void listNoticesBuildsCards() {
+    givenConcertAndMyBands(Set.of(3L));
+    FeedPost notice = post(40L, ME, true, FeedVisibility.ALL, Set.of(3L));
+    given(
+            feedPostRepository.findVisible(
+                eq(CONCERT_ID), eq(true), eq(Set.of(3L)), eq(false), any(Pageable.class)))
+        .willReturn(new PageImpl<>(List.of(notice), PageRequest.of(0, 2), 3));
+    given(userRepository.findAllById(any())).willReturn(List.of(user(ME, "기타리스트")));
+    given(feedPostRepository.findBandRows(any())).willReturn(List.of(postBand(40L, 3L)));
+    given(bandRepository.findAllById(any())).willReturn(List.of(band(3L, "새벽세시")));
+
+    PageResponse<FeedNoticeItemResponse> response =
+        service.listNotices(CONCERT_ID, ME, FeedScope.ALL, 1, 2);
+
+    ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+    verify(feedPostRepository)
+        .findVisible(eq(CONCERT_ID), eq(true), eq(Set.of(3L)), eq(false), pageable.capture());
+    assertThat(pageable.getValue().getSort().getOrderFor("createdAt").isDescending()).isTrue();
+    assertThat(response.size()).isEqualTo(2);
+    assertThat(response.totalElements()).isEqualTo(3);
+    assertThat(response.hasNext()).isTrue();
+    assertThat(response.content().get(0).title()).isEqualTo("제목 40");
+    assertThat(response.content().get(0).author().nickname()).isEqualTo("기타리스트");
+    assertThat(response.content().get(0).bands())
+        .extracting(b -> b.bandName())
+        .containsExactly("새벽세시");
+    verify(feedPostRepository, never()).findImageRows(any());
+    verify(commentRepository, never()).countByPostIds(any());
+    verify(reactionRepository, never()).countByPostIds(any());
+  }
+
+  @Test
+  @DisplayName("공지: 공지가 size 이하면 hasNext가 false")
+  void listNoticesNoNextWhenFewer() {
+    givenConcertAndMyBands(Set.of(3L));
+    FeedPost a = post(40L, ME, true, FeedVisibility.ALL, Set.of(3L));
+    FeedPost b = post(41L, ME, true, FeedVisibility.ALL, Set.of(3L));
+    given(feedPostRepository.findVisible(any(), eq(true), any(), eq(false), any(Pageable.class)))
+        .willReturn(new PageImpl<>(List.of(a, b), PageRequest.of(0, 2), 2));
+    given(userRepository.findAllById(any())).willReturn(List.of(user(ME, "기타리스트")));
+    given(feedPostRepository.findBandRows(any()))
+        .willReturn(List.of(postBand(40L, 3L), postBand(41L, 3L)));
+    given(bandRepository.findAllById(any())).willReturn(List.of(band(3L, "새벽세시")));
+
+    PageResponse<FeedNoticeItemResponse> response =
+        service.listNotices(CONCERT_ID, ME, FeedScope.ALL, 1, 2);
+
+    assertThat(response.content()).hasSize(2);
+    assertThat(response.hasNext()).isFalse();
   }
 }
