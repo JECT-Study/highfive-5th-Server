@@ -222,4 +222,19 @@ class ChatRoomRepositoryTest {
 
     assertThat(chatRoomRepository.count()).isEqualTo(2);
   }
+
+  @Test
+  @DisplayName("대표자 변경 안내 메시지를 저장하고 대상 밴드·회원을 읽는다 (V17)")
+  void saveLeaderChangedMessage() {
+    ChatRoom room = chatRoomRepository.saveAndFlush(inquiry(savedPost(), inquirerBandId));
+    ChatMessage saved =
+        chatMessageRepository.saveAndFlush(
+            ChatMessage.leaderChanged(room, inquirerBandId, SENDER_USER_ID));
+    em.clear();
+
+    ChatMessage found = chatMessageRepository.findById(saved.getId()).orElseThrow();
+    assertThat(found.getSystemType()).isEqualTo(SystemMessageType.LEADER_CHANGED);
+    assertThat(found.getSubjectBandId()).isEqualTo(inquirerBandId);
+    assertThat(found.getSubjectUserId()).isEqualTo(SENDER_USER_ID);
+  }
 }

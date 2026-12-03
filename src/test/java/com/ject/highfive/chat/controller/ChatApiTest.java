@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.entity.Concert;
@@ -20,9 +23,11 @@ import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.support.ChatParticipants;
 import com.ject.highfive.support.RecruitPostFixture;
+import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -948,6 +953,72 @@ class ChatApiTest {
     listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].canLeave").value(true));
   }
 
+  @Test
+  @DisplayName("대표자를 위임하면 그 밴드의 문의방에 대표자 변경 안내가 남고, 입력 권한이 새 대표자로 넘어간다")
+  void leaderDelegatedInInquiryRoom() throws Exception {
+    Long roomId = newRoomId();
+
+    delegateLeader(inquirerUser, inquirerBand, inquirerMember).andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}/messages", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(hostUser)))
+        .andExpect(jsonPath("$.data.messages[0].type").value("SYSTEM"))
+        .andExpect(jsonPath("$.data.messages[0].systemType").value("LEADER_CHANGED"))
+        .andExpect(jsonPath("$.data.messages[0].subjectUserId").value(inquirerMember))
+        .andExpect(jsonPath("$.data.messages[0].subjectBandId").value(inquirerBand))
+        .andExpect(jsonPath("$.data.messages[0].senderUserId").doesNotExist());
+
+    // 새 대표자는 보낼 수 있고, 기존 대표자는 보기만 된다
+    send(inquirerMember, roomId, "새 대표자입니다").andExpect(status().isCreated());
+    send(inquirerUser, roomId, "아직 보낼 수 있나요").andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.canWrite").value(false));
+  }
+
+  @Test
+  @DisplayName("대표자 변경 안내는 공연 채팅방에도 남고, 상대 팀에게는 안 읽은 메시지로 잡힌다")
+  void leaderDelegatedInConcertRoom() throws Exception {
+    Inquiry inquiry = newInquiry();
+    answer(hostUser, inquiry.roomId(), "accept").andExpect(status().isOk());
+    Long concertRoomId =
+        longAt(concertRoom(hostUser, inquiry.concertId()).andReturn(), "$.data.chatRoomId");
+
+    delegateLeader(inquirerUser, inquirerBand, inquirerMember).andExpect(status().isOk());
+
+    listRooms(hostUser, "CONCERT")
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(concertRoomId))
+        .andExpect(jsonPath("$.data.content[0].lastMessage.systemType").value("LEADER_CHANGED"))
+        .andExpect(jsonPath("$.data.content[0].unreadCount").value(1));
+    // 같은 밴드의 문의방에도 남는다
+    listRooms(hostUser, "RECEIVED")
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(inquiry.roomId()))
+        .andExpect(jsonPath("$.data.content[0].lastMessage.systemType").value("LEADER_CHANGED"));
+  }
+
+  @Test
+  @DisplayName("다른 밴드의 대표자가 바뀌면 이 밴드와 상관없는 방에는 안내가 남지 않는다")
+  void leaderDelegatedOnlyInBandRooms() throws Exception {
+    Long roomId = newRoomId();
+    // 외부 밴드에 팀원을 하나 넣어 위임할 대상을 만든다
+    User outsiderMember = userRepository.save(User.signUp());
+    Band outsider = bandRepository.findById(outsiderBand).orElseThrow();
+    bandMemberRepository.save(BandMember.member(outsider, outsiderMember, LocalDateTime.now()));
+
+    delegateLeader(outsiderUser, outsiderBand, outsiderMember.getId()).andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}/messages", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(hostUser)))
+        .andExpect(jsonPath("$.data.messages").isEmpty());
+  }
+
   private record Inquiry(Long roomId, Long concertId) {}
 
   private Inquiry newInquiry() throws Exception {
@@ -1011,5 +1082,14 @@ class ChatApiTest {
     return mockMvc.perform(
         get("/api/v1/chat-rooms/concerts/{concertId}", concertId)
             .header(HttpHeaders.AUTHORIZATION, bearer(userId)));
+  }
+
+  private ResultActions delegateLeader(Long leaderUserId, Long bandId, Long nextLeaderUserId)
+      throws Exception {
+    return mockMvc.perform(
+        put("/api/v1/bands/{bandId}/leader", bandId)
+            .header(HttpHeaders.AUTHORIZATION, bearer(leaderUserId))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"userId\": %d}".formatted(nextLeaderUserId)));
   }
 }

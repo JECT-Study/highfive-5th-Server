@@ -4,6 +4,7 @@ import com.ject.highfive.chat.entity.ChatRoom;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -80,4 +81,17 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
 
   // 공연 채팅방 (공연마다 하나)
   Optional<ChatRoom> findByConcertRoomConcertId(Long concertId);
+
+  // 밴드가 참여한 채팅방 (대표자 변경 안내를 남길 곳). 메시지함·권한과 같은 기준이다
+  // - 문의방: 문의를 받은 밴드이거나 문의한 밴드
+  // - 공연 채팅방: 그 공연의 JOINED 참여 팀
+  @Query(
+      "select r from ChatRoom r"
+          + " where (r.type = com.ject.highfive.chat.entity.ChatRoomType.INQUIRY"
+          + " and (r.targetBandId = :bandId or r.inquirerBandId = :bandId))"
+          + " or (r.type = com.ject.highfive.chat.entity.ChatRoomType.CONCERT"
+          + " and exists (select 1 from ConcertTeam t where t.concert.id = r.concertId"
+          + " and t.status = com.ject.highfive.concert.entity.ConcertTeamStatus.JOINED"
+          + " and t.bandId = :bandId))")
+  List<ChatRoom> findRoomsOfBand(@Param("bandId") Long bandId);
 }

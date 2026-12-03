@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.band.service.BandTeamService;
 import com.ject.highfive.chat.dto.ChatMessageSendRequest;
 import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.service.ChatInquiryAnswerService;
@@ -59,6 +60,7 @@ class ChatWebSocketTest {
   @Autowired UserRepository userRepository;
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
+  @Autowired BandTeamService bandTeamService;
 
   private WebSocketStompClient stompClient;
   private Long hostUser;
@@ -216,5 +218,22 @@ class ChatWebSocketTest {
 
     assertThat(errors.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS))
         .isEqualTo(AuthErrorCode.FORBIDDEN.getCode());
+  }
+
+  @Test
+  @DisplayName("대표자를 위임하면 구독자가 대표자 변경 안내를 실시간으로 받는다")
+  void receiveLeaderChangedMessage() throws Exception {
+    Long roomId = newRoomId();
+    BlockingQueue<String> received = new LinkedBlockingQueue<>();
+    StompSession session = connect(hostUser, new LinkedBlockingQueue<>());
+    subscribe(session, roomId, received);
+
+    bandTeamService.delegateLeader(inquirerUser, inquirerBand, inquirerMember);
+
+    String json = received.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    assertThat(json).isNotNull();
+    assertThat((String) JsonPath.read(json, "$.systemType")).isEqualTo("LEADER_CHANGED");
+    assertThat(((Number) JsonPath.read(json, "$.subjectUserId")).longValue())
+        .isEqualTo(inquirerMember);
   }
 }
