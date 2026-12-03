@@ -29,6 +29,7 @@ public class ChatRoomUserStateService {
   private final ChatRoomUserStateRepository stateRepository;
   private final ChatAccessChecker chatAccessChecker;
   private final Clock clock;
+  private final ChatLeavePolicy chatLeavePolicy;
 
   // 읽음 위치는 앞으로만 움직인다
   public void markRead(Long roomId, Long userId, Long messageId) {
@@ -44,9 +45,10 @@ public class ChatRoomUserStateService {
   }
 
   // 메시지함에서 숨긴다. 권한은 그대로라 방은 계속 열 수 있고, 나간 뒤 새 메시지가 생기면 다시 보인다.
-  // 공연 채팅방(나갈 수 없음)이 생기면 여기서 방 종류를 확인한다
+  // 공연 채팅방은 공연이 끝난 뒤에만 나갈 수 있다 (CHAT_009)
   public void leave(Long roomId, Long userId) {
-    findReadableRoom(roomId, userId);
+    ChatRoom room = findReadableRoom(roomId, userId);
+    chatLeavePolicy.checkLeavable(room);
     LocalDateTime now = LocalDateTime.now(clock);
     upsert(
         roomId,

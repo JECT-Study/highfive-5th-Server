@@ -22,7 +22,10 @@ import lombok.NoArgsConstructor;
 
 // 참여자는 사람이 아니라 밴드다. 볼 수 있는 사람과 입력할 수 있는 사람은 요청마다 밴드 소속으로 계산한다
 // 다른 도메인(공고·공연·밴드)은 id로만 참조한다 (Concert.hostBandId와 같은 방식)
-// 문의방은 두 가지다: 공고 문의(수락·거절 있음), 밴드 프로필 문의(공고 없음, 수락·거절 없음)
+// 방은 세 가지다
+// - 공고 문의: 두 밴드, 수락·거절 있음
+// - 밴드 프로필 문의: 두 밴드, 공고·수락·거절 없음
+// - 공연 채팅: 공연마다 하나, 참여 밴드는 concert_teams의 JOINED 팀 (ChatRoomParticipants)
 @Getter
 @Entity
 @Table(
@@ -33,7 +36,10 @@ import lombok.NoArgsConstructor;
           columnNames = {"recruit_post_id", "inquirer_band_id"}),
       @UniqueConstraint(
           name = ChatRoom.PROFILE_INQUIRER_UNIQUE_CONSTRAINT,
-          columnNames = {"profile_target_band_id", "inquirer_band_id"})
+          columnNames = {"profile_target_band_id", "inquirer_band_id"}),
+      @UniqueConstraint(
+          name = ChatRoom.CONCERT_ROOM_UNIQUE_CONSTRAINT,
+          columnNames = "concert_room_concert_id")
     })
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChatRoom extends BaseTimeEntity {
@@ -42,6 +48,8 @@ public class ChatRoom extends BaseTimeEntity {
   public static final String POST_INQUIRER_UNIQUE_CONSTRAINT = "uk_chat_rooms_post_inquirer";
   // 같은 밴드 프로필에 같은 밴드가 두 번 문의하면 이 제약에 걸린다
   public static final String PROFILE_INQUIRER_UNIQUE_CONSTRAINT = "uk_chat_rooms_profile_inquirer";
+  // 같은 공연에 공연 채팅방을 두 번 만들면 이 제약에 걸린다
+  public static final String CONCERT_ROOM_UNIQUE_CONSTRAINT = "uk_chat_rooms_concert_room";
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -51,27 +59,32 @@ public class ChatRoom extends BaseTimeEntity {
   @Column(nullable = false, length = 20)
   private ChatRoomType type;
 
-  // 공고 문의만 값이 있다. 밴드 프로필 문의는 null
+  // 공고 문의만 값이 있다
   @Column(name = "recruit_post_id")
   private Long recruitPostId;
 
+  // 공고 문의(공고의 공연)와 공연 채팅방에 값이 있다
   @Column(name = "concert_id")
   private Long concertId;
 
-  // 문의를 받은 밴드: 공고를 올린 밴드 또는 프로필 주인 밴드 (받은 문의 쪽)
-  @Column(name = "target_band_id", nullable = false)
+  // 문의방에서 문의를 받은 밴드: 공고를 올린 밴드 또는 프로필 주인 밴드 (받은 문의 쪽). 공연 채팅방은 null
+  @Column(name = "target_band_id")
   private Long targetBandId;
 
-  // 문의한 밴드 (보낸 문의 쪽)
-  @Column(name = "inquirer_band_id", nullable = false)
+  // 문의방에서 문의한 밴드 (보낸 문의 쪽). 공연 채팅방은 null
+  @Column(name = "inquirer_band_id")
   private Long inquirerBandId;
 
-  // 밴드 프로필 문의만 target_band_id와 같은 값을 갖는다. 공고 문의는 null.
+  // 밴드 프로필 문의만 target_band_id와 같은 값을 갖는다.
   // MySQL에 부분 UNIQUE가 없어 이 컬럼의 UNIQUE로 같은 프로필 문의를 하나로 막는다 (Band.activeName과 같은 방식)
   @Column(name = "profile_target_band_id")
   private Long profileTargetBandId;
 
-  // 공고 문의만 값이 있다(PENDING → ACCEPTED·REJECTED). 밴드 프로필 문의는 수락·거절이 없어 null
+  // 공연 채팅방만 concert_id와 같은 값을 갖는다. 이 컬럼의 UNIQUE로 공연당 방 하나를 막는다
+  @Column(name = "concert_room_concert_id")
+  private Long concertRoomConcertId;
+
+  // 공고 문의만 값이 있다(PENDING → ACCEPTED·REJECTED). 나머지 방은 수락·거절이 없어 null
   @Enumerated(EnumType.STRING)
   @Column(name = "inquiry_status", length = 20)
   private InquiryStatus inquiryStatus;
@@ -96,6 +109,7 @@ public class ChatRoom extends BaseTimeEntity {
       Long targetBandId,
       Long inquirerBandId,
       Long profileTargetBandId,
+      Long concertRoomConcertId,
       InquiryStatus inquiryStatus) {
     this.type = type;
     this.recruitPostId = recruitPostId;
@@ -103,6 +117,7 @@ public class ChatRoom extends BaseTimeEntity {
     this.targetBandId = targetBandId;
     this.inquirerBandId = inquirerBandId;
     this.profileTargetBandId = profileTargetBandId;
+    this.concertRoomConcertId = concertRoomConcertId;
     this.inquiryStatus = inquiryStatus;
   }
 
@@ -118,6 +133,7 @@ public class ChatRoom extends BaseTimeEntity {
         targetBandId,
         inquirerBandId,
         null,
+        null,
         InquiryStatus.PENDING);
   }
 
@@ -125,7 +141,13 @@ public class ChatRoom extends BaseTimeEntity {
   public static ChatRoom bandInquiry(Long targetBandId, Long inquirerBandId) {
     checkDifferentBands(targetBandId, inquirerBandId);
     return new ChatRoom(
-        ChatRoomType.INQUIRY, null, null, targetBandId, inquirerBandId, targetBandId, null);
+        ChatRoomType.INQUIRY, null, null, targetBandId, inquirerBandId, targetBandId, null, null);
+  }
+
+  // 공연 채팅방. 참여 밴드는 방에 두지 않고 concert_teams에서 계산한다
+  public static ChatRoom concertRoom(Long concertId) {
+    Objects.requireNonNull(concertId, "concertId");
+    return new ChatRoom(ChatRoomType.CONCERT, null, concertId, null, null, null, concertId, null);
   }
 
   public void accept() {
@@ -138,20 +160,29 @@ public class ChatRoom extends BaseTimeEntity {
     this.inquiryStatus = InquiryStatus.REJECTED;
   }
 
-  public boolean isBandProfileInquiry() {
-    return recruitPostId == null;
+  public boolean isConcertRoom() {
+    return type == ChatRoomType.CONCERT;
   }
 
+  public boolean isBandProfileInquiry() {
+    return type == ChatRoomType.INQUIRY && recruitPostId == null;
+  }
+
+  // 수락·거절이 있는 방은 공고 문의뿐이다
+  public boolean isAnswerable() {
+    return type == ChatRoomType.INQUIRY && recruitPostId != null;
+  }
+
+  // 문의방의 두 밴드. 공연 채팅방은 참여 밴드가 바뀌므로 빈 목록이다(ChatRoomParticipants로 구한다)
   public List<Long> getBandIds() {
+    if (isConcertRoom()) {
+      return List.of();
+    }
     return List.of(targetBandId, inquirerBandId);
   }
 
-  public boolean hasBand(Long bandId) {
-    return targetBandId.equals(bandId) || inquirerBandId.equals(bandId);
-  }
-
   public boolean isTargetBand(Long bandId) {
-    return targetBandId.equals(bandId);
+    return Objects.equals(targetBandId, bandId);
   }
 
   private static void checkDifferentBands(Long targetBandId, Long inquirerBandId) {
@@ -162,9 +193,9 @@ public class ChatRoom extends BaseTimeEntity {
     }
   }
 
-  // 밴드 프로필 문의는 수락·거절 자체가 없다. 공고 문의는 PENDING일 때만 답할 수 있다
+  // 공고 문의만 수락·거절이 있고, PENDING일 때만 답할 수 있다
   private void checkPending() {
-    if (isBandProfileInquiry()) {
+    if (!isAnswerable()) {
       throw new BusinessException(ChatErrorCode.NOT_ANSWERABLE);
     }
     if (inquiryStatus != InquiryStatus.PENDING) {

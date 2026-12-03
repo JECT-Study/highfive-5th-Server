@@ -102,6 +102,21 @@ public class ChatRoomController {
   }
 
   @Operation(
+      summary = "공연 채팅방",
+      description =
+          "합동공연 페이지의 공연 채팅 바로가기. 공연마다 하나인 참여 팀 대표자 채팅방을 돌려준다(방 상세와 같은 형식).\n\n"
+              + "- 참여 팀(주최 포함)의 멤버는 볼 수 있고, 대표자만 메시지를 보낼 수 있다\n"
+              + "- 첫 팀이 합류(문의 수락)할 때 방이 생긴다. 그 전에는 CHAT_001\n"
+              + "- 공연에서 빠진 팀은 바로 방에서도 빠진다\n"
+              + "- 메시지 보내기·조회·읽음·실시간 수신은 방 id로 기존 API를 그대로 쓴다\n\n"
+              + "에러: CHAT_001(방이 아직 없음), AUTH_005(참여 팀 멤버가 아님)")
+  @GetMapping("/concerts/{concertId}")
+  public ApiResponse<ChatRoomDetailResponse> getConcertRoom(
+      @PathVariable Long concertId, @AuthenticationPrincipal Long userId) {
+    return ApiResponse.success(chatRoomService.getConcertRoom(concertId, userId));
+  }
+
+  @Operation(
       summary = "메시지 보내기",
       description =
           "두 밴드의 대표자만 보낼 수 있다. 양쪽 밴드의 대표자면 bandId로 보낼 밴드를 고른다.\n\n"
@@ -154,9 +169,10 @@ public class ChatRoomController {
       description =
           "내 메시지함에서 숨긴다. 대화와 권한은 그대로라 알림·링크로 들어오면 방을 열 수 있다.\n\n"
               + "- 나간 뒤 새 메시지(시스템 메시지 포함)가 생기면 메시지함에 다시 보인다\n"
-              + "- 같은 공고에 다시 문의하면 다시 보인다\n"
-              + "- 나가기는 사람마다 따로다(같은 밴드의 다른 멤버에게는 그대로 보인다)\n\n"
-              + "에러: CHAT_001(없는 방), AUTH_005(두 밴드의 멤버가 아님)")
+              + "- 같은 공고·밴드 프로필에 다시 문의하면 다시 보인다\n"
+              + "- 나가기는 사람마다 따로다(같은 밴드의 다른 멤버에게는 그대로 보인다)\n"
+              + "- 공연 채팅방은 공연일이 끝난(23:59가 지난) 뒤에만 나갈 수 있다. 방 상세·메시지함의 canLeave로 버튼을 숨긴다\n\n"
+              + "에러: CHAT_001(없는 방), AUTH_005(방의 멤버가 아님), CHAT_009(공연이 끝나지 않은 공연 채팅방)")
   @PostMapping("/{roomId}/leave")
   public ApiResponse<Map<String, Object>> leave(
       @PathVariable Long roomId, @AuthenticationPrincipal Long userId) {
@@ -192,16 +208,17 @@ public class ChatRoomController {
       summary = "메시지함 (채팅방 목록)",
       description =
           "내 밴드가 참여한 채팅방을 최근 활동순(마지막 메시지, 없으면 방을 만든 시각)으로 돌려준다.\n\n"
-              + "- tab: ALL 전체(기본), RECEIVED 받은 문의(우리 공고에 온 문의), SENT 보낸 문의\n"
-              + "- direction: RECEIVED 받은 문의, SENT 보낸 문의\n"
-              + "- counterpartBand: 상대 밴드\n"
+              + "- tab: ALL 전체(기본), RECEIVED 받은 문의, SENT 보낸 문의, CONCERT 공연 채팅\n"
+              + "- direction: RECEIVED 받은 문의, SENT 보낸 문의 (공연 채팅방은 null)\n"
+              + "- counterpartBand: 상대 밴드 (공연 채팅방은 null, concertTitle로 표시)\n"
               + "- unreadCount: 안 읽은 메시지 수 (내가 보낸 메시지 제외, 시스템 메시지 포함)\n"
               + "- page는 1부터(1보다 작으면 1)·최대 10000, size 기본 20·최대 100(넘으면 100)\n\n"
               + "에러: COMMON_004(목록에 없는 tab, 10000 넘는 page)\n\n"
-              + "**알림 끄기·공연 채팅 탭은 아직 없다**")
+              + "**알림 끄기는 아직 없다**")
   @GetMapping
   public ApiResponse<PageResponse<ChatRoomSummaryResponse>> listRooms(
-      @Parameter(description = "탭 (ALL, RECEIVED, SENT)") @RequestParam(defaultValue = "ALL")
+      @Parameter(description = "탭 (ALL, RECEIVED, SENT, CONCERT)")
+          @RequestParam(defaultValue = "ALL")
           ChatRoomTab tab,
       @Parameter(description = "페이지(1부터, 최대 10000)")
           @RequestParam(defaultValue = "1")

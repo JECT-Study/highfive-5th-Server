@@ -197,4 +197,29 @@ class ChatRoomRepositoryTest {
                 inquirerBandId, hostBandId))
         .isEmpty();
   }
+
+  @Test
+  @DisplayName("공연 채팅방은 두 밴드 없이 저장되고, 공연마다 하나뿐이다")
+  void concertRoomUniquePerConcert() {
+    Concert concert = concertRepository.saveAndFlush(ConcertFixture.concert(hostBandId));
+    ChatRoom saved = chatRoomRepository.saveAndFlush(ChatRoom.concertRoom(concert.getId()));
+    em.clear();
+
+    assertThat(chatRoomRepository.findByConcertRoomConcertId(concert.getId()))
+        .get()
+        .extracting(ChatRoom::getId)
+        .isEqualTo(saved.getId());
+    assertThatThrownBy(() -> chatRoomRepository.saveAndFlush(ChatRoom.concertRoom(concert.getId())))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("공연 채팅방과 같은 공연의 공고 문의방은 함께 있을 수 있다")
+  void concertRoomCoexistsWithPostInquiry() {
+    RecruitPost post = savedPost();
+    chatRoomRepository.saveAndFlush(inquiry(post, inquirerBandId));
+    chatRoomRepository.saveAndFlush(ChatRoom.concertRoom(post.getConcert().getId()));
+
+    assertThat(chatRoomRepository.count()).isEqualTo(2);
+  }
 }

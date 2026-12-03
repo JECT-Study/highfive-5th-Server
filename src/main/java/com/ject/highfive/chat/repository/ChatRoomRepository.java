@@ -34,30 +34,50 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<ChatRoom> findForUpdateById(Long id);
 
-  // 메시지함. 받은 문의(내 밴드가 공고 밴드)와 보낸 문의(내 밴드가 문의 밴드) 중 탭이 고른 쪽만.
+  // 메시지함. 탭이 고른 방만.
+  // - 받은 문의·보낸 문의: 내 밴드가 문의를 받은 밴드·문의한 밴드인 문의방
+  // - 공연 채팅: 내 밴드가 그 공연의 JOINED 참여 팀인 공연 채팅방 (공연에서 빠지면 바로 안 보인다)
   // 내가 나간 방은 나간 뒤 활동(새 메시지)이 있을 때만 보인다. 메시지가 없는 방은 만든 시각으로 정렬한다
   @Query(
       value =
           "select r from ChatRoom r"
               + " left join ChatRoomUserState s on s.roomId = r.id and s.userId = :userId"
-              + " where ((:received = true and r.targetBandId in :bandIds)"
-              + " or (:sent = true and r.inquirerBandId in :bandIds))"
+              + " where (("
+              + "r.type = com.ject.highfive.chat.entity.ChatRoomType.INQUIRY"
+              + " and ((:received = true and r.targetBandId in :bandIds)"
+              + " or (:sent = true and r.inquirerBandId in :bandIds)))"
+              + " or (:concert = true"
+              + " and r.type = com.ject.highfive.chat.entity.ChatRoomType.CONCERT"
+              + " and exists (select 1 from ConcertTeam t where t.concert.id = r.concertId"
+              + " and t.status = com.ject.highfive.concert.entity.ConcertTeamStatus.JOINED"
+              + " and t.bandId in :bandIds)))"
               + " and (s.leftAt is null or coalesce(r.lastMessageAt, r.createdAt) > s.leftAt)"
               + " order by coalesce(r.lastMessageAt, r.createdAt) desc, r.id desc",
       countQuery =
           "select count(r) from ChatRoom r"
               + " left join ChatRoomUserState s on s.roomId = r.id and s.userId = :userId"
-              + " where ((:received = true and r.targetBandId in :bandIds)"
-              + " or (:sent = true and r.inquirerBandId in :bandIds))"
+              + " where (("
+              + "r.type = com.ject.highfive.chat.entity.ChatRoomType.INQUIRY"
+              + " and ((:received = true and r.targetBandId in :bandIds)"
+              + " or (:sent = true and r.inquirerBandId in :bandIds)))"
+              + " or (:concert = true"
+              + " and r.type = com.ject.highfive.chat.entity.ChatRoomType.CONCERT"
+              + " and exists (select 1 from ConcertTeam t where t.concert.id = r.concertId"
+              + " and t.status = com.ject.highfive.concert.entity.ConcertTeamStatus.JOINED"
+              + " and t.bandId in :bandIds)))"
               + " and (s.leftAt is null or coalesce(r.lastMessageAt, r.createdAt) > s.leftAt)")
   Page<ChatRoom> findVisibleRooms(
       @Param("userId") Long userId,
       @Param("bandIds") Collection<Long> bandIds,
       @Param("received") boolean received,
       @Param("sent") boolean sent,
+      @Param("concert") boolean concert,
       Pageable pageable);
 
   // 이미 같은 밴드 프로필에 문의했으면 기존 방으로 보낸다
   Optional<ChatRoom> findByProfileTargetBandIdAndInquirerBandId(
       Long profileTargetBandId, Long inquirerBandId);
+
+  // 공연 채팅방 (공연마다 하나)
+  Optional<ChatRoom> findByConcertRoomConcertId(Long concertId);
 }
