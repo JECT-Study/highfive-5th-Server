@@ -131,4 +131,21 @@ public class TicketPage extends BaseTimeEntity {
     }
     return status;
   }
+
+  public void pause() {
+    this.status = TicketPageStatus.PAUSED;
+  }
+
+  public void resume() {
+    this.status = TicketPageStatus.SELLING;
+  }
+
+  public void close() {
+    this.status = TicketPageStatus.CLOSED;
+  }
+
+  // 다시 만들기(#34)로 새 페이지가 생기면 이전 링크로는 찾을 수 없다
+  public void deactivate(LocalDateTime now) {
+    this.deactivatedAt = now;
+  }
 }

@@ -9,10 +9,12 @@ import com.ject.highfive.ticket.dto.TicketPageCreateRequest;
 import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
 import com.ject.highfive.ticket.dto.TicketPageResponse;
 import com.ject.highfive.ticket.entity.TicketPage;
+import com.ject.highfive.ticket.entity.TicketPageStatus;
 import com.ject.highfive.ticket.exception.TicketErrorCode;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -50,7 +52,29 @@ public class TicketPageService {
     if (existing.isPresent()) {
       return TicketPageCreateResponse.existing(existing.get());
     }
+    return TicketPageCreateResponse.created(createPage(concert, userId, request));
+  }
 
+  // 마감한 페이지를 지우고 새 정보로 다시 만든다 (#34). 이전 링크와 이전 신청은 새 페이지와 이어지지 않는다.
+  // 공연 정보 스냅샷도 이때 다시 찍는다
+  public TicketPageCreateResponse recreate(
+      Long concertId, Long userId, TicketPageCreateRequest request) {
+    if (!request.hasContact()) {
+      throw new BusinessException(TicketErrorCode.CONTACT_REQUIRED);
+    }
+    Concert concert =
+        concertRepository
+            .findByIdAndDeletedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    tempPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    TicketPage old = activePage(concertId);
+    requireStatus(old, TicketPageStatus.CLOSED);
+
+    old.deactivate(LocalDateTime.now(clock));
+    return TicketPageCreateResponse.created(createPage(concert, userId, request));
+  }
+
+  private TicketPage createPage(Concert concert, Long userId, TicketPageCreateRequest request) {
     LocalDateTime performStartAt = concert.performStartAt();
     if (performStartAt == null) {
       throw new BusinessException(TicketErrorCode.PERFORM_SCHEDULE_REQUIRED);
@@ -65,28 +89,29 @@ public class TicketPageService {
     TicketPage page =
         ticketPageRepository.save(
             request.toEntity(
-                concertId,
+                concert.getId(),
                 newSlug(),
                 cancelDeadline,
                 concertSnapshotMapper.write(concert),
                 userId));
     concert.startSelling();
-    return TicketPageCreateResponse.created(page);
+    return page;
   }
 
   @Transactional(readOnly = true)
   public TicketPageResponse get(Long concertId, Long userId) {
-    concertRepository
-        .findWithoutLockByIdAndDeletedAtIsNull(concertId)
-        .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    Concert concert =
+        concertRepository
+            .findWithoutLockByIdAndDeletedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
     // 보기는 참여 팀 멤버 모두 (#34)
     tempPermissionChecker.findParticipantBandIds(concertId, userId);
-    TicketPage page =
-        ticketPageRepository
-            .findByConcertIdAndDeactivatedAtIsNull(concertId)
-            .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_PAGE_NOT_FOUND));
+    TicketPage page = activePage(concertId);
     return TicketPageResponse.of(
-        page, concertSnapshotMapper.read(page.getConcertSnapshot()), LocalDateTime.now(clock));
+        page,
+        concertSnapshotMapper.read(page.getConcertSnapshot()),
+        LocalDateTime.now(clock),
+        tempPermissionChecker.isLeader(userId, concert.getHostBandId()));
   }
 
   // 기본값은 공연 시작. 공연 시작 이후나 지난 시각은 고를 수 없다 (#32)
@@ -107,5 +132,53 @@ public class TicketPageService {
   // 링크에 들어가는 값. 32자 랜덤이라 추측하기 어렵다
   private String newSlug() {
     return UUID.randomUUID().toString().replace("-", "");
+  }
+
+  // 판매 관리는 주최 대표자만 (#34). 공연 행 락으로 같은 페이지의 상태 변경을 차례로 처리한다
+  public void pause(Long concertId, Long userId) {
+    TicketPage page = managedPage(concertId, userId);
+    requireStatus(page, TicketPageStatus.SELLING);
+    page.pause();
+  }
+
+  public void resume(Long concertId, Long userId) {
+    TicketPage page = managedPage(concertId, userId);
+    requireStatus(page, TicketPageStatus.PAUSED);
+    page.resume();
+  }
+
+  public void close(Long concertId, Long userId) {
+    TicketPage page = managedPage(concertId, userId);
+    requireStatus(page, TicketPageStatus.SELLING, TicketPageStatus.PAUSED);
+    page.close();
+  }
+
+  private TicketPage managedPage(Long concertId, Long userId) {
+    Concert concert =
+        concertRepository
+            .findByIdAndDeletedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    tempPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    return activePage(concertId);
+  }
+
+  private TicketPage activePage(Long concertId) {
+    return ticketPageRepository
+        .findByConcertIdAndDeactivatedAtIsNull(concertId)
+        .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_PAGE_NOT_FOUND));
+  }
+
+  // 공연 시작이 지나 자동 마감된 페이지도 마감으로 보고 판단한다
+  private void requireStatus(TicketPage page, TicketPageStatus... allowed) {
+    TicketPageStatus current = currentStatus(page);
+    if (!Arrays.asList(allowed).contains(current)) {
+      throw new BusinessException(TicketErrorCode.INVALID_STATUS_TRANSITION);
+    }
+  }
+
+  private TicketPageStatus currentStatus(TicketPage page) {
+    LocalDateTime performStartAt =
+        concertSnapshotMapper.read(page.getConcertSnapshot()).performStartAt();
+    return page.currentStatus(performStartAt, LocalDateTime.now(clock));
   }
 }

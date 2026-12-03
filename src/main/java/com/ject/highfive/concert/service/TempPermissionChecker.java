@@ -50,4 +50,10 @@ public class TempPermissionChecker {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
     }
   }
+
+  // 조회 화면의 버튼 표시용 (#34 판매 관리). checkLeader와 같은 기준이지만 막지 않고 true/false만 알려 준다
+  public boolean isLeader(Long userId, Long bandId) {
+    return bandMemberRepository.existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
+        userId, bandId, BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
+  }
 }

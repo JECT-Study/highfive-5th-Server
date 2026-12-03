@@ -14,7 +14,8 @@ public enum TicketErrorCode implements ErrorCode {
   CONTACT_REQUIRED(HttpStatus.BAD_REQUEST, "TICKET_004", "문의 채널은 전화번호와 링크 중 하나 이상 입력해 주세요."),
   CANCEL_DEADLINE_AFTER_PERFORM_START(
       HttpStatus.BAD_REQUEST, "TICKET_005", "취소 마감 일시는 공연 시작 이후로 고를 수 없습니다."),
-  CANCEL_DEADLINE_PAST(HttpStatus.BAD_REQUEST, "TICKET_006", "취소 마감 일시는 지난 시각으로 고를 수 없습니다.");
+  CANCEL_DEADLINE_PAST(HttpStatus.BAD_REQUEST, "TICKET_006", "취소 마감 일시는 지난 시각으로 고를 수 없습니다."),
+  INVALID_STATUS_TRANSITION(HttpStatus.CONFLICT, "TICKET_007", "지금 판매 상태에서는 할 수 없는 작업입니다.");
 
   private final HttpStatus status;
   private final String code;

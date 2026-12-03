@@ -8,6 +8,7 @@ import com.ject.highfive.ticket.service.TicketPageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "티켓 신청 페이지", description = "합동공연 티켓관리 탭의 신청 페이지 생성·조회")
@@ -56,5 +58,56 @@ public class TicketPageController {
   public ApiResponse<TicketPageResponse> get(
       @AuthenticationPrincipal Long userId, @PathVariable Long concertId) {
     return ApiResponse.success(ticketPageService.get(concertId, userId));
+  }
+
+  @Operation(
+      summary = "신청 일시중지",
+      description =
+          "주최 대표자가 판매 중인 신청을 잠시 멈춘다. 관객 페이지는 신청 버튼이 비활성화된다.\n\n"
+              + "에러: CONCERT_001, AUTH_005(주최 대표자가 아님), TICKET_001(페이지 없음), "
+              + "TICKET_007(판매 중이 아님. 공연 시작이 지나 자동 마감된 경우 포함)")
+  @PostMapping("/pause")
+  public ApiResponse<Map<String, Object>> pause(
+      @AuthenticationPrincipal Long userId, @PathVariable Long concertId) {
+    ticketPageService.pause(concertId, userId);
+    return ApiResponse.success();
+  }
+
+  @Operation(
+      summary = "신청 재개",
+      description =
+          "일시중지한 신청을 다시 연다.\n\n" + "에러: CONCERT_001, AUTH_005, TICKET_001, TICKET_007(일시중지가 아님)")
+  @PostMapping("/resume")
+  public ApiResponse<Map<String, Object>> resume(
+      @AuthenticationPrincipal Long userId, @PathVariable Long concertId) {
+    ticketPageService.resume(concertId, userId);
+    return ApiResponse.success();
+  }
+
+  @Operation(
+      summary = "신청 마감",
+      description =
+          "판매 중이거나 일시중지한 신청을 마감한다. 마감 후에는 다시 만들기만 할 수 있다.\n\n"
+              + "에러: CONCERT_001, AUTH_005, TICKET_001, TICKET_007(이미 마감)")
+  @PostMapping("/close")
+  public ApiResponse<Map<String, Object>> close(
+      @AuthenticationPrincipal Long userId, @PathVariable Long concertId) {
+    ticketPageService.close(concertId, userId);
+    return ApiResponse.success();
+  }
+
+  @Operation(
+      summary = "신청 페이지 다시 만들기",
+      description =
+          "마감한 페이지를 새 티켓 정보로 다시 만든다. 링크가 새로 생기고 이전 링크로는 페이지가 보이지 않는다. "
+              + "공연 정보도 지금 값으로 다시 가져온다. 요청 본문은 생성과 같다.\n\n"
+              + "에러: 생성 API와 같음, TICKET_001(페이지 없음), TICKET_007(마감 상태가 아님)")
+  @PostMapping("/recreate")
+  @ResponseStatus(HttpStatus.CREATED)
+  public ApiResponse<TicketPageCreateResponse> recreate(
+      @AuthenticationPrincipal Long userId,
+      @PathVariable Long concertId,
+      @RequestBody @Valid TicketPageCreateRequest request) {
+    return ApiResponse.success(ticketPageService.recreate(concertId, userId, request));
   }
 }

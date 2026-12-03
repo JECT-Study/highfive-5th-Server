@@ -17,9 +17,11 @@ import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.TestClock;
 import com.ject.highfive.support.TicketPageFixture;
+import com.ject.highfive.ticket.dto.ConcertSnapshot;
 import com.ject.highfive.ticket.dto.TicketPageCreateRequest;
 import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
 import com.ject.highfive.ticket.entity.TicketPage;
+import com.ject.highfive.ticket.entity.TicketPageStatus;
 import com.ject.highfive.ticket.exception.TicketErrorCode;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
 import java.time.Clock;
@@ -181,5 +183,91 @@ class TicketPageServiceTest {
                     request(PERFORM_START.plusMinutes(1), "010-1234-5678", null)))
         .extracting("errorCode")
         .isEqualTo(TicketErrorCode.CANCEL_DEADLINE_AFTER_PERFORM_START);
+  }
+
+  private ConcertSnapshot snapshot(LocalDate date, LocalTime start) {
+    return new ConcertSnapshot(
+        "겨울 합동공연",
+        List.of(Genre.ROCK),
+        date,
+        start,
+        start.plusHours(2),
+        null,
+        null,
+        null,
+        null,
+        List.of());
+  }
+
+  private TicketPage givenManagedPage() {
+    givenConcert(concert(PERFORM_DATE, START));
+    TicketPage page = TicketPageFixture.ticketPage(CONCERT_ID);
+    given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(page));
+    given(concertSnapshotMapper.read(any())).willReturn(snapshot(PERFORM_DATE, START));
+    return page;
+  }
+
+  @Test
+  @DisplayName("판매 중이면 일시중지하고, 일시중지면 재개한다")
+  void pausesAndResumes() {
+    TicketPage page = givenManagedPage();
+
+    service.pause(CONCERT_ID, USER_ID);
+    assertThat(page.getStatus()).isEqualTo(TicketPageStatus.PAUSED);
+
+    service.resume(CONCERT_ID, USER_ID);
+    assertThat(page.getStatus()).isEqualTo(TicketPageStatus.SELLING);
+  }
+
+  @Test
+  @DisplayName("이미 마감한 페이지는 일시중지할 수 없다")
+  void cannotPauseClosedPage() {
+    TicketPage page = givenManagedPage();
+    page.close();
+
+    assertThatThrownBy(() -> service.pause(CONCERT_ID, USER_ID))
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.INVALID_STATUS_TRANSITION);
+  }
+
+  @Test
+  @DisplayName("공연 시작이 지나면 DB가 판매 중이어도 마감으로 보고 일시중지를 거절한다")
+  void treatsStartedConcertAsClosed() {
+    givenManagedPage();
+    // TestClock 오늘(2026-01-10)보다 이른 공연
+    given(concertSnapshotMapper.read(any())).willReturn(snapshot(LocalDate.of(2026, 1, 9), START));
+
+    assertThatThrownBy(() -> service.pause(CONCERT_ID, USER_ID))
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.INVALID_STATUS_TRANSITION);
+  }
+
+  @Test
+  @DisplayName("마감한 페이지를 다시 만들면 이전 페이지는 비활성이 되고 새 slug로 만들어진다")
+  void recreatesClosedPage() {
+    TicketPage old = givenManagedPage();
+    old.close();
+    given(concertSnapshotMapper.write(any())).willReturn("{}");
+    given(ticketPageRepository.save(any(TicketPage.class))).willAnswer(inv -> inv.getArgument(0));
+
+    TicketPageCreateResponse response =
+        service.recreate(CONCERT_ID, USER_ID, request(null, "010-1234-5678", null));
+
+    assertThat(old.isActive()).isFalse();
+    assertThat(response.created()).isTrue();
+    assertThat(response.slug()).isNotEqualTo(old.getSlug());
+  }
+
+  @Test
+  @DisplayName("마감하지 않은 페이지는 다시 만들 수 없다")
+  void cannotRecreateSellingPage() {
+    givenManagedPage();
+
+    assertThatThrownBy(
+            () -> service.recreate(CONCERT_ID, USER_ID, request(null, "010-1234-5678", null)))
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.INVALID_STATUS_TRANSITION);
+    verify(ticketPageRepository, never()).save(any());
   }
 }
