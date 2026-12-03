@@ -1,0 +1,126 @@
+package com.ject.highfive.ticket.entity;
+
+import com.ject.highfive.global.common.entity.BaseTimeEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.LocalDateTime;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@Getter
+@Entity
+@Table(name = "ticket_pages")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class TicketPage extends BaseTimeEntity {
+
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+
+  @Column(name = "concert_id", nullable = false)
+  private Long concertId;
+
+  @Column(name = "slug", nullable = false, length = 32)
+  private String slug;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "status", nullable = false, length = 20)
+  private TicketPageStatus status;
+
+  // null이면 무료 공연
+  @Column(name = "price")
+  private Integer price;
+
+  @Column(name = "sales_limit", nullable = false)
+  private int salesLimit;
+
+  // 무료 공연은 null
+  @Column(name = "cancel_deadline")
+  private LocalDateTime cancelDeadline;
+
+  @Column(name = "bank_name", nullable = false, length = 30)
+  private String bankName;
+
+  @Column(name = "account_number", nullable = false, length = 30)
+  private String accountNumber;
+
+  @Column(name = "account_holder", nullable = false, length = 30)
+  private String accountHolder;
+
+  @Column(name = "contact_phone", length = 20)
+  private String contactPhone;
+
+  @Column(name = "contact_link", length = 500)
+  private String contactLink;
+
+  @Column(name = "intro", length = 2000)
+  private String intro;
+
+  @Column(name = "notice", length = 2000)
+  private String notice;
+
+  // 생성 시점 공연 정보 JSON. 직렬화는 서비스가 맡는다 (#31)
+  @Column(name = "concert_snapshot", nullable = false, columnDefinition = "text")
+  private String concertSnapshot;
+
+  @Column(name = "account_owner_user_id", nullable = false)
+  private Long accountOwnerUserId;
+
+  @Column(name = "created_by", nullable = false)
+  private Long createdBy;
+
+  // null이면 활성. 다시 만들기(#34)로 새 페이지가 생기면 채운다
+  @Column(name = "deactivated_at")
+  private LocalDateTime deactivatedAt;
+
+  @Builder
+  private TicketPage(
+      Long concertId,
+      String slug,
+      Integer price,
+      int salesLimit,
+      LocalDateTime cancelDeadline,
+      String bankName,
+      String accountNumber,
+      String accountHolder,
+      String contactPhone,
+      String contactLink,
+      String intro,
+      String notice,
+      String concertSnapshot,
+      Long createdBy) {
+    this.concertId = concertId;
+    this.slug = slug;
+    this.status = TicketPageStatus.SELLING;
+    this.price = price;
+    this.salesLimit = salesLimit;
+    this.cancelDeadline = cancelDeadline;
+    this.bankName = bankName;
+    this.accountNumber = accountNumber;
+    this.accountHolder = accountHolder;
+    this.contactPhone = contactPhone;
+    this.contactLink = contactLink;
+    this.intro = intro;
+    this.notice = notice;
+    this.concertSnapshot = concertSnapshot;
+    // 페이지는 주최 대표자만 만들므로 만든 사람이 기본 계좌 주인이다 (#44)
+    this.accountOwnerUserId = createdBy;
+    this.createdBy = createdBy;
+  }
+
+  public boolean isFree() {
+    return price == null;
+  }
+
+  public boolean isActive() {
+    return deactivatedAt == null;
+  }
+}
