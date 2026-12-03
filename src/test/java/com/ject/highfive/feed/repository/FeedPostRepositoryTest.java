@@ -15,6 +15,8 @@ import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +26,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 @MySqlRepositoryTest
 class FeedPostRepositoryTest {
@@ -60,6 +65,146 @@ class FeedPostRepositoryTest {
         .attachments(attachments)
         .links(links)
         .build();
+  }
+
+  private FeedPost save(
+      Long concertId, boolean notice, FeedVisibility visibility, Set<Long> bandIds) {
+    return feedPostRepository.saveAndFlush(
+        FeedPost.builder()
+            .concertId(concertId)
+            .authorUserId(authorId)
+            .notice(notice)
+            .visibility(visibility)
+            .title("제목")
+            .body("본문")
+            .bandIds(bandIds)
+            .attachments(List.of())
+            .links(List.of())
+            .build());
+  }
+
+  private static PageRequest latest(int page, int size) {
+    return PageRequest.of(
+        page,
+        size,
+        Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+  }
+
+  @Test
+  @DisplayName("findVisible: 전체 공개 글과 내 밴드가 공개 대상인 TEAM 글만, 다른 팀 TEAM 글·다른 공연 글·공지는 뺀다")
+  void findVisibleScopeAll() {
+    Long otherBand = bandRepository.saveAndFlush(BandFixture.band()).getId();
+    Long otherConcert = concertRepository.saveAndFlush(ConcertFixture.concert(bandA)).getId();
+    FeedPost all = save(concertId, false, FeedVisibility.ALL, Set.of(otherBand));
+    FeedPost mineTeam = save(concertId, false, FeedVisibility.TEAM, Set.of(bandA));
+    save(concertId, false, FeedVisibility.TEAM, Set.of(otherBand)); // 다른 팀 TEAM 글
+    save(otherConcert, false, FeedVisibility.ALL, Set.of(bandA)); // 다른 공연
+    save(concertId, true, FeedVisibility.ALL, Set.of(bandA)); // 공지
+
+    Page<FeedPost> page =
+        feedPostRepository.findVisible(concertId, false, Set.of(bandA), false, latest(0, 10));
+
+    assertThat(page.getContent())
+        .extracting(FeedPost::getId)
+        .containsExactly(mineTeam.getId(), all.getId());
+    assertThat(page.getTotalElements()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("findVisible: scope TEAM은 내 밴드가 bandIds에 있는 글만(전체 공개 글이어도 우리 팀이 쓴 글이면 포함)")
+  void findVisibleScopeTeam() {
+    Long otherBand = bandRepository.saveAndFlush(BandFixture.band()).getId();
+    FeedPost mineAll = save(concertId, false, FeedVisibility.ALL, Set.of(bandA));
+    FeedPost mineTeam = save(concertId, false, FeedVisibility.TEAM, Set.of(bandA, otherBand));
+    save(concertId, false, FeedVisibility.ALL, Set.of(otherBand)); // 다른 팀이 쓴 전체 공개 글
+
+    Page<FeedPost> page =
+        feedPostRepository.findVisible(concertId, false, Set.of(bandA), true, latest(0, 10));
+
+    assertThat(page.getContent())
+        .extracting(FeedPost::getId)
+        .containsExactly(mineTeam.getId(), mineAll.getId());
+  }
+
+  @Test
+  @DisplayName("findVisible: 글이 두 밴드를 다 가져도, 내가 두 밴드에 모두 속해도 한 번만 나온다")
+  void findVisibleNoDuplicateRows() {
+    FeedPost both = save(concertId, false, FeedVisibility.TEAM, Set.of(bandA, bandB));
+
+    Page<FeedPost> page =
+        feedPostRepository.findVisible(
+            concertId, false, Set.of(bandA, bandB), false, latest(0, 10));
+
+    assertThat(page.getContent()).extracting(FeedPost::getId).containsExactly(both.getId());
+    assertThat(page.getTotalElements()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("findVisible: notice=true면 공지만 나온다")
+  void findVisibleNotices() {
+    save(concertId, false, FeedVisibility.ALL, Set.of(bandA));
+    FeedPost notice = save(concertId, true, FeedVisibility.ALL, Set.of(bandA));
+
+    Page<FeedPost> page =
+        feedPostRepository.findVisible(concertId, true, Set.of(bandA), false, latest(0, 10));
+
+    assertThat(page.getContent()).extracting(FeedPost::getId).containsExactly(notice.getId());
+  }
+
+  @Test
+  @DisplayName("findVisible: 같은 시각의 글도 id 보조 정렬로 페이지 경계에서 중복·누락 없이 나뉜다")
+  void findVisiblePagesStablyWithSameCreatedAt() {
+    for (int i = 0; i < 5; i++) {
+      save(concertId, false, FeedVisibility.ALL, Set.of(bandA));
+    }
+    em.getEntityManager()
+        .createNativeQuery("update feed_posts set created_at = '2026-11-11 10:00:00'")
+        .executeUpdate();
+    em.clear();
+
+    List<Long> seen = new ArrayList<>();
+    for (int page = 0; page < 3; page++) {
+      feedPostRepository
+          .findVisible(concertId, false, Set.of(bandA), false, latest(page, 2))
+          .forEach(p -> seen.add(p.getId()));
+    }
+
+    assertThat(seen).hasSize(5).doesNotHaveDuplicates();
+    assertThat(seen).isSortedAccordingTo(Comparator.reverseOrder());
+  }
+
+  @Test
+  @DisplayName("findBandRows·findImageRows: 글 id별 밴드와 사진을 한 번에 읽고, 사진은 sortOrder 순이다")
+  void findsBandAndImageRowsInBatch() {
+    FeedPost first =
+        feedPostRepository.saveAndFlush(
+            FeedPost.builder()
+                .concertId(concertId)
+                .authorUserId(authorId)
+                .notice(false)
+                .visibility(FeedVisibility.TEAM)
+                .title("제목")
+                .body("본문")
+                .bandIds(Set.of(bandA, bandB))
+                .attachments(
+                    List.of(
+                        FeedAttachment.image("feed/b.jpg", 1),
+                        FeedAttachment.image("feed/a.jpg", 0),
+                        FeedAttachment.file("feed/doc.pdf", "문서.pdf", 2)))
+                .links(List.of())
+                .build());
+    FeedPost second = save(concertId, false, FeedVisibility.ALL, Set.of(bandA));
+    em.clear();
+
+    List<FeedPostRepository.PostBand> bands =
+        feedPostRepository.findBandRows(List.of(first.getId(), second.getId()));
+    List<FeedPostRepository.PostImage> images =
+        feedPostRepository.findImageRows(List.of(first.getId(), second.getId()));
+
+    assertThat(bands).hasSize(3);
+    assertThat(images)
+        .extracting(FeedPostRepository.PostImage::getFileKey)
+        .containsExactly("feed/a.jpg", "feed/b.jpg");
   }
 
   private FeedPost saveAndReload(FeedPost feed) {

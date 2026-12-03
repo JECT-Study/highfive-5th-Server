@@ -3,6 +3,8 @@ package com.ject.highfive.feed.repository;
 import com.ject.highfive.feed.entity.FeedReaction;
 import com.ject.highfive.feed.entity.FeedReactionId;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -29,4 +31,18 @@ public interface FeedReactionRepository extends JpaRepository<FeedReaction, Feed
   int deleteByPostAndUser(@Param("postId") Long postId, @Param("userId") Long userId);
 
   long countByIdPostId(Long postId);
+
+  @Query(
+      "select r.id.postId as postId, count(r) as count from FeedReaction r"
+          + " where r.id.postId in :postIds group by r.id.postId")
+  List<PostCount> countByPostIds(@Param("postIds") Collection<Long> postIds);
+
+  // 목록에서 내가 하트를 누른 글
+  @Query(
+      "select r.id.postId from FeedReaction r"
+          + " where r.id.postId in :postIds and r.id.userId = :userId")
+  List<Long> findReactedPostIds(
+      @Param("postIds") Collection<Long> postIds, @Param("userId") Long userId);
+
+  boolean existsByIdPostIdAndIdUserId(Long postId, Long userId);
 }
