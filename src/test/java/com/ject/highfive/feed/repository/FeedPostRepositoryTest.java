@@ -95,18 +95,16 @@ class FeedPostRepositoryTest {
   void findVisibleScopeAll() {
     Long otherBand = bandRepository.saveAndFlush(BandFixture.band()).getId();
     Long otherConcert = concertRepository.saveAndFlush(ConcertFixture.concert(bandA)).getId();
-    FeedPost all = save(concertId, false, FeedVisibility.ALL, Set.of(otherBand));
-    FeedPost mineTeam = save(concertId, false, FeedVisibility.TEAM, Set.of(bandA));
     save(concertId, false, FeedVisibility.TEAM, Set.of(otherBand)); // 다른 팀 TEAM 글
     save(otherConcert, false, FeedVisibility.ALL, Set.of(bandA)); // 다른 공연
     save(concertId, true, FeedVisibility.ALL, Set.of(bandA)); // 공지
+    Long all = save(concertId, false, FeedVisibility.ALL, Set.of(otherBand)).getId();
+    Long mineTeam = save(concertId, false, FeedVisibility.TEAM, Set.of(bandA)).getId();
 
     Page<FeedPost> page =
         feedPostRepository.findVisible(concertId, false, Set.of(bandA), false, latest(0, 10));
 
-    assertThat(page.getContent())
-        .extracting(FeedPost::getId)
-        .containsExactly(mineTeam.getId(), all.getId());
+    assertThat(page.getContent()).extracting(FeedPost::getId).containsExactly(mineTeam, all);
     assertThat(page.getTotalElements()).isEqualTo(2);
   }
 
