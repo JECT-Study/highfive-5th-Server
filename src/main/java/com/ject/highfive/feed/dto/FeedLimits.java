@@ -11,6 +11,7 @@ public final class FeedLimits {
   public static final int FILE_KEY_MAX = 500;
   public static final int FILE_NAME_MAX = 255;
   public static final int COMMENT_BODY_MAX = 1000;
+  public static final int BODY_PREVIEW_MAX = 100;
 
   private FeedLimits() {}
 }
