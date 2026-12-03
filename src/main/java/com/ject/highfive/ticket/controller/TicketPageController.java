@@ -1,0 +1,60 @@
+package com.ject.highfive.ticket.controller;
+
+import com.ject.highfive.global.common.response.ApiResponse;
+import com.ject.highfive.ticket.dto.TicketPageCreateRequest;
+import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
+import com.ject.highfive.ticket.dto.TicketPageResponse;
+import com.ject.highfive.ticket.service.TicketPageService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@Tag(name = "티켓 신청 페이지", description = "합동공연 티켓관리 탭의 신청 페이지 생성·조회")
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1/concerts/{concertId}/ticket-page")
+public class TicketPageController {
+
+  private final TicketPageService ticketPageService;
+
+  @Operation(
+      summary = "티켓 신청 페이지 생성",
+      description =
+          "주최 대표자가 티켓 정보를 입력해 관객용 신청 페이지를 만든다. 만들면 공연이 판매 중이 된다.\n\n"
+              + "이미 페이지가 있으면 새로 만들지 않고 기존 페이지를 200으로 돌려준다(created=false). 새로 만들면 201.\n\n"
+              + "에러: COMMON_004(필수값·형식·환불 규정 미확인), TICKET_004(문의 채널 없음), "
+              + "CONCERT_001(공연 없음), AUTH_005(주최 대표자가 아님), TICKET_002(공연 날짜·시작 시간 미정), "
+              + "TICKET_003(이미 시작한 공연), TICKET_005·006(취소 마감 범위)")
+  @PostMapping
+  public ResponseEntity<ApiResponse<TicketPageCreateResponse>> create(
+      @AuthenticationPrincipal Long userId,
+      @PathVariable Long concertId,
+      @RequestBody @Valid TicketPageCreateRequest request) {
+    TicketPageCreateResponse response = ticketPageService.create(concertId, userId, request);
+    HttpStatus status = response.created() ? HttpStatus.CREATED : HttpStatus.OK;
+    return ResponseEntity.status(status).body(ApiResponse.success(response));
+  }
+
+  @Operation(
+      summary = "티켓 신청 페이지 조회(티켓관리 탭)",
+      description =
+          "참여 팀 멤버가 티켓관리 탭과 판매 카드에서 본다. 공연 시작이 지났으면 status는 CLOSED.\n\n"
+              + "에러: CONCERT_001(공연 없음), AUTH_005(참여 팀 멤버가 아님), "
+              + "TICKET_001(아직 페이지를 만들지 않음: '아직 티켓을 열지 않았어요' 화면)\n\n"
+              + "**appliedCount·paidCount는 신청 기능(JECT-103) 전까지 항상 0**")
+  @GetMapping
+  public ApiResponse<TicketPageResponse> get(
+      @AuthenticationPrincipal Long userId, @PathVariable Long concertId) {
+    return ApiResponse.success(ticketPageService.get(concertId, userId));
+  }
+}

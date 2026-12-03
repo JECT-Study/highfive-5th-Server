@@ -180,4 +180,17 @@ public class Concert extends BaseTimeEntity {
     genres.retainAll(wanted);
     genres.addAll(wanted);
   }
+
+  // 티켓 신청 페이지를 만들면 공연 카드가 판매 중이 된다 (#31)
+  public void startSelling() {
+    this.status = ConcertStatus.SELLING;
+  }
+
+  // 날짜나 시작 시간이 미정이면 null
+  public LocalDateTime performStartAt() {
+    if (performDate == null || startTime == null) {
+      return null;
+    }
+    return performDate.atTime(startTime);
+  }
 }

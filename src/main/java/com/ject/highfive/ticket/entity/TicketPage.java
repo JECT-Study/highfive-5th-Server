@@ -42,7 +42,7 @@ public class TicketPage extends BaseTimeEntity {
   @Column(name = "sales_limit", nullable = false)
   private int salesLimit;
 
-  // 무료 공연은 null
+  // 기본값은 공연 시작. 무료 공연도 신청 취소 마감으로 쓴다 (#32, #38)
   @Column(name = "cancel_deadline")
   private LocalDateTime cancelDeadline;
 
@@ -122,5 +122,13 @@ public class TicketPage extends BaseTimeEntity {
 
   public boolean isActive() {
     return deactivatedAt == null;
+  }
+
+  // 공연 시작이 지나면 DB 값과 상관없이 마감으로 본다 (#34). 스케줄러 없이 조회할 때 계산한다
+  public TicketPageStatus currentStatus(LocalDateTime performStartAt, LocalDateTime now) {
+    if (!now.isBefore(performStartAt)) {
+      return TicketPageStatus.CLOSED;
+    }
+    return status;
   }
 }

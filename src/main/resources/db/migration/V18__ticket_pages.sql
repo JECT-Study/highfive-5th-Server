@@ -12,7 +12,7 @@ create table ticket_pages (
     -- NULL이면 무료 공연
                               price                 integer,
                               sales_limit           integer       not null,
-    -- 무료 공연은 NULL
+    -- 기본값은 공연 시작. 무료 공연도 신청 취소 마감으로 쓴다
                               cancel_deadline       datetime(6),
                               bank_name             varchar(30)   not null,
                               account_number        varchar(30)   not null,
