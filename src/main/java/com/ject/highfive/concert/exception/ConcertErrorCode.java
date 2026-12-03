@@ -14,7 +14,8 @@ public enum ConcertErrorCode implements ErrorCode {
       HttpStatus.CONFLICT, "CONCERT_003", "모집 팀 수는 이미 합류한 팀 수보다 적을 수 없습니다."),
   // 피드 접두어(FEED)를 새로 둘지 협의 7번이 정해질 때까지 CONCERT로 묶는다 (API 명세 부록 B)
   FEED_NOT_FOUND(HttpStatus.NOT_FOUND, "CONCERT_004", "피드를 찾을 수 없습니다."),
-  // CONCERT_005~009는 API 명세 부록 B에서 다른 API용으로 정해 둔 번호다
+  COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "CONCERT_005", "댓글을 찾을 수 없습니다."),
+  // CONCERT_006~009는 API 명세 부록 B에서 다른 API용으로 정해 둔 번호다
   PERFORM_TIME_INCOMPLETE(HttpStatus.BAD_REQUEST, "CONCERT_010", "공연 시작 시간과 종료 시간은 함께 입력해야 합니다."),
   PERFORM_DATE_BEFORE_RECRUIT_DEADLINE(
       HttpStatus.BAD_REQUEST, "CONCERT_011", "공연 날짜는 모집 공고 마감일보다 빠를 수 없습니다."),
