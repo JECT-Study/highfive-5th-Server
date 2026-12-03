@@ -242,4 +242,32 @@ class TicketPageServiceTest {
         .extracting("errorCode")
         .isEqualTo(TicketErrorCode.INVALID_STATUS_TRANSITION);
   }
+
+  @Test
+  @DisplayName("마감한 페이지를 다시 만들면 이전 페이지는 비활성이 되고 새 slug로 만들어진다")
+  void recreatesClosedPage() {
+    TicketPage old = givenManagedPage();
+    old.close();
+    given(concertSnapshotMapper.write(any())).willReturn("{}");
+    given(ticketPageRepository.save(any(TicketPage.class))).willAnswer(inv -> inv.getArgument(0));
+
+    TicketPageCreateResponse response =
+        service.recreate(CONCERT_ID, USER_ID, request(null, "010-1234-5678", null));
+
+    assertThat(old.isActive()).isFalse();
+    assertThat(response.created()).isTrue();
+    assertThat(response.slug()).isNotEqualTo(old.getSlug());
+  }
+
+  @Test
+  @DisplayName("마감하지 않은 페이지는 다시 만들 수 없다")
+  void cannotRecreateSellingPage() {
+    givenManagedPage();
+
+    assertThatThrownBy(
+            () -> service.recreate(CONCERT_ID, USER_ID, request(null, "010-1234-5678", null)))
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.INVALID_STATUS_TRANSITION);
+    verify(ticketPageRepository, never()).save(any());
+  }
 }

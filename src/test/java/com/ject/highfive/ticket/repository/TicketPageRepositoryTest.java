@@ -10,6 +10,7 @@ import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.support.TicketPageFixture;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.entity.TicketPageStatus;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -49,5 +50,16 @@ class TicketPageRepositoryTest {
         .contains(saved);
     assertThat(ticketPageRepository.findBySlugAndDeactivatedAtIsNull(saved.getSlug()))
         .contains(saved);
+  }
+
+  @Test
+  @DisplayName("비활성화한 페이지는 공연 id와 slug로 찾지 못한다")
+  void doesNotFindDeactivatedPage() {
+    TicketPage saved = ticketPageRepository.saveAndFlush(TicketPageFixture.ticketPage(concertId));
+    saved.deactivate(LocalDateTime.of(2026, 1, 10, 12, 0));
+    ticketPageRepository.saveAndFlush(saved);
+
+    assertThat(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(concertId)).isEmpty();
+    assertThat(ticketPageRepository.findBySlugAndDeactivatedAtIsNull(saved.getSlug())).isEmpty();
   }
 }

@@ -52,7 +52,29 @@ public class TicketPageService {
     if (existing.isPresent()) {
       return TicketPageCreateResponse.existing(existing.get());
     }
+    return TicketPageCreateResponse.created(createPage(concert, userId, request));
+  }
 
+  // 마감한 페이지를 지우고 새 정보로 다시 만든다 (#34). 이전 링크와 이전 신청은 새 페이지와 이어지지 않는다.
+  // 공연 정보 스냅샷도 이때 다시 찍는다
+  public TicketPageCreateResponse recreate(
+      Long concertId, Long userId, TicketPageCreateRequest request) {
+    if (!request.hasContact()) {
+      throw new BusinessException(TicketErrorCode.CONTACT_REQUIRED);
+    }
+    Concert concert =
+        concertRepository
+            .findByIdAndDeletedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    tempPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    TicketPage old = activePage(concertId);
+    requireStatus(old, TicketPageStatus.CLOSED);
+
+    old.deactivate(LocalDateTime.now(clock));
+    return TicketPageCreateResponse.created(createPage(concert, userId, request));
+  }
+
+  private TicketPage createPage(Concert concert, Long userId, TicketPageCreateRequest request) {
     LocalDateTime performStartAt = concert.performStartAt();
     if (performStartAt == null) {
       throw new BusinessException(TicketErrorCode.PERFORM_SCHEDULE_REQUIRED);
@@ -67,13 +89,13 @@ public class TicketPageService {
     TicketPage page =
         ticketPageRepository.save(
             request.toEntity(
-                concertId,
+                concert.getId(),
                 newSlug(),
                 cancelDeadline,
                 concertSnapshotMapper.write(concert),
                 userId));
     concert.startSelling();
-    return TicketPageCreateResponse.created(page);
+    return page;
   }
 
   @Transactional(readOnly = true)

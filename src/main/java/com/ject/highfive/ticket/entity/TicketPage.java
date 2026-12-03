@@ -143,4 +143,9 @@ public class TicketPage extends BaseTimeEntity {
   public void close() {
     this.status = TicketPageStatus.CLOSED;
   }
+
+  // 다시 만들기(#34)로 새 페이지가 생기면 이전 링크로는 찾을 수 없다
+  public void deactivate(LocalDateTime now) {
+    this.deactivatedAt = now;
+  }
 }
