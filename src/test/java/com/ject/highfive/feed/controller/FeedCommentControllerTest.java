@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ject.highfive.concert.exception.ConcertErrorCode;
+import com.ject.highfive.feed.dto.FeedAuthorResponse;
 import com.ject.highfive.feed.dto.FeedCommentCreateRequest;
 import com.ject.highfive.feed.dto.FeedCommentCreateResponse;
 import com.ject.highfive.feed.dto.FeedCommentResponse;
@@ -135,7 +136,7 @@ class FeedCommentControllerTest {
         new FeedCommentResponse(
             101L,
             "확인했습니다!",
-            new FeedCommentResponse.Author(9L, "드러머", "https://img/9"),
+            new FeedAuthorResponse(9L, "드러머", "https://img/9"),
             false,
             LocalDateTime.of(2026, 11, 11, 11, 0));
     given(commentService.list(eq(40L), eq(7L), eq(1), eq(10)))
