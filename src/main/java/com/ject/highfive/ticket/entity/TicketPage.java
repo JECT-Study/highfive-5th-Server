@@ -131,4 +131,16 @@ public class TicketPage extends BaseTimeEntity {
     }
     return status;
   }
+
+  public void pause() {
+    this.status = TicketPageStatus.PAUSED;
+  }
+
+  public void resume() {
+    this.status = TicketPageStatus.SELLING;
+  }
+
+  public void close() {
+    this.status = TicketPageStatus.CLOSED;
+  }
 }
