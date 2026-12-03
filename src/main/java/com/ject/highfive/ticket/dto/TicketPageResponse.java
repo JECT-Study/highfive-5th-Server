@@ -27,7 +27,7 @@ public record TicketPageResponse(
 
   public static TicketPageResponse of(TicketPage page, ConcertSnapshot concert, LocalDateTime now) {
     LocalDateTime performStartAt = concert.performStartAt();
-    // TODO(JECT-103): 신청 테이블이 생기면 실제 값으로 바꾼다
+    // TODO: 신청 테이블이 생기면 실제 값으로 바꾼다 (JECT-103)
     int appliedCount = 0;
     int paidCount = 0;
     return new TicketPageResponse(
