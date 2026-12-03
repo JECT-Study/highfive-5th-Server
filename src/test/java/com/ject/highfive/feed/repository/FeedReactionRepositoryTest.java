@@ -14,7 +14,9 @@ import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Set;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,6 +50,29 @@ class FeedReactionRepositoryTest {
         feedPostRepository
             .saveAndFlush(FeedFixture.feed(concertId, userA, FeedVisibility.ALL, Set.of(bandId)))
             .getId();
+  }
+
+  @Test
+  @DisplayName("countByPostIds·findReactedPostIds·existsByIdPostIdAndIdUserId: 반응 수와 내 반응 여부를 읽는다")
+  void countsAndReactedFlags() {
+    Long concertId = feedPostRepository.findById(feedId).orElseThrow().getConcertId();
+    Long bandId = bandRepository.saveAndFlush(BandFixture.band()).getId();
+    Long otherFeedId =
+        feedPostRepository
+            .saveAndFlush(FeedFixture.feed(concertId, userA, FeedVisibility.ALL, Set.of(bandId)))
+            .getId();
+    reactionRepository.insert(feedId, userA, NOW);
+    em.clear();
+
+    assertThat(reactionRepository.countByPostIds(List.of(feedId, otherFeedId)))
+        .extracting(PostCount::getPostId, PostCount::getCount)
+        .containsExactly(Tuple.tuple(feedId, 1L));
+    assertThat(reactionRepository.findReactedPostIds(List.of(feedId, otherFeedId), userA))
+        .containsExactly(feedId);
+    assertThat(reactionRepository.findReactedPostIds(List.of(feedId, otherFeedId), userB))
+        .isEmpty();
+    assertThat(reactionRepository.existsByIdPostIdAndIdUserId(feedId, userA)).isTrue();
+    assertThat(reactionRepository.existsByIdPostIdAndIdUserId(otherFeedId, userA)).isFalse();
   }
 
   @Test

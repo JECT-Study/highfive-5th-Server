@@ -13,6 +13,7 @@ import com.ject.highfive.support.FeedFixture;
 import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -53,6 +54,19 @@ class FeedCommentRepositoryTest {
   private FeedComment saveComment(Long postId, String body) {
     return commentRepository.saveAndFlush(
         FeedComment.builder().postId(postId).authorUserId(userId).body(body).build());
+  }
+
+  @Test
+  @DisplayName("countByPostIds: 글별 댓글 수를 한 번에 센다. 댓글이 없는 글은 행이 없다")
+  void countsByPostIds() {
+    saveComment(feedId, "하나");
+    saveComment(feedId, "둘");
+
+    List<PostCount> counts = commentRepository.countByPostIds(List.of(feedId, otherFeedId));
+
+    assertThat(counts).hasSize(1);
+    assertThat(counts.get(0).getPostId()).isEqualTo(feedId);
+    assertThat(counts.get(0).getCount()).isEqualTo(2L);
   }
 
   @Test
