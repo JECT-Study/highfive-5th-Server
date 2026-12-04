@@ -148,4 +148,9 @@ public class TicketPage extends BaseTimeEntity {
   public void deactivate(LocalDateTime now) {
     this.deactivatedAt = now;
   }
+
+  // 바꾸기 전에 처리한 입금 확인·입장 기록은 그대로 남는다 (#44)
+  public void changeAccountOwner(Long userId) {
+    this.accountOwnerUserId = userId;
+  }
 }

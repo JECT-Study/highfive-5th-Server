@@ -17,6 +17,7 @@ import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.TestClock;
 import com.ject.highfive.support.TicketPageFixture;
+import com.ject.highfive.ticket.dto.AccountOwnerChangeRequest;
 import com.ject.highfive.ticket.dto.ConcertSnapshot;
 import com.ject.highfive.ticket.dto.TicketPageCreateRequest;
 import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
@@ -30,6 +31,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,6 +58,7 @@ class TicketPageServiceTest {
   @Mock ConcertSnapshotMapper concertSnapshotMapper;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks TicketPageService service;
+  @Mock AccountOwnerReader accountOwnerReader;
 
   private Concert concert(LocalDate performDate, LocalTime startTime) {
     Concert concert =
@@ -199,11 +202,18 @@ class TicketPageServiceTest {
         List.of());
   }
 
-  private TicketPage givenManagedPage() {
+  // 공연과 활성 페이지만 준비한다 (판매 상태를 보지 않는 계좌 주인 변경용)
+  private TicketPage givenActivePage() {
     givenConcert(concert(PERFORM_DATE, START));
     TicketPage page = TicketPageFixture.ticketPage(CONCERT_ID);
     given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(page));
+    return page;
+  }
+
+  // 판매 상태를 확인하는 일시중지·재개·마감·다시 만들기용. 스냅샷으로 공연 시작 시각을 읽는다
+  private TicketPage givenManagedPage() {
+    TicketPage page = givenActivePage();
     given(concertSnapshotMapper.read(any())).willReturn(snapshot(PERFORM_DATE, START));
     return page;
   }
@@ -269,5 +279,30 @@ class TicketPageServiceTest {
         .extracting("errorCode")
         .isEqualTo(TicketErrorCode.INVALID_STATUS_TRANSITION);
     verify(ticketPageRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("참여 팀 멤버를 계좌 주인으로 지정한다")
+  void changesAccountOwner() {
+    TicketPage page = givenActivePage();
+    given(accountOwnerReader.participantBandIds(CONCERT_ID, 15L)).willReturn(Set.of(HOST_BAND_ID));
+
+    service.changeAccountOwner(CONCERT_ID, USER_ID, new AccountOwnerChangeRequest(15L));
+
+    assertThat(page.getAccountOwnerUserId()).isEqualTo(15L);
+  }
+
+  @Test
+  @DisplayName("참여 팀 멤버가 아니면 계좌 주인으로 지정할 수 없다")
+  void rejectsNonParticipantOwner() {
+    TicketPage page = givenActivePage();
+    given(accountOwnerReader.participantBandIds(CONCERT_ID, 15L)).willReturn(Set.of());
+
+    assertThatThrownBy(
+            () ->
+                service.changeAccountOwner(CONCERT_ID, USER_ID, new AccountOwnerChangeRequest(15L)))
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.NOT_PARTICIPANT_MEMBER);
+    assertThat(page.getAccountOwnerUserId()).isNotEqualTo(15L);
   }
 }

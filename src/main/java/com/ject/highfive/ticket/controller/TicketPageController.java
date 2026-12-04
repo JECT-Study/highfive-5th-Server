@@ -1,6 +1,9 @@
 package com.ject.highfive.ticket.controller;
 
 import com.ject.highfive.global.common.response.ApiResponse;
+import com.ject.highfive.ticket.dto.AccountOwnerCandidatesResponse;
+import com.ject.highfive.ticket.dto.AccountOwnerChangeRequest;
+import com.ject.highfive.ticket.dto.AccountOwnerResponse;
 import com.ject.highfive.ticket.dto.TicketPageCreateRequest;
 import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
 import com.ject.highfive.ticket.dto.TicketPageResponse;
@@ -16,6 +19,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -109,5 +113,32 @@ public class TicketPageController {
       @PathVariable Long concertId,
       @RequestBody @Valid TicketPageCreateRequest request) {
     return ApiResponse.success(ticketPageService.recreate(concertId, userId, request));
+  }
+
+  @Operation(
+      summary = "계좌 주인 후보 목록",
+      description =
+          "주최 대표자가 계좌 주인 변경 시트를 열 때 부른다. 참여 밴드마다 팀원을 보여 준다.\n\n"
+              + "에러: CONCERT_001, AUTH_005(주최 대표자가 아님), TICKET_001(페이지 없음)")
+  @GetMapping("/account-owner/candidates")
+  public ApiResponse<AccountOwnerCandidatesResponse> getAccountOwnerCandidates(
+      @AuthenticationPrincipal Long userId, @PathVariable Long concertId) {
+    return ApiResponse.success(ticketPageService.getAccountOwnerCandidates(concertId, userId));
+  }
+
+  @Operation(
+      summary = "계좌 주인 변경",
+      description =
+          "주최 대표자가 참여 팀 멤버 중 1명을 계좌 주인으로 지정한다. "
+              + "바꾸면 온라인 입금 확인 권한이 새 계좌 주인에게 넘어간다. "
+              + "응답은 상단 바에 보여 줄 새 계좌 주인이다.\n\n"
+              + "에러: COMMON_004(userId 없음), CONCERT_001, AUTH_005(주최 대표자가 아님), "
+              + "TICKET_001(페이지 없음), TICKET_008(참여 팀 멤버가 아님)")
+  @PutMapping("/account-owner")
+  public ApiResponse<AccountOwnerResponse> changeAccountOwner(
+      @AuthenticationPrincipal Long userId,
+      @PathVariable Long concertId,
+      @RequestBody @Valid AccountOwnerChangeRequest request) {
+    return ApiResponse.success(ticketPageService.changeAccountOwner(concertId, userId, request));
   }
 }

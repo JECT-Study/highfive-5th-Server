@@ -5,6 +5,9 @@ import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.service.TempPermissionChecker;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.ticket.dto.AccountOwnerCandidatesResponse;
+import com.ject.highfive.ticket.dto.AccountOwnerChangeRequest;
+import com.ject.highfive.ticket.dto.AccountOwnerResponse;
 import com.ject.highfive.ticket.dto.TicketPageCreateRequest;
 import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
 import com.ject.highfive.ticket.dto.TicketPageResponse;
@@ -33,6 +36,7 @@ public class TicketPageService {
   private final TempPermissionChecker tempPermissionChecker;
   private final ConcertSnapshotMapper concertSnapshotMapper;
   private final Clock clock;
+  private final AccountOwnerReader accountOwnerReader;
 
   public TicketPageCreateResponse create(
       Long concertId, Long userId, TicketPageCreateRequest request) {
@@ -107,11 +111,13 @@ public class TicketPageService {
     // 보기는 참여 팀 멤버 모두 (#34)
     tempPermissionChecker.findParticipantBandIds(concertId, userId);
     TicketPage page = activePage(concertId);
+    Long ownerUserId = accountOwnerReader.resolveOwnerUserId(page, concert.getHostBandId());
     return TicketPageResponse.of(
         page,
         concertSnapshotMapper.read(page.getConcertSnapshot()),
         LocalDateTime.now(clock),
-        tempPermissionChecker.isLeader(userId, concert.getHostBandId()));
+        tempPermissionChecker.isLeader(userId, concert.getHostBandId()),
+        accountOwnerReader.summary(concertId, ownerUserId));
   }
 
   // 기본값은 공연 시작. 공연 시작 이후나 지난 시각은 고를 수 없다 (#32)
@@ -127,6 +133,31 @@ public class TicketPageService {
       throw new BusinessException(TicketErrorCode.CANCEL_DEADLINE_PAST);
     }
     return requested;
+  }
+
+  // 계좌 주인 변경 시트는 주최 대표자만 연다 (#44)
+  @Transactional(readOnly = true)
+  public AccountOwnerCandidatesResponse getAccountOwnerCandidates(Long concertId, Long userId) {
+    Concert concert =
+        concertRepository
+            .findWithoutLockByIdAndDeletedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    tempPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    TicketPage page = activePage(concertId);
+    return accountOwnerReader.candidates(
+        concertId, accountOwnerReader.resolveOwnerUserId(page, concert.getHostBandId()));
+  }
+
+  // 계좌 주인 지정은 주최 대표자만, 참여 팀 멤버 중 1명 (#44). 다른 팀 멤버도 고를 수 있다
+  public AccountOwnerResponse changeAccountOwner(
+      Long concertId, Long userId, AccountOwnerChangeRequest request) {
+    TicketPage page = managedPage(concertId, userId);
+    if (accountOwnerReader.participantBandIds(concertId, request.userId()).isEmpty()) {
+      throw new BusinessException(TicketErrorCode.NOT_PARTICIPANT_MEMBER);
+    }
+    page.changeAccountOwner(request.userId());
+    // TODO: 지정된 사람에게 "OO공연 계좌주인으로 지정되었어요" 알림 (알림 기능이 생기면, #44)
+    return accountOwnerReader.summary(concertId, request.userId());
   }
 
   // 링크에 들어가는 값. 32자 랜덤이라 추측하기 어렵다
