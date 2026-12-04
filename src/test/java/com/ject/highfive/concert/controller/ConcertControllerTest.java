@@ -19,6 +19,7 @@ import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.dto.ConcertCreateResponse;
 import com.ject.highfive.concert.dto.ConcertDetailResponse;
 import com.ject.highfive.concert.dto.ConcertUpdateRequest;
+import com.ject.highfive.concert.dto.LineupReorderRequest;
 import com.ject.highfive.concert.dto.LineupResponse;
 import com.ject.highfive.concert.entity.ConcertStatus;
 import com.ject.highfive.concert.entity.Genre;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -477,5 +479,89 @@ class ConcertControllerTest {
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("AUTH_001"));
     verifyNoInteractions(concertQueryService);
+  }
+
+  // ----- 라인업 순서 변경 (JECT-233) -----
+
+  private ResultActions putLineup(String concertId, String body) throws Exception {
+    return mockMvc.perform(
+        put(URL + "/" + concertId + "/lineup")
+            .header(HttpHeaders.AUTHORIZATION, bearer())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body));
+  }
+
+  @Test
+  @DisplayName("순서 변경에 성공하면 200과 빈 data를 돌려주고, 공연 ID·사용자 ID·밴드 순서를 넘긴다")
+  void reorderLineupReturns200() throws Exception {
+    putLineup("12", "{\"bandIds\": [7, 3, 12]}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value(200))
+        .andExpect(jsonPath("$.code").value("COMMON_000"))
+        .andExpect(jsonPath("$.data").isMap())
+        .andExpect(jsonPath("$.data").isEmpty());
+
+    ArgumentCaptor<LineupReorderRequest> captor =
+        ArgumentCaptor.forClass(LineupReorderRequest.class);
+    verify(concertService).reorderLineup(eq(12L), eq(7L), captor.capture());
+    assertThat(captor.getValue().bandIds()).containsExactly(7L, 3L, 12L);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"{}", "{\"bandIds\": null}", "{\"bandIds\": []}", "{\"bandIds\": [3, null]}"})
+  @DisplayName("bandIds가 없거나 비었거나 null 원소가 있으면 COMMON_004이고 서비스를 부르지 않는다")
+  void reorderLineupInvalidBodyRejected(String body) throws Exception {
+    putLineup("12", body)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+    verifyNoInteractions(concertService);
+  }
+
+  @Test
+  @DisplayName("순서 변경 서비스의 업무 오류는 그 코드와 상태로 내려간다")
+  void reorderLineupBusinessErrorPassesThrough() throws Exception {
+    willThrow(new BusinessException(ConcertErrorCode.LINEUP_CHANGED))
+        .given(concertService)
+        .reorderLineup(eq(12L), eq(7L), any());
+
+    putLineup("12", "{\"bandIds\": [3]}")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.status").value(409))
+        .andExpect(jsonPath("$.code").value("CONCERT_014"));
+  }
+
+  @Test
+  @DisplayName("참여 팀 멤버가 아니면 403 AUTH_005다")
+  void reorderLineupForbiddenPassesThrough() throws Exception {
+    willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
+        .given(concertService)
+        .reorderLineup(eq(12L), eq(7L), any());
+
+    putLineup("12", "{\"bandIds\": [3]}")
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("AUTH_005"));
+  }
+
+  @Test
+  @DisplayName("순서 변경 경로의 공연 ID가 숫자가 아니면 400 COMMON_004")
+  void reorderLineupNonNumericConcertIdIsBadRequest() throws Exception {
+    putLineup("abc", "{\"bandIds\": [3]}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+    verifyNoInteractions(concertService);
+  }
+
+  @Test
+  @DisplayName("토큰 없이 순서를 바꾸면 401 AUTH_001이다")
+  void reorderLineupWithoutTokenIsUnauthorized() throws Exception {
+    mockMvc
+        .perform(
+            put(URL + "/12/lineup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"bandIds\": [3]}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_001"));
+    verifyNoInteractions(concertService);
   }
 }

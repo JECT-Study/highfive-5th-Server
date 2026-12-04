@@ -4,6 +4,7 @@ import com.ject.highfive.concert.dto.ConcertCreateRequest;
 import com.ject.highfive.concert.dto.ConcertCreateResponse;
 import com.ject.highfive.concert.dto.ConcertDetailResponse;
 import com.ject.highfive.concert.dto.ConcertUpdateRequest;
+import com.ject.highfive.concert.dto.LineupReorderRequest;
 import com.ject.highfive.concert.dto.LineupResponse;
 import com.ject.highfive.concert.service.ConcertQueryService;
 import com.ject.highfive.concert.service.ConcertService;
@@ -99,6 +100,24 @@ public class ConcertController {
       @AuthenticationPrincipal Long userId,
       @RequestBody @Valid ConcertUpdateRequest request) {
     concertService.update(concertId, userId, request);
+    return ApiResponse.success();
+  }
+
+  @Operation(
+      summary = "라인업 공연 순서 변경",
+      description =
+          "참여 팀 멤버가 라인업 카드를 끌어 놓은 결과를 보낸다. 지금 참여 중인 밴드 전부(주최 팀 포함)를 "
+              + "새 공연 순서대로 보내면 서버가 1부터 번호를 다시 매긴다. 참여 중인 밴드는 라인업 조회가 "
+              + "보여 주는 밴드와 같다(삭제된 밴드의 팀 제외).\n\n"
+              + "에러: COMMON_004(bandIds 없음·빈 목록·null 원소·같은 밴드 중복, 숫자가 아닌 공연 ID), "
+              + "CONCERT_001(공연 없음), AUTH_005(참여 팀 멤버가 아님), "
+              + "CONCERT_014(보낸 목록이 참여 중인 밴드와 다름. 라인업 조회를 다시 부른 뒤 바꾼다)")
+  @PutMapping("/{concertId}/lineup")
+  public ApiResponse<Map<String, Object>> reorderLineup(
+      @Parameter(description = "공연 ID") @PathVariable Long concertId,
+      @AuthenticationPrincipal Long userId,
+      @RequestBody @Valid LineupReorderRequest request) {
+    concertService.reorderLineup(concertId, userId, request);
     return ApiResponse.success();
   }
 }
