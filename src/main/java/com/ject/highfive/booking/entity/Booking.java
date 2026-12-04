@@ -1,0 +1,125 @@
+package com.ject.highfive.booking.entity;
+
+import com.ject.highfive.global.common.entity.BaseTimeEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.LocalDateTime;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@Getter
+@Entity
+@Table(name = "bookings")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Booking extends BaseTimeEntity {
+
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+
+  @Column(name = "ticket_page_id", nullable = false)
+  private Long ticketPageId;
+
+  @Column(name = "name", nullable = false, length = 20)
+  private String name;
+
+  // 숫자만 (01012345678)
+  @Column(name = "phone", nullable = false, length = 11)
+  private String phone;
+
+  @Column(name = "password_hash", nullable = false, length = 60)
+  private String passwordHash;
+
+  @Column(name = "depositor_name", nullable = false, length = 20)
+  private String depositorName;
+
+  @Column(name = "quantity", nullable = false)
+  private int quantity;
+
+  // 신청 당시 가격 x 수량. 무료 공연은 0
+  @Column(name = "amount", nullable = false)
+  private int amount;
+
+  // null이면 초대 밴드 "선택 안함"
+  @Column(name = "invited_band_id")
+  private Long invitedBandId;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "pay_type", nullable = false, length = 10)
+  private BookingPayType payType;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "status", nullable = false, length = 20)
+  private BookingStatus status;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "cancel_state", length = 30)
+  private BookingCancelState cancelState;
+
+  @Column(name = "privacy_agreed_at", nullable = false)
+  private LocalDateTime privacyAgreedAt;
+
+  @Column(name = "paid_at")
+  private LocalDateTime paidAt;
+
+  @Column(name = "paid_by")
+  private Long paidBy;
+
+  @Column(name = "canceled_at")
+  private LocalDateTime canceledAt;
+
+  // 처음 상태: 무료 공연은 바로 입금 완료(#37), 현장 결제는 현장(#48), 그 밖에는 입금 대기
+  @Builder
+  private Booking(
+      Long ticketPageId,
+      String name,
+      String phone,
+      String passwordHash,
+      String depositorName,
+      int quantity,
+      Integer price,
+      Long invitedBandId,
+      BookingPayType payType,
+      LocalDateTime appliedAt) {
+    this.ticketPageId = ticketPageId;
+    this.name = name;
+    this.phone = phone;
+    this.passwordHash = passwordHash;
+    this.depositorName = depositorName;
+    this.quantity = quantity;
+    this.invitedBandId = invitedBandId;
+    this.privacyAgreedAt = appliedAt;
+
+    boolean free = price == null;
+    this.amount = free ? 0 : price * quantity;
+    this.payType = free ? BookingPayType.ONLINE : payType;
+    if (free) {
+      this.status = BookingStatus.PAID;
+      this.paidAt = appliedAt;
+    } else if (payType == BookingPayType.ONSITE) {
+      this.status = BookingStatus.ONSITE;
+    } else {
+      this.status = BookingStatus.PAYMENT_PENDING;
+    }
+  }
+
+  // 취소되지 않은 신청. 같은 번호의 중복 신청 판단과 판매 수량 계산에 쓴다
+  public boolean isActive() {
+    return status != BookingStatus.CANCELED;
+  }
+
+  // QR을 가진 상태 (#38, #45)
+  public boolean hasTickets() {
+    return status == BookingStatus.PAID
+        || status == BookingStatus.ONSITE
+        || status == BookingStatus.ENTERED;
+  }
+}
