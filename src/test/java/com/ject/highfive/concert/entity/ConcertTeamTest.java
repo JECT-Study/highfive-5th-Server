@@ -117,4 +117,18 @@ class ConcertTeamTest {
     assertThat(concertTeamRepository.findById(saved.getId()).orElseThrow().getStatus())
         .isEqualTo(ConcertTeamStatus.KICKED);
   }
+
+  @Test
+  @DisplayName("공연 순서를 바꾸면 저장된 번호가 바뀐다. 번호가 없던 팀도 번호를 받는다")
+  void changeLineupOrder() {
+    ConcertTeam saved = concertTeamRepository.saveAndFlush(team(savedConcert(), guest1, null));
+    em.clear();
+
+    concertTeamRepository.findById(saved.getId()).orElseThrow().changeLineupOrder(2);
+    em.flush();
+    em.clear();
+
+    assertThat(concertTeamRepository.findById(saved.getId()).orElseThrow().getLineupOrder())
+        .isEqualTo(2);
+  }
 }

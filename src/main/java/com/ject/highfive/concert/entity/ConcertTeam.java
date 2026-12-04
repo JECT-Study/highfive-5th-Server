@@ -66,4 +66,8 @@ public class ConcertTeam extends BaseTimeEntity {
   public void rejoin() {
     this.status = ConcertTeamStatus.JOINED;
   }
+
+  public void changeLineupOrder(int order) {
+    this.lineupOrder = order;
+  }
 }
