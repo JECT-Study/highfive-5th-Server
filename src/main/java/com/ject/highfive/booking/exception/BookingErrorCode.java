@@ -17,7 +17,10 @@ public enum BookingErrorCode implements ErrorCode {
   LOOKUP_FAILED(HttpStatus.BAD_REQUEST, "BOOKING_007", "휴대폰 번호 또는 비밀번호가 맞지 않아요."),
   CANNOT_CANCEL(HttpStatus.CONFLICT, "BOOKING_008", "이미 입장했거나 취소한 티켓이에요."),
   CANCEL_DEADLINE_PASSED(HttpStatus.CONFLICT, "BOOKING_009", "취소 마감일이 지났어요. 주최자에게 문의하세요."),
-  NOT_PAYMENT_PENDING(HttpStatus.CONFLICT, "BOOKING_010", "입금 대기 상태인 신청만 입금 확인할 수 있어요.");
+  NOT_PAYMENT_PENDING(HttpStatus.CONFLICT, "BOOKING_010", "입금 대기 상태인 신청만 입금 확인할 수 있어요."),
+  NOT_PAID(HttpStatus.CONFLICT, "BOOKING_011", "입금 확인 상태에서만 확인 취소할 수 있어요."),
+  ALREADY_ENTERED(HttpStatus.CONFLICT, "BOOKING_012", "입장한 신청은 되돌릴 수 없어요."),
+  NOT_CANCEL_PENDING(HttpStatus.CONFLICT, "BOOKING_013", "처리할 취소 건이 아니에요. 취소 완료는 되돌릴 수 없어요.");
 
   private final HttpStatus status;
   private final String code;

@@ -33,7 +33,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 티켓관리 탭의 관객 명단(#40)과 입금 확인(#41). 보기는 참여 팀 멤버 모두, 입금 확인은 계좌 주인만
+// 티켓관리 탭의 관객 명단(#40), 입금 확인(#41), 확인 취소·취소 완료 처리(#42).
+// 보기는 참여 팀 멤버 모두, 입금·취소 처리는 계좌 주인만
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
@@ -42,10 +43,10 @@ public class BookingManageService {
   private final ConcertRepository concertRepository;
   private final TicketPageRepository ticketPageRepository;
   private final BookingRepository bookingRepository;
+  private final TicketRepository ticketRepository;
   private final TempPermissionChecker tempPermissionChecker;
   private final AccountOwnerReader accountOwnerReader;
   private final ConcertSnapshotMapper concertSnapshotMapper;
-  private final TicketRepository ticketRepository;
   private final Clock clock;
 
   public BookingListResponse list(
@@ -75,6 +76,73 @@ public class BookingManageService {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
     }
     return BookingPhoneResponse.from(pageBooking(page, bookingId));
+  }
+
+  // 온라인 입금 확인은 계좌 주인만, 입금 대기 건만 (#41). 일괄 확인은 하나라도 안 되면 전부 거절한다
+  @Transactional
+  public BookingConfirmResponse confirm(
+      Long concertId, Long userId, BookingConfirmRequest request) {
+    TicketPage page = ownerLockedPage(concertId, userId);
+    List<Booking> bookings = pageBookings(page, request.bookingIds());
+    if (bookings.stream()
+        .anyMatch(booking -> booking.getStatus() != BookingStatus.PAYMENT_PENDING)) {
+      throw new BusinessException(BookingErrorCode.NOT_PAYMENT_PENDING);
+    }
+    LocalDateTime now = LocalDateTime.now(clock);
+    for (Booking booking : bookings) {
+      booking.confirmPayment(userId, now);
+      issueTickets(booking);
+    }
+    return new BookingConfirmResponse(bookings.size());
+  }
+
+  // 확인 취소 (#42): 입금 확인된 유료 건만. 1매라도 입장했으면 되돌릴 수 없다. QR은 지운다
+  @Transactional
+  public void revertPayment(Long concertId, Long userId, Long bookingId) {
+    TicketPage page = ownerLockedPage(concertId, userId);
+    Booking booking = pageBooking(page, bookingId);
+    // 무료 공연은 입금 확인을 거치지 않아 되돌릴 것이 없다
+    if (!booking.isRefundable()) {
+      throw new BusinessException(BookingErrorCode.NOT_PAID);
+    }
+    List<Ticket> tickets = ticketRepository.findByBookingIdOrderByIdAsc(booking.getId());
+    if (tickets.stream().anyMatch(Ticket::isEntered)) {
+      throw new BusinessException(BookingErrorCode.ALREADY_ENTERED);
+    }
+    ticketRepository.deleteAll(tickets);
+    booking.revertPayment();
+  }
+
+  // 환불 필요·입금 확인 필요 → 취소 완료 (#42). 되돌릴 수 없다
+  @Transactional
+  public void completeCancel(Long concertId, Long userId, Long bookingId) {
+    TicketPage page = ownerLockedPage(concertId, userId);
+    Booking booking = pageBooking(page, bookingId);
+    if (!booking.needsCancelProcessing()) {
+      throw new BusinessException(BookingErrorCode.NOT_CANCEL_PENDING);
+    }
+    booking.completeCancel(userId, LocalDateTime.now(clock));
+  }
+
+  // 입금 확인·확인 취소·처리 상태 변경은 계좌 주인만 (#41, #42).
+  // 관객 신청·취소와 같은 신청을 동시에 바꾸지 않게 페이지 행에 락을 건다
+  private TicketPage ownerLockedPage(Long concertId, Long userId) {
+    Concert concert = concert(concertId);
+    tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    TicketPage page =
+        ticketPageRepository
+            .findForUpdateByConcertIdAndDeactivatedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_PAGE_NOT_FOUND));
+    requireAccountOwner(page, concert, userId);
+    return page;
+  }
+
+  // 계좌 주인이 바뀌면 이전 계좌 주인은 바로 못 한다 (#44). 읽을 때 정하는 계좌 주인과 비교한다
+  private void requireAccountOwner(TicketPage page, Concert concert, Long userId) {
+    Long ownerUserId = accountOwnerReader.resolveOwnerUserId(page, concert.getHostBandId());
+    if (!userId.equals(ownerUserId)) {
+      throw new BusinessException(AuthErrorCode.FORBIDDEN);
+    }
   }
 
   private boolean canViewPhone(Long userId, Set<Long> myBandIds, Long ownerUserId) {
@@ -110,52 +178,6 @@ public class BookingManageService {
         .orElseThrow(() -> new BusinessException(BookingErrorCode.BOOKING_NOT_FOUND));
   }
 
-  private Concert concert(Long concertId) {
-    return concertRepository
-        .findWithoutLockByIdAndDeletedAtIsNull(concertId)
-        .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-  }
-
-  private TicketPage activePage(Long concertId) {
-    return ticketPageRepository
-        .findByConcertIdAndDeactivatedAtIsNull(concertId)
-        .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_PAGE_NOT_FOUND));
-  }
-
-  // 온라인 입금 확인은 계좌 주인만, 입금 대기 건만 (#41). 일괄 확인은 하나라도 안 되면 전부 거절한다
-  @Transactional
-  public BookingConfirmResponse confirm(
-      Long concertId, Long userId, BookingConfirmRequest request) {
-    Concert concert = concert(concertId);
-    tempPermissionChecker.findParticipantBandIds(concertId, userId);
-    // 관객 취소(#42)와 같은 신청을 동시에 바꾸지 않게 페이지 행 락
-    TicketPage page =
-        ticketPageRepository
-            .findForUpdateByConcertIdAndDeactivatedAtIsNull(concertId)
-            .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_PAGE_NOT_FOUND));
-    requireAccountOwner(page, concert, userId);
-
-    List<Booking> bookings = pageBookings(page, request.bookingIds());
-    if (bookings.stream()
-        .anyMatch(booking -> booking.getStatus() != BookingStatus.PAYMENT_PENDING)) {
-      throw new BusinessException(BookingErrorCode.NOT_PAYMENT_PENDING);
-    }
-    LocalDateTime now = LocalDateTime.now(clock);
-    for (Booking booking : bookings) {
-      booking.confirmPayment(userId, now);
-      issueTickets(booking);
-    }
-    return new BookingConfirmResponse(bookings.size());
-  }
-
-  // 계좌 주인이 바뀌면 이전 계좌 주인은 바로 못 한다 (#44). 읽을 때 정하는 계좌 주인과 비교한다
-  private void requireAccountOwner(TicketPage page, Concert concert, Long userId) {
-    Long ownerUserId = accountOwnerReader.resolveOwnerUserId(page, concert.getHostBandId());
-    if (!userId.equals(ownerUserId)) {
-      throw new BusinessException(AuthErrorCode.FORBIDDEN);
-    }
-  }
-
   // 중복 id는 한 번만. 없는 id나 다른 공연의 신청이 섞이면 404
   private List<Booking> pageBookings(TicketPage page, List<Long> bookingIds) {
     List<Long> ids = bookingIds.stream().distinct().toList();
@@ -175,5 +197,17 @@ public class BookingManageService {
     for (int i = 0; i < booking.getQuantity(); i++) {
       ticketRepository.save(Ticket.issue(booking.getId()));
     }
+  }
+
+  private Concert concert(Long concertId) {
+    return concertRepository
+        .findWithoutLockByIdAndDeletedAtIsNull(concertId)
+        .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+  }
+
+  private TicketPage activePage(Long concertId) {
+    return ticketPageRepository
+        .findByConcertIdAndDeactivatedAtIsNull(concertId)
+        .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_PAGE_NOT_FOUND));
   }
 }

@@ -12,6 +12,7 @@ import com.ject.highfive.booking.dto.BookingConfirmRequest;
 import com.ject.highfive.booking.dto.BookingConfirmResponse;
 import com.ject.highfive.booking.dto.BookingListResponse;
 import com.ject.highfive.booking.entity.Booking;
+import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.entity.BookingPayType;
 import com.ject.highfive.booking.entity.BookingStatus;
 import com.ject.highfive.booking.entity.Ticket;
@@ -220,5 +221,89 @@ class BookingManageServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(BookingErrorCode.BOOKING_NOT_FOUND);
+  }
+
+  private Booking paidBooking() {
+    Booking booking = booking(null);
+    booking.confirmPayment(USER_ID, LocalDateTime.of(2026, 1, 10, 13, 0));
+    return booking;
+  }
+
+  private Ticket enteredTicket() {
+    Ticket ticket = Ticket.issue(1L);
+    ReflectionTestUtils.setField(ticket, "enteredAt", LocalDateTime.of(2026, 2, 1, 18, 30));
+    return ticket;
+  }
+
+  @Test
+  @DisplayName("확인 취소하면 입금 대기로 돌아가고 QR을 지운다")
+  void revertsPayment() {
+    givenLockedPage(USER_ID);
+    Booking booking = paidBooking();
+    given(bookingRepository.findById(5L)).willReturn(Optional.of(booking));
+    List<Ticket> tickets = List.of(Ticket.issue(1L), Ticket.issue(1L));
+    given(ticketRepository.findByBookingIdOrderByIdAsc(any())).willReturn(tickets);
+
+    service.revertPayment(CONCERT_ID, USER_ID, 5L);
+
+    assertThat(booking.getStatus()).isEqualTo(BookingStatus.PAYMENT_PENDING);
+    verify(ticketRepository).deleteAll(tickets);
+  }
+
+  @Test
+  @DisplayName("입금 대기 건은 확인 취소할 수 없다")
+  void cannotRevertPending() {
+    givenLockedPage(USER_ID);
+    given(bookingRepository.findById(5L)).willReturn(Optional.of(booking(null)));
+
+    assertThatThrownBy(() -> service.revertPayment(CONCERT_ID, USER_ID, 5L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.NOT_PAID);
+  }
+
+  @Test
+  @DisplayName("1매라도 입장했으면 확인 취소할 수 없다")
+  void cannotRevertEntered() {
+    givenLockedPage(USER_ID);
+    Booking booking = paidBooking();
+    given(bookingRepository.findById(5L)).willReturn(Optional.of(booking));
+    given(ticketRepository.findByBookingIdOrderByIdAsc(any()))
+        .willReturn(List.of(enteredTicket(), Ticket.issue(1L)));
+
+    assertThatThrownBy(() -> service.revertPayment(CONCERT_ID, USER_ID, 5L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.ALREADY_ENTERED);
+    assertThat(booking.getStatus()).isEqualTo(BookingStatus.PAID);
+  }
+
+  @Test
+  @DisplayName("환불 필요 건을 취소 완료로 바꾼다")
+  void completesCancel() {
+    givenLockedPage(USER_ID);
+    Booking booking = paidBooking();
+    booking.cancel(LocalDateTime.of(2026, 1, 10, 14, 0));
+    given(bookingRepository.findById(5L)).willReturn(Optional.of(booking));
+
+    service.completeCancel(CONCERT_ID, USER_ID, 5L);
+
+    assertThat(booking.getCancelState()).isEqualTo(BookingCancelState.CANCEL_DONE);
+    assertThat(booking.getCancelDoneBy()).isEqualTo(USER_ID);
+  }
+
+  @Test
+  @DisplayName("취소 완료는 되돌리거나 다시 처리할 수 없다")
+  void cannotCompleteTwice() {
+    givenLockedPage(USER_ID);
+    Booking booking = booking(null);
+    booking.cancel(LocalDateTime.of(2026, 1, 10, 14, 0));
+    booking.completeCancel(USER_ID, LocalDateTime.of(2026, 1, 10, 15, 0));
+    given(bookingRepository.findById(5L)).willReturn(Optional.of(booking));
+
+    assertThatThrownBy(() -> service.completeCancel(CONCERT_ID, USER_ID, 5L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.NOT_CANCEL_PENDING);
   }
 }

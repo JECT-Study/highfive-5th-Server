@@ -105,4 +105,32 @@ class BookingTest {
     assertThat(booking.getPaidAt()).isEqualTo(NOW);
     assertThat(booking.hasTickets()).isTrue();
   }
+
+  @Test
+  @DisplayName("확인 취소하면 입금 대기로 돌아가고 입금 처리 기록을 비운다")
+  void revertsPayment() {
+    Booking booking = booking(15000, BookingPayType.ONLINE);
+    booking.confirmPayment(7L, NOW);
+
+    booking.revertPayment();
+
+    assertThat(booking.getStatus()).isEqualTo(BookingStatus.PAYMENT_PENDING);
+    assertThat(booking.getPaidAt()).isNull();
+    assertThat(booking.getPaidBy()).isNull();
+  }
+
+  @Test
+  @DisplayName("취소 완료로 바꾸면 처리한 사람과 시각을 남기고 더는 처리할 건이 아니다")
+  void completesCancel() {
+    Booking booking = booking(15000, BookingPayType.ONLINE);
+    booking.cancel(NOW);
+    assertThat(booking.needsCancelProcessing()).isTrue();
+
+    booking.completeCancel(7L, NOW);
+
+    assertThat(booking.getCancelState()).isEqualTo(BookingCancelState.CANCEL_DONE);
+    assertThat(booking.getCancelDoneBy()).isEqualTo(7L);
+    assertThat(booking.getCancelDoneAt()).isEqualTo(NOW);
+    assertThat(booking.needsCancelProcessing()).isFalse();
+  }
 }

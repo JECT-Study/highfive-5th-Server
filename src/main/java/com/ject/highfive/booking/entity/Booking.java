@@ -76,6 +76,12 @@ public class Booking extends BaseTimeEntity {
   @Column(name = "canceled_at")
   private LocalDateTime canceledAt;
 
+  @Column(name = "cancel_done_at")
+  private LocalDateTime cancelDoneAt;
+
+  @Column(name = "cancel_done_by")
+  private Long cancelDoneBy;
+
   // 처음 상태: 무료 공연은 바로 입금 완료(#37), 현장 결제는 현장(#48), 그 밖에는 입금 대기
   @Builder
   private Booking(
@@ -151,5 +157,26 @@ public class Booking extends BaseTimeEntity {
     this.status = BookingStatus.PAID;
     this.paidAt = now;
     this.paidBy = userId;
+  }
+
+  // 확인 취소 (#42): 잘못 처리한 입금 확인을 입금 대기로 되돌린다. 입금 처리 기록도 비운다
+  public void revertPayment() {
+    this.status = BookingStatus.PAYMENT_PENDING;
+    this.paidAt = null;
+    this.paidBy = null;
+  }
+
+  // 처리할 취소 건: 환불 필요, 입금 확인 필요 (#42)
+  public boolean needsCancelProcessing() {
+    return status == BookingStatus.CANCELED
+        && cancelState != null
+        && cancelState != BookingCancelState.CANCEL_DONE;
+  }
+
+  // 처리 상태를 취소 완료로 (#42). 되돌릴 수 없다. 누가 언제 했는지 남긴다
+  public void completeCancel(Long userId, LocalDateTime now) {
+    this.cancelState = BookingCancelState.CANCEL_DONE;
+    this.cancelDoneAt = now;
+    this.cancelDoneBy = userId;
   }
 }

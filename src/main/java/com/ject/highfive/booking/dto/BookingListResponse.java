@@ -40,6 +40,7 @@ public record BookingListResponse(
       @Schema(description = "null이면 '초대 선택 안함'", nullable = true) String invitedBandName,
       @Schema(description = "입금액(가격 x 수량)") int amount,
       LocalDateTime appliedAt,
+      @Schema(description = "입금 완료 일자. 환불 팝업에 쓴다", nullable = true) LocalDateTime paidAt,
       @Schema(description = "신청 경로: ONLINE(온라인), ONSITE(현장)") BookingPayType payType,
       @Schema(description = "취소 일자. 취소 건만", nullable = true) LocalDateTime canceledAt,
       @Schema(
@@ -60,6 +61,7 @@ public record BookingListResponse(
           bandNames.get(booking.getInvitedBandId()),
           booking.getAmount(),
           booking.getCreatedAt(),
+          booking.getPaidAt(),
           booking.getPayType(),
           booking.getCanceledAt(),
           booking.getCancelState());

@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -75,5 +76,35 @@ public class BookingManageController {
       @PathVariable Long concertId,
       @RequestBody @Valid BookingConfirmRequest request) {
     return ApiResponse.success(bookingManageService.confirm(concertId, userId, request));
+  }
+
+  @Operation(
+      summary = "확인 취소",
+      description =
+          "계좌 주인이 잘못 처리한 입금 확인을 입금 대기로 되돌린다. 발급된 QR은 지워진다.\n\n"
+              + "에러: CONCERT_001, AUTH_005(계좌 주인이 아님), TICKET_001, BOOKING_006, "
+              + "BOOKING_011(입금 확인 상태가 아님), BOOKING_012(입장한 신청)")
+  @PostMapping("/{bookingId}/revert-payment")
+  public ApiResponse<Map<String, Object>> revertPayment(
+      @AuthenticationPrincipal Long userId,
+      @PathVariable Long concertId,
+      @PathVariable Long bookingId) {
+    bookingManageService.revertPayment(concertId, userId, bookingId);
+    return ApiResponse.success();
+  }
+
+  @Operation(
+      summary = "취소 건 처리 상태를 취소 완료로",
+      description =
+          "계좌 주인이 환불 필요·입금 확인 필요 태그를 눌러 취소 완료로 바꾼다. 되돌릴 수 없다.\n\n"
+              + "에러: CONCERT_001, AUTH_005(계좌 주인이 아님), TICKET_001, BOOKING_006, "
+              + "BOOKING_013(처리할 취소 건이 아님)")
+  @PostMapping("/{bookingId}/cancel-done")
+  public ApiResponse<Map<String, Object>> completeCancel(
+      @AuthenticationPrincipal Long userId,
+      @PathVariable Long concertId,
+      @PathVariable Long bookingId) {
+    bookingManageService.completeCancel(concertId, userId, bookingId);
+    return ApiResponse.success();
   }
 }
