@@ -6,6 +6,8 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.service.TempPermissionChecker;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.ticket.dto.AccountOwnerCandidatesResponse;
+import com.ject.highfive.ticket.dto.AccountOwnerChangeRequest;
+import com.ject.highfive.ticket.dto.AccountOwnerResponse;
 import com.ject.highfive.ticket.dto.TicketPageCreateRequest;
 import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
 import com.ject.highfive.ticket.dto.TicketPageResponse;
@@ -144,6 +146,18 @@ public class TicketPageService {
     TicketPage page = activePage(concertId);
     return accountOwnerReader.candidates(
         concertId, accountOwnerReader.resolveOwnerUserId(page, concert.getHostBandId()));
+  }
+
+  // 계좌 주인 지정은 주최 대표자만, 참여 팀 멤버 중 1명 (#44). 다른 팀 멤버도 고를 수 있다
+  public AccountOwnerResponse changeAccountOwner(
+      Long concertId, Long userId, AccountOwnerChangeRequest request) {
+    TicketPage page = managedPage(concertId, userId);
+    if (accountOwnerReader.participantBandIds(concertId, request.userId()).isEmpty()) {
+      throw new BusinessException(TicketErrorCode.NOT_PARTICIPANT_MEMBER);
+    }
+    page.changeAccountOwner(request.userId());
+    // TODO: 지정된 사람에게 "OO공연 계좌주인으로 지정되었어요" 알림 (알림 기능이 생기면, #44)
+    return accountOwnerReader.summary(concertId, request.userId());
   }
 
   // 링크에 들어가는 값. 32자 랜덤이라 추측하기 어렵다
