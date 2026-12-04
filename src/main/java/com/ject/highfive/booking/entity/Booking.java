@@ -122,4 +122,9 @@ public class Booking extends BaseTimeEntity {
         || status == BookingStatus.ONSITE
         || status == BookingStatus.ENTERED;
   }
+
+  // 입금 확인된 유료 신청. 관객 취소 버튼이 "취소/환불하기"가 된다 (#38)
+  public boolean isRefundable() {
+    return status == BookingStatus.PAID && amount > 0;
+  }
 }

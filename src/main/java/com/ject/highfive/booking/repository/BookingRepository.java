@@ -3,6 +3,7 @@ package com.ject.highfive.booking.repository;
 import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingStatus;
 import java.util.Collection;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -27,4 +28,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
   long sumQuantityByStatusIn(
       @Param("ticketPageId") Long ticketPageId,
       @Param("statuses") Collection<BookingStatus> statuses);
+
+  // 내 티켓 조회(#38): 이 번호의 가장 최근 신청.
+  // 진행 중인 신청은 번호당 1건뿐이고 그동안 새 신청이 생기지 않아, 있으면 늘 가장 최근 건이다
+  Optional<Booking> findFirstByTicketPageIdAndPhoneOrderByIdDesc(Long ticketPageId, String phone);
 }
