@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ject.highfive.booking.service.BookingService;
 import com.ject.highfive.booking.service.PublicTicketPageService;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.security.SecurityConfig;
@@ -25,6 +26,7 @@ class PublicBookingControllerTest {
 
   @Autowired MockMvc mockMvc;
   @MockitoBean PublicTicketPageService publicTicketPageService;
+  @MockitoBean BookingService bookingService;
 
   @Test
   @DisplayName("로그인 없이 공연 페이지를 조회할 수 있다")

@@ -1,8 +1,10 @@
 package com.ject.highfive.ticket.repository;
 
 import com.ject.highfive.ticket.entity.TicketPage;
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 
 public interface TicketPageRepository extends JpaRepository<TicketPage, Long> {
 
@@ -11,4 +13,8 @@ public interface TicketPageRepository extends JpaRepository<TicketPage, Long> {
 
   // 관객 링크: 다시 만들기 전의 링크로 들어오면 찾지 못한다 (#34)
   Optional<TicketPage> findBySlugAndDeactivatedAtIsNull(String slug);
+
+  // 관객 신청(#35)용. 같은 페이지의 신청을 차례로 처리해 남은 수량·같은 번호 확인이 어긋나지 않게 한다
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  Optional<TicketPage> findForUpdateBySlugAndDeactivatedAtIsNull(String slug);
 }

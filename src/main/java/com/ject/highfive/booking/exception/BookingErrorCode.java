@@ -1,0 +1,20 @@
+package com.ject.highfive.booking.exception;
+
+import com.ject.highfive.global.exception.ErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+@Getter
+@RequiredArgsConstructor
+public enum BookingErrorCode implements ErrorCode {
+  NOT_ACCEPTING(HttpStatus.CONFLICT, "BOOKING_001", "지금은 신청을 받지 않아요."),
+  QUANTITY_EXCEEDED(HttpStatus.CONFLICT, "BOOKING_002", "남은 수량보다 많이 신청할 수 없어요."),
+  ALREADY_BOOKED(HttpStatus.CONFLICT, "BOOKING_003", "이미 이 번호로 신청했어요. 내 티켓 조회에서 확인해 주세요."),
+  PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "BOOKING_004", "비밀번호가 일치하지 않아요. 다시 입력해 주세요."),
+  INVALID_INVITED_BAND(HttpStatus.BAD_REQUEST, "BOOKING_005", "이 공연에 출연하는 밴드가 아니에요.");
+
+  private final HttpStatus status;
+  private final String code;
+  private final String message;
+}
