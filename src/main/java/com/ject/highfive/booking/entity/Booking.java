@@ -145,4 +145,11 @@ public class Booking extends BaseTimeEntity {
     }
     return BookingCancelState.CANCEL_DONE;
   }
+
+  // 입금 확인 (#41). 입금 대기인지는 서비스에서 확인한다. 누가 언제 처리했는지 남긴다
+  public void confirmPayment(Long userId, LocalDateTime now) {
+    this.status = BookingStatus.PAID;
+    this.paidAt = now;
+    this.paidBy = userId;
+  }
 }

@@ -92,4 +92,17 @@ class BookingTest {
     assertThat(free.getCancelState()).isEqualTo(BookingCancelState.CANCEL_DONE);
     assertThat(onsite.getCancelState()).isEqualTo(BookingCancelState.CANCEL_DONE);
   }
+
+  @Test
+  @DisplayName("입금 확인하면 입금 완료가 되고 처리한 사람과 시각을 남긴다")
+  void confirmsPayment() {
+    Booking booking = booking(15000, BookingPayType.ONLINE);
+
+    booking.confirmPayment(7L, NOW);
+
+    assertThat(booking.getStatus()).isEqualTo(BookingStatus.PAID);
+    assertThat(booking.getPaidBy()).isEqualTo(7L);
+    assertThat(booking.getPaidAt()).isEqualTo(NOW);
+    assertThat(booking.hasTickets()).isTrue();
+  }
 }

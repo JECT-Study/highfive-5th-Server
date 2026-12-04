@@ -4,24 +4,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
+import com.ject.highfive.booking.dto.BookingConfirmRequest;
+import com.ject.highfive.booking.dto.BookingConfirmResponse;
 import com.ject.highfive.booking.dto.BookingListResponse;
 import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingPayType;
 import com.ject.highfive.booking.entity.BookingStatus;
+import com.ject.highfive.booking.entity.Ticket;
+import com.ject.highfive.booking.exception.BookingErrorCode;
 import com.ject.highfive.booking.repository.BookingRepository;
+import com.ject.highfive.booking.repository.TicketRepository;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.service.TempPermissionChecker;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.ConcertFixture;
+import com.ject.highfive.support.TestClock;
 import com.ject.highfive.support.TicketPageFixture;
 import com.ject.highfive.ticket.dto.ConcertSnapshot;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
 import com.ject.highfive.ticket.service.AccountOwnerReader;
 import com.ject.highfive.ticket.service.ConcertSnapshotMapper;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -33,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -51,6 +62,8 @@ class BookingManageServiceTest {
   @Mock AccountOwnerReader accountOwnerReader;
   @Mock ConcertSnapshotMapper concertSnapshotMapper;
   @InjectMocks BookingManageService service;
+  @Mock TicketRepository ticketRepository;
+  @Spy Clock clock = TestClock.fixed();
 
   // 출연 팀은 소음공장(3번)
   private ConcertSnapshot snapshot() {
@@ -134,5 +147,78 @@ class BookingManageServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(AuthErrorCode.FORBIDDEN);
+  }
+
+  // 락으로 페이지를 찾고, 계좌 주인은 ownerId
+  private void givenLockedPage(Long ownerId) {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.concert(HOST_BAND_ID)));
+    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
+    TicketPage page = TicketPageFixture.ticketPage(CONCERT_ID);
+    ReflectionTestUtils.setField(page, "id", 1L);
+    given(ticketPageRepository.findForUpdateByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(page));
+    given(accountOwnerReader.resolveOwnerUserId(any(), any())).willReturn(ownerId);
+  }
+
+  @Test
+  @DisplayName("계좌 주인이 입금 확인하면 입금 완료가 되고 수량만큼 QR을 발급한다")
+  void ownerConfirms() {
+    givenLockedPage(USER_ID);
+    Booking first = booking(null);
+    Booking second = booking(3L);
+    given(bookingRepository.findAllById(List.of(5L, 6L))).willReturn(List.of(first, second));
+
+    BookingConfirmResponse response =
+        service.confirm(CONCERT_ID, USER_ID, new BookingConfirmRequest(List.of(5L, 6L, 5L)));
+
+    assertThat(response.confirmedCount()).isEqualTo(2);
+    assertThat(first.getStatus()).isEqualTo(BookingStatus.PAID);
+    assertThat(first.getPaidBy()).isEqualTo(USER_ID);
+    // 2매씩 2건
+    verify(ticketRepository, times(4)).save(any(Ticket.class));
+  }
+
+  @Test
+  @DisplayName("계좌 주인이 아니면 입금 확인할 수 없다")
+  void nonOwnerCannotConfirm() {
+    givenLockedPage(OWNER_ID);
+
+    assertThatThrownBy(
+            () -> service.confirm(CONCERT_ID, USER_ID, new BookingConfirmRequest(List.of(5L))))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
+  }
+
+  @Test
+  @DisplayName("입금 대기가 아닌 건이 섞이면 전부 거절한다")
+  void rejectsWhenNotPending() {
+    givenLockedPage(USER_ID);
+    Booking pending = booking(null);
+    Booking canceled = booking(null);
+    canceled.cancel(LocalDateTime.of(2026, 1, 10, 13, 0));
+    given(bookingRepository.findAllById(List.of(5L, 6L))).willReturn(List.of(pending, canceled));
+
+    assertThatThrownBy(
+            () -> service.confirm(CONCERT_ID, USER_ID, new BookingConfirmRequest(List.of(5L, 6L))))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.NOT_PAYMENT_PENDING);
+    assertThat(pending.getStatus()).isEqualTo(BookingStatus.PAYMENT_PENDING);
+    verify(ticketRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("없는 신청이나 다른 공연의 신청이 섞이면 BOOKING_006")
+  void rejectsUnknownBooking() {
+    givenLockedPage(USER_ID);
+    given(bookingRepository.findAllById(List.of(5L, 6L))).willReturn(List.of(booking(null)));
+
+    assertThatThrownBy(
+            () -> service.confirm(CONCERT_ID, USER_ID, new BookingConfirmRequest(List.of(5L, 6L))))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.BOOKING_NOT_FOUND);
   }
 }

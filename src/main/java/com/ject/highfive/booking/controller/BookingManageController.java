@@ -1,5 +1,7 @@
 package com.ject.highfive.booking.controller;
 
+import com.ject.highfive.booking.dto.BookingConfirmRequest;
+import com.ject.highfive.booking.dto.BookingConfirmResponse;
 import com.ject.highfive.booking.dto.BookingListResponse;
 import com.ject.highfive.booking.dto.BookingPhoneResponse;
 import com.ject.highfive.booking.entity.BookingStatus;
@@ -8,10 +10,13 @@ import com.ject.highfive.global.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -54,5 +59,21 @@ public class BookingManageController {
       @PathVariable Long concertId,
       @PathVariable Long bookingId) {
     return ApiResponse.success(bookingManageService.getPhone(concertId, userId, bookingId));
+  }
+
+  @Operation(
+      summary = "입금 확인 (단건·일괄)",
+      description =
+          "계좌 주인이 입금 대기 건을 입금 완료로 바꾼다. 확인하면 관객 QR이 수량만큼 발급된다. "
+              + "bookingIds가 1개면 단건, 여러 개면 일괄이고, 하나라도 안 되면 전부 거절한다.\n\n"
+              + "현장 신청 건은 입금 확인 대상이 아니다. 입장하면 확인된다.\n\n"
+              + "에러: COMMON_004(빈 목록), CONCERT_001, AUTH_005(참여 팀 멤버·계좌 주인이 아님), "
+              + "TICKET_001, BOOKING_006(이 공연의 신청이 아님), BOOKING_010(입금 대기가 아님)")
+  @PostMapping("/confirm")
+  public ApiResponse<BookingConfirmResponse> confirm(
+      @AuthenticationPrincipal Long userId,
+      @PathVariable Long concertId,
+      @RequestBody @Valid BookingConfirmRequest request) {
+    return ApiResponse.success(bookingManageService.confirm(concertId, userId, request));
   }
 }
