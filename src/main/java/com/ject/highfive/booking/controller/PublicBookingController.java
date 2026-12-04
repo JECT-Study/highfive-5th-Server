@@ -81,4 +81,22 @@ public class PublicBookingController {
       @RequestBody @Valid MyTicketRequest request) {
     return ApiResponse.success(myTicketService.get(slug, request));
   }
+
+  @Operation(
+      summary = "내 티켓 취소",
+      description =
+          "관객이 번호와 비밀번호로 신청을 취소한다. 수량이 2매 이상이어도 전체를 취소한다.\n\n"
+              + "입금 대기는 '입금 확인 필요', 입금 완료(유료)는 '환불 필요', "
+              + "무료·현장은 '취소 완료'로 관리 화면 취소 필터에 들어간다. "
+              + "취소하면 QR이 꺼지고 남은 수량이 돌아온다.\n\n"
+              + "응답이 PAYMENT_PENDING에서 바뀐 경우 '신청이 취소되었어요, 환불할 금액이 없어요', "
+              + "refund가 IN_PROGRESS면 '티켓이 취소되었어요'와 주최 측 연락처를 보여 준다.\n\n"
+              + "에러: TICKET_001, BOOKING_006, BOOKING_007, "
+              + "BOOKING_008(입장했거나 이미 취소함), BOOKING_009(취소 마감 지남)")
+  @PostMapping("/my-ticket/cancel")
+  public ApiResponse<MyTicketResponse> cancelMyTicket(
+      @Parameter(description = "신청 링크의 slug") @PathVariable String slug,
+      @RequestBody @Valid MyTicketRequest request) {
+    return ApiResponse.success(myTicketService.cancel(slug, request));
+  }
 }

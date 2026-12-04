@@ -71,4 +71,15 @@ class PublicBookingControllerTest {
                 .content("{\"phone\":\"12345\",\"password\":\"1234\"}"))
         .andExpect(status().isBadRequest());
   }
+
+  @Test
+  @DisplayName("로그인 없이 내 티켓을 취소할 수 있다")
+  void cancelsMyTicketWithoutLogin() throws Exception {
+    mockMvc
+        .perform(
+            post(URL + "/my-ticket/cancel", "abc")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phone\":\"010-1234-5678\",\"password\":\"1234\"}"))
+        .andExpect(status().isOk());
+  }
 }

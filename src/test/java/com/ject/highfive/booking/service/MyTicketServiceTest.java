@@ -10,6 +10,7 @@ import com.ject.highfive.booking.dto.MyTicketCancelAction;
 import com.ject.highfive.booking.dto.MyTicketRequest;
 import com.ject.highfive.booking.dto.MyTicketResponse;
 import com.ject.highfive.booking.entity.Booking;
+import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.entity.BookingStatus;
 import com.ject.highfive.booking.entity.Ticket;
 import com.ject.highfive.booking.exception.BookingErrorCode;
@@ -177,5 +178,82 @@ class MyTicketServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(BookingErrorCode.LOOKUP_FAILED);
+  }
+
+  private void givenLockedFound(TicketPage page, Booking booking, List<Ticket> tickets) {
+    given(ticketPageRepository.findForUpdateBySlugAndDeactivatedAtIsNull(SLUG))
+        .willReturn(Optional.of(page));
+    given(bookingRepository.findFirstByTicketPageIdAndPhoneOrderByIdDesc(any(), eq(PHONE)))
+        .willReturn(Optional.of(booking));
+    given(passwordEncoder.matches("1234", BookingFixture.PASSWORD_HASH)).willReturn(true);
+    given(ticketRepository.findByBookingIdOrderByIdAsc(any())).willReturn(tickets);
+  }
+
+  @Test
+  @DisplayName("입금 대기 신청을 취소하면 입금 확인 필요가 된다")
+  void cancelsPending() {
+    Booking booking = BookingFixture.booking(1L, PHONE);
+    givenLockedFound(TicketPageFixture.ticketPage(1L), booking, List.of());
+    given(concertSnapshotMapper.read(any())).willReturn(snapshot());
+
+    MyTicketResponse response = service.cancel(SLUG, REQUEST);
+
+    assertThat(response.status()).isEqualTo(BookingStatus.CANCELED);
+    assertThat(booking.getCancelState()).isEqualTo(BookingCancelState.PAYMENT_CHECK_NEEDED);
+    assertThat(response.refund()).isNull();
+  }
+
+  @Test
+  @DisplayName("입금 완료 신청을 취소하면 QR이 꺼지고 환불 처리 중이 된다")
+  void cancelsPaid() {
+    givenLockedFound(TicketPageFixture.ticketPage(1L), paidBooking(), List.of(Ticket.issue(1L)));
+    given(concertSnapshotMapper.read(any())).willReturn(snapshot());
+
+    MyTicketResponse response = service.cancel(SLUG, REQUEST);
+
+    assertThat(response.tickets()).isEmpty();
+    assertThat(response.refund()).isEqualTo(MyTicketResponse.Refund.IN_PROGRESS);
+    assertThat(response.cancelAction()).isEqualTo(MyTicketCancelAction.NONE);
+  }
+
+  @Test
+  @DisplayName("1매라도 입장했으면 BOOKING_008")
+  void cannotCancelEntered() {
+    Booking booking = paidBooking();
+    givenLockedFound(TicketPageFixture.ticketPage(1L), booking, List.of(enteredTicket()));
+
+    assertThatThrownBy(() -> service.cancel(SLUG, REQUEST))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.CANNOT_CANCEL);
+    assertThat(booking.getStatus()).isEqualTo(BookingStatus.PAID);
+  }
+
+  @Test
+  @DisplayName("이미 취소한 신청은 BOOKING_008")
+  void cannotCancelTwice() {
+    Booking booking = BookingFixture.booking(1L, PHONE);
+    booking.cancel(LocalDateTime.of(2026, 1, 9, 12, 0));
+    givenLockedFound(TicketPageFixture.ticketPage(1L), booking, List.of());
+
+    assertThatThrownBy(() -> service.cancel(SLUG, REQUEST))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.CANNOT_CANCEL);
+  }
+
+  @Test
+  @DisplayName("취소 마감이 지났으면 BOOKING_009")
+  void cannotCancelAfterDeadline() {
+    TicketPage page = TicketPageFixture.ticketPage(1L);
+    ReflectionTestUtils.setField(page, "cancelDeadline", LocalDateTime.of(2026, 1, 1, 0, 0));
+    Booking booking = BookingFixture.booking(1L, PHONE);
+    givenLockedFound(page, booking, List.of());
+
+    assertThatThrownBy(() -> service.cancel(SLUG, REQUEST))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.CANCEL_DEADLINE_PASSED);
+    assertThat(booking.getStatus()).isEqualTo(BookingStatus.PAYMENT_PENDING);
   }
 }
