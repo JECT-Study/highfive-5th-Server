@@ -8,6 +8,7 @@ import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.dto.ConcertUpdateRequest;
+import com.ject.highfive.concert.dto.LineupReorderRequest;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.Genre;
@@ -53,6 +54,7 @@ class ConcertServiceConcurrencyTest {
   private User user;
   private Band band;
   private BandMember member;
+  private Band guestBand;
 
   // 같은 컨테이너를 쓰는 다른 테스트의 회원·밴드는 남겨 두고 이 테스트가 만든 것만 지운다
   @AfterEach
@@ -64,6 +66,9 @@ class ConcertServiceConcurrencyTest {
     }
     if (band != null) {
       bandRepository.delete(band);
+    }
+    if (guestBand != null) {
+      bandRepository.delete(guestBand);
     }
     if (user != null) {
       userRepository.delete(user);
@@ -152,6 +157,71 @@ class ConcertServiceConcurrencyTest {
     Concert result = concertRepository.findById(concertId).orElseThrow();
     assertThat(result.getTitle()).isEqualTo("먼저 고친 제목");
     assertThat(result.getVersion()).isEqualTo(1L);
+  }
+
+  @Test
+  @DisplayName("팀 합류가 끝나기 전에 보낸 순서 변경은 기다렸다가 합류 뒤의 목록과 비교해 CONCERT_014를 받는다")
+  void reorderWaitsForConcurrentJoinThenConflicts() throws Exception {
+    user = userRepository.saveAndFlush(User.signUp());
+    band = bandRepository.saveAndFlush(BandFixture.band());
+    guestBand = bandRepository.saveAndFlush(BandFixture.band());
+    member = bandMemberRepository.saveAndFlush(BandMember.leader(band, user, LocalDateTime.now()));
+    Concert saved = concertRepository.saveAndFlush(ConcertFixture.concert(band.getId()));
+    concertTeamRepository.saveAndFlush(
+        ConcertTeam.builder().concert(saved).bandId(band.getId()).lineupOrder(1).build());
+    final Long userId = user.getId();
+    final Long hostBandId = band.getId();
+    final Long guestBandId = guestBand.getId();
+    Long concertId = saved.getId();
+    CountDownLatch joinLocked = new CountDownLatch(1);
+    CountDownLatch releaseJoin = new CountDownLatch(1);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    try {
+      // A: 공연 행을 잠그고 게스트 팀을 합류시킨 뒤, 커밋하지 않고 멈춰 있는다
+      final Future<?> join =
+          executor.submit(
+              () ->
+                  transactionTemplate.executeWithoutResult(
+                      status -> {
+                        Concert concert =
+                            concertRepository.findByIdAndDeletedAtIsNull(concertId).orElseThrow();
+                        concertTeamRepository.save(
+                            ConcertTeam.builder().concert(concert).bandId(guestBandId).build());
+                        joinLocked.countDown();
+                        awaitQuietly(releaseJoin);
+                      }));
+      assertThat(joinLocked.await(10, TimeUnit.SECONDS)).isTrue();
+
+      // B: 합류 전 목록(주최 팀 하나)으로 순서를 바꾸려는 요청
+      Future<?> reorder =
+          executor.submit(
+              () ->
+                  concertService.reorderLineup(
+                      concertId, userId, new LineupReorderRequest(List.of(hostBandId))));
+
+      // 락이 없으면 B는 A를 기다리지 않고 바로 끝난다
+      Thread.sleep(500);
+      assertThat(reorder.isDone()).as("B는 A의 행 잠금을 기다려야 한다").isFalse();
+
+      releaseJoin.countDown();
+      join.get(10, TimeUnit.SECONDS);
+      assertThatThrownBy(() -> reorder.get(10, TimeUnit.SECONDS))
+          .isInstanceOf(ExecutionException.class)
+          .cause()
+          .isInstanceOf(BusinessException.class)
+          .extracting("errorCode")
+          .isEqualTo(ConcertErrorCode.LINEUP_CHANGED);
+    } finally {
+      releaseJoin.countDown();
+      executor.shutdownNow();
+    }
+
+    List<ConcertTeam> teams = concertTeamRepository.findAll();
+    assertThat(teams).hasSize(2);
+    assertThat(teams)
+        .filteredOn(team -> team.getBandId().equals(hostBandId))
+        .extracting(ConcertTeam::getLineupOrder)
+        .containsExactly(1);
   }
 
   private static void awaitQuietly(CountDownLatch latch) {

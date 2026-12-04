@@ -22,6 +22,8 @@ public enum ConcertErrorCode implements ErrorCode {
       HttpStatus.BAD_REQUEST, "CONCERT_011", "공연 날짜는 모집 공고 마감일보다 빠를 수 없습니다."),
   CONCERT_MODIFIED_BY_OTHER(
       HttpStatus.CONFLICT, "CONCERT_012", "다른 멤버가 먼저 공연 정보를 수정했습니다. 다시 불러온 뒤 수정해 주세요."),
+  // CONCERT_013은 API 명세 부록 B에서 음악 검색용으로 정해 둔 번호다
+  LINEUP_CHANGED(HttpStatus.CONFLICT, "CONCERT_014", "라인업이 바뀌었습니다. 다시 불러온 뒤 순서를 바꿔 주세요."),
   // 공연 날짜용 CONCERT_002와 메시지가 달라 따로 둔다
   SCHEDULE_DATE_BEFORE_TODAY(HttpStatus.BAD_REQUEST, "CONCERT_015", "일정 날짜는 오늘 이후여야 합니다.");
 
