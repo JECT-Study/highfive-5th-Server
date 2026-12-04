@@ -56,8 +56,7 @@ public class TicketPageController {
       description =
           "참여 팀 멤버가 티켓관리 탭과 판매 카드에서 본다. 공연 시작이 지났으면 status는 CLOSED.\n\n"
               + "에러: CONCERT_001(공연 없음), AUTH_005(참여 팀 멤버가 아님), "
-              + "TICKET_001(아직 페이지를 만들지 않음: '아직 티켓을 열지 않았어요' 화면)\n\n"
-              + "**appliedCount·paidCount는 신청 기능(JECT-103) 전까지 항상 0**")
+              + "TICKET_001(아직 페이지를 만들지 않음: '아직 티켓을 열지 않았어요' 화면)\n\n")
   @GetMapping
   public ApiResponse<TicketPageResponse> get(
       @AuthenticationPrincipal Long userId, @PathVariable Long concertId) {

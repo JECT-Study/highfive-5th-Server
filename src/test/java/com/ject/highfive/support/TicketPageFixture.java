@@ -24,4 +24,20 @@ public final class TicketPageFixture {
         .createdBy(1L)
         .build();
   }
+
+  // 무료 공연 페이지: 가격만 비어 있고 나머지는 ticketPage와 같다
+  public static TicketPage freeTicketPage(Long concertId) {
+    return TicketPage.builder()
+        .concertId(concertId)
+        .slug(UUID.randomUUID().toString().replace("-", ""))
+        .salesLimit(100)
+        .cancelDeadline(LocalDateTime.of(2999, 12, 20, 18, 0))
+        .bankName("국민은행")
+        .accountNumber("12345678901234")
+        .accountHolder("홍길동")
+        .contactPhone("010-1234-5678")
+        .concertSnapshot("{}")
+        .createdBy(1L)
+        .build();
+  }
 }

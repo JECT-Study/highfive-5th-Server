@@ -8,6 +8,7 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertStatus;
 import com.ject.highfive.concert.entity.Genre;
@@ -21,6 +22,7 @@ import com.ject.highfive.ticket.dto.AccountOwnerChangeRequest;
 import com.ject.highfive.ticket.dto.ConcertSnapshot;
 import com.ject.highfive.ticket.dto.TicketPageCreateRequest;
 import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
+import com.ject.highfive.ticket.dto.TicketPageResponse;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.entity.TicketPageStatus;
 import com.ject.highfive.ticket.exception.TicketErrorCode;
@@ -59,6 +61,7 @@ class TicketPageServiceTest {
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks TicketPageService service;
   @Mock AccountOwnerReader accountOwnerReader;
+  @Mock BookingRepository bookingRepository;
 
   private Concert concert(LocalDate performDate, LocalTime startTime) {
     Concert concert =
@@ -304,5 +307,25 @@ class TicketPageServiceTest {
         .extracting("errorCode")
         .isEqualTo(TicketErrorCode.NOT_PARTICIPANT_MEMBER);
     assertThat(page.getAccountOwnerUserId()).isNotEqualTo(15L);
+  }
+
+  @Test
+  @DisplayName("신청 매수, 입금 확인 매수, 남은 매수를 함께 준다")
+  void getsSalesCounts() {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(concert(PERFORM_DATE, START)));
+    TicketPage page = TicketPageFixture.ticketPage(CONCERT_ID);
+    given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(page));
+    given(concertSnapshotMapper.read(any())).willReturn(snapshot(PERFORM_DATE, START));
+    given(bookingRepository.sumQuantityExcept(any(), any())).willReturn(30L);
+    given(bookingRepository.sumQuantityByStatusIn(any(), any())).willReturn(12L);
+
+    TicketPageResponse response = service.get(CONCERT_ID, USER_ID);
+
+    assertThat(response.appliedCount()).isEqualTo(30);
+    assertThat(response.paidCount()).isEqualTo(12);
+    // TicketPageFixture 판매 한도 100
+    assertThat(response.remainingCount()).isEqualTo(70);
   }
 }
