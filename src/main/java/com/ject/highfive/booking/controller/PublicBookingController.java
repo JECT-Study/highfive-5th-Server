@@ -2,8 +2,11 @@ package com.ject.highfive.booking.controller;
 
 import com.ject.highfive.booking.dto.BookingCreateRequest;
 import com.ject.highfive.booking.dto.BookingCreateResponse;
+import com.ject.highfive.booking.dto.MyTicketRequest;
+import com.ject.highfive.booking.dto.MyTicketResponse;
 import com.ject.highfive.booking.dto.PublicTicketPageResponse;
 import com.ject.highfive.booking.service.BookingService;
+import com.ject.highfive.booking.service.MyTicketService;
 import com.ject.highfive.booking.service.PublicTicketPageService;
 import com.ject.highfive.global.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,6 +32,7 @@ public class PublicBookingController {
 
   private final PublicTicketPageService publicTicketPageService;
   private final BookingService bookingService;
+  private final MyTicketService myTicketService;
 
   @Operation(
       summary = "관객 공연 페이지 조회",
@@ -61,5 +65,38 @@ public class PublicBookingController {
       @Parameter(description = "신청 링크의 slug") @PathVariable String slug,
       @RequestBody @Valid BookingCreateRequest request) {
     return ApiResponse.success(bookingService.apply(slug, request));
+  }
+
+  @Operation(
+      summary = "내 티켓 조회",
+      description =
+          "휴대폰 번호와 비밀번호로 내 티켓을 본다. 비밀번호가 URL에 남지 않게 POST로 보낸다.\n\n"
+              + "진행 중인 신청을, 없으면 가장 최근에 취소한 신청을 준다. "
+              + "입금 대기는 입금 계좌를, 입금 완료·현장·입장은 1매당 QR을 준다.\n\n"
+              + "에러: COMMON_004(형식), TICKET_001(페이지 없음), "
+              + "BOOKING_006(예매 기록 없음), BOOKING_007(번호 또는 비밀번호 불일치)")
+  @PostMapping("/my-ticket")
+  public ApiResponse<MyTicketResponse> getMyTicket(
+      @Parameter(description = "신청 링크의 slug") @PathVariable String slug,
+      @RequestBody @Valid MyTicketRequest request) {
+    return ApiResponse.success(myTicketService.get(slug, request));
+  }
+
+  @Operation(
+      summary = "내 티켓 취소",
+      description =
+          "관객이 번호와 비밀번호로 신청을 취소한다. 수량이 2매 이상이어도 전체를 취소한다.\n\n"
+              + "입금 대기는 '입금 확인 필요', 입금 완료(유료)는 '환불 필요', "
+              + "무료·현장은 '취소 완료'로 관리 화면 취소 필터에 들어간다. "
+              + "취소하면 QR이 꺼지고 남은 수량이 돌아온다.\n\n"
+              + "응답이 PAYMENT_PENDING에서 바뀐 경우 '신청이 취소되었어요, 환불할 금액이 없어요', "
+              + "refund가 IN_PROGRESS면 '티켓이 취소되었어요'와 주최 측 연락처를 보여 준다.\n\n"
+              + "에러: TICKET_001, BOOKING_006, BOOKING_007, "
+              + "BOOKING_008(입장했거나 이미 취소함), BOOKING_009(취소 마감 지남)")
+  @PostMapping("/my-ticket/cancel")
+  public ApiResponse<MyTicketResponse> cancelMyTicket(
+      @Parameter(description = "신청 링크의 slug") @PathVariable String slug,
+      @RequestBody @Valid MyTicketRequest request) {
+    return ApiResponse.success(myTicketService.cancel(slug, request));
   }
 }

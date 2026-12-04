@@ -122,4 +122,27 @@ public class Booking extends BaseTimeEntity {
         || status == BookingStatus.ONSITE
         || status == BookingStatus.ENTERED;
   }
+
+  // 입금 확인된 유료 신청. 관객 취소 버튼이 "취소/환불하기"가 된다 (#38)
+  public boolean isRefundable() {
+    return status == BookingStatus.PAID && amount > 0;
+  }
+
+  // 관객 취소 (#42). 처리 상태는 취소 전 상태로 정한다. 입장 여부는 서비스에서 확인한다
+  public void cancel(LocalDateTime now) {
+    this.cancelState = cancelStateOnCancel();
+    this.status = BookingStatus.CANCELED;
+    this.canceledAt = now;
+  }
+
+  // 입금 대기 → 입금 확인 필요, 입금 확인된 유료 → 환불 필요, 무료·현장 → 취소 완료(환불할 금액 없음)
+  private BookingCancelState cancelStateOnCancel() {
+    if (status == BookingStatus.PAYMENT_PENDING) {
+      return BookingCancelState.PAYMENT_CHECK_NEEDED;
+    }
+    if (isRefundable()) {
+      return BookingCancelState.REFUND_NEEDED;
+    }
+    return BookingCancelState.CANCEL_DONE;
+  }
 }

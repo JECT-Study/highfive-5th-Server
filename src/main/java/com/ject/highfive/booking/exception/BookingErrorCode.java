@@ -12,7 +12,11 @@ public enum BookingErrorCode implements ErrorCode {
   QUANTITY_EXCEEDED(HttpStatus.CONFLICT, "BOOKING_002", "남은 수량보다 많이 신청할 수 없어요."),
   ALREADY_BOOKED(HttpStatus.CONFLICT, "BOOKING_003", "이미 이 번호로 신청했어요. 내 티켓 조회에서 확인해 주세요."),
   PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "BOOKING_004", "비밀번호가 일치하지 않아요. 다시 입력해 주세요."),
-  INVALID_INVITED_BAND(HttpStatus.BAD_REQUEST, "BOOKING_005", "이 공연에 출연하는 밴드가 아니에요.");
+  INVALID_INVITED_BAND(HttpStatus.BAD_REQUEST, "BOOKING_005", "이 공연에 출연하는 밴드가 아니에요."),
+  BOOKING_NOT_FOUND(HttpStatus.NOT_FOUND, "BOOKING_006", "예매 기록이 없어요."),
+  LOOKUP_FAILED(HttpStatus.BAD_REQUEST, "BOOKING_007", "휴대폰 번호 또는 비밀번호가 맞지 않아요."),
+  CANNOT_CANCEL(HttpStatus.CONFLICT, "BOOKING_008", "이미 입장했거나 취소한 티켓이에요."),
+  CANCEL_DEADLINE_PASSED(HttpStatus.CONFLICT, "BOOKING_009", "취소 마감일이 지났어요. 주최자에게 문의하세요.");
 
   private final HttpStatus status;
   private final String code;

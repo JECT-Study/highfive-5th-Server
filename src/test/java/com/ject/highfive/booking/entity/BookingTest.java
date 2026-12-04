@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class BookingTest {
 
@@ -52,5 +53,43 @@ class BookingTest {
     assertThat(booking.getPaidAt()).isEqualTo(NOW);
     assertThat(booking.getAmount()).isZero();
     assertThat(booking.getPayType()).isEqualTo(BookingPayType.ONLINE);
+  }
+
+  @Test
+  @DisplayName("입금 대기에서 취소하면 입금 확인 필요")
+  void cancelPendingNeedsPaymentCheck() {
+    Booking booking = booking(15000, BookingPayType.ONLINE);
+
+    booking.cancel(NOW);
+
+    assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELED);
+    assertThat(booking.getCancelState()).isEqualTo(BookingCancelState.PAYMENT_CHECK_NEEDED);
+    assertThat(booking.getCanceledAt()).isEqualTo(NOW);
+    assertThat(booking.hasTickets()).isFalse();
+  }
+
+  @Test
+  @DisplayName("입금 확인된 유료 신청을 취소하면 환불 필요")
+  void cancelPaidNeedsRefund() {
+    Booking booking = booking(15000, BookingPayType.ONLINE);
+    // 입금 확인(#41) 전이라 상태를 직접 바꾼다
+    ReflectionTestUtils.setField(booking, "status", BookingStatus.PAID);
+
+    booking.cancel(NOW);
+
+    assertThat(booking.getCancelState()).isEqualTo(BookingCancelState.REFUND_NEEDED);
+  }
+
+  @Test
+  @DisplayName("무료·현장 신청을 취소하면 환불할 금액이 없어 바로 취소 완료")
+  void cancelFreeOrOnsiteIsDone() {
+    Booking free = booking(null, BookingPayType.ONLINE);
+    Booking onsite = booking(15000, BookingPayType.ONSITE);
+
+    free.cancel(NOW);
+    onsite.cancel(NOW);
+
+    assertThat(free.getCancelState()).isEqualTo(BookingCancelState.CANCEL_DONE);
+    assertThat(onsite.getCancelState()).isEqualTo(BookingCancelState.CANCEL_DONE);
   }
 }
