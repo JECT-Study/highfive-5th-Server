@@ -4,14 +4,20 @@ import static com.ject.highfive.support.TestClock.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandStatus;
+import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.dto.ConcertCreateRequest;
 import com.ject.highfive.concert.dto.ConcertCreateResponse;
 import com.ject.highfive.concert.dto.ConcertUpdateRequest;
+import com.ject.highfive.concert.dto.LineupReorderRequest;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertStatus;
 import com.ject.highfive.concert.entity.ConcertTeam;
@@ -22,15 +28,18 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.global.exception.CommonErrorCode;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.entity.RecruitPostStatus;
 import com.ject.highfive.recruit.entity.TeamType;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.TestClock;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -59,6 +68,7 @@ class ConcertServiceTest {
   @Mock ConcertRepository concertRepository;
   @Mock ConcertTeamRepository concertTeamRepository;
   @Mock RecruitPostRepository recruitPostRepository;
+  @Mock BandRepository bandRepository;
   @Mock TempPermissionChecker tempPermissionChecker;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks ConcertService service;
@@ -545,5 +555,171 @@ class ConcertServiceTest {
     service.update(CONCERT_ID, USER_ID, updateRequest(FUTURE, START, END, 3));
 
     assertThat(concert.getTitle()).isEqualTo("봄 합동공연");
+  }
+
+  // ----- 라인업 순서 변경 (JECT-233) -----
+
+  private ConcertTeam team(Long bandId, Integer lineupOrder) {
+    return ConcertTeam.builder().bandId(bandId).lineupOrder(lineupOrder).build();
+  }
+
+  private Band band(Long id) {
+    Band band = BandFixture.band();
+    ReflectionTestUtils.setField(band, "id", id);
+    return band;
+  }
+
+  private void givenLineup(ConcertTeam... teams) {
+    given(concertTeamRepository.findLineup(CONCERT_ID, ConcertTeamStatus.JOINED))
+        .willReturn(List.of(teams));
+  }
+
+  // 밴드 삭제 여부는 이 목록으로 정해진다. 여기 없는 밴드는 삭제된 밴드다
+  private void givenActiveBands(Long... bandIds) {
+    given(bandRepository.findAllByIdInAndStatus(anyCollection(), eq(BandStatus.ACTIVE)))
+        .willReturn(Arrays.stream(bandIds).map(this::band).toList());
+  }
+
+  private void reorder(Long... bandIds) {
+    service.reorderLineup(CONCERT_ID, USER_ID, new LineupReorderRequest(List.of(bandIds)));
+  }
+
+  @Test
+  @DisplayName("보낸 순서대로 1부터 번호를 다시 매기고, 주최 팀도 옮길 수 있다")
+  void reorderRenumbersInRequestedOrder() {
+    existingConcert(FUTURE);
+    ConcertTeam host = team(3L, 1);
+    ConcertTeam second = team(4L, 2);
+    ConcertTeam third = team(5L, 3);
+    givenLineup(host, second, third);
+    givenActiveBands(3L, 4L, 5L);
+
+    reorder(5L, 3L, 4L);
+
+    assertThat(third.getLineupOrder()).isEqualTo(1);
+    assertThat(host.getLineupOrder()).isEqualTo(2);
+    assertThat(second.getLineupOrder()).isEqualTo(3);
+    verify(tempPermissionChecker).findParticipantBandIds(CONCERT_ID, USER_ID);
+  }
+
+  @Test
+  @DisplayName("번호가 없던 팀과 구멍 난 번호가 1부터 이어지는 번호로 정리된다")
+  void reorderNormalizesNullAndGaps() {
+    existingConcert(FUTURE);
+    ConcertTeam first = team(3L, 1);
+    ConcertTeam gap = team(5L, 3);
+    ConcertTeam joinedLater = team(6L, null);
+    givenLineup(first, gap, joinedLater);
+    givenActiveBands(3L, 5L, 6L);
+
+    reorder(3L, 5L, 6L);
+
+    assertThat(first.getLineupOrder()).isEqualTo(1);
+    assertThat(gap.getLineupOrder()).isEqualTo(2);
+    assertThat(joinedLater.getLineupOrder()).isEqualTo(3);
+  }
+
+  @Test
+  @DisplayName("주최 팀뿐인 공연도 밴드 하나로 순서를 바꿀 수 있다")
+  void reorderWithOnlyHostTeam() {
+    existingConcert(FUTURE);
+    ConcertTeam host = team(3L, null);
+    givenLineup(host);
+    givenActiveBands(3L);
+
+    reorder(3L);
+
+    assertThat(host.getLineupOrder()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("삭제된 밴드의 팀은 비교에서 빠지고 번호도 그대로다. 앱은 보이는 밴드만 보낸다")
+  void reorderIgnoresDeletedBandTeam() {
+    existingConcert(FUTURE);
+    ConcertTeam host = team(3L, 1);
+    ConcertTeam deleted = team(4L, 2);
+    ConcertTeam third = team(5L, 3);
+    givenLineup(host, deleted, third);
+    givenActiveBands(3L, 5L);
+
+    reorder(5L, 3L);
+
+    assertThat(third.getLineupOrder()).isEqualTo(1);
+    assertThat(host.getLineupOrder()).isEqualTo(2);
+    assertThat(deleted.getLineupOrder()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("삭제된 밴드의 id를 보내면 CONCERT_014이고 번호는 그대로다")
+  void reorderWithDeletedBandIdIsConflict() {
+    existingConcert(FUTURE);
+    ConcertTeam host = team(3L, 1);
+    ConcertTeam deleted = team(4L, 2);
+    givenLineup(host, deleted);
+    givenActiveBands(3L);
+
+    assertError(() -> reorder(4L, 3L), ConcertErrorCode.LINEUP_CHANGED);
+    assertThat(host.getLineupOrder()).isEqualTo(1);
+    assertThat(deleted.getLineupOrder()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("보낸 목록에 밴드가 모자라면 CONCERT_014이고 번호는 그대로다 (그 사이 합류)")
+  void reorderWithMissingBandIsConflict() {
+    existingConcert(FUTURE);
+    ConcertTeam host = team(3L, 1);
+    ConcertTeam joined = team(4L, 2);
+    givenLineup(host, joined);
+    givenActiveBands(3L, 4L);
+
+    assertError(() -> reorder(3L), ConcertErrorCode.LINEUP_CHANGED);
+    assertThat(host.getLineupOrder()).isEqualTo(1);
+    assertThat(joined.getLineupOrder()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("참여 중이 아닌 밴드를 보내면 CONCERT_014이고 번호는 그대로다 (그 사이 빠짐)")
+  void reorderWithUnknownBandIsConflict() {
+    existingConcert(FUTURE);
+    ConcertTeam host = team(3L, 1);
+    givenLineup(host);
+    givenActiveBands(3L);
+
+    assertError(() -> reorder(3L, 9L), ConcertErrorCode.LINEUP_CHANGED);
+    assertThat(host.getLineupOrder()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("같은 밴드를 두 번 보내면 개수가 같아도 COMMON_004이고 팀·밴드는 읽지 않는다")
+  void reorderWithDuplicateBandIsBadRequest() {
+    existingConcert(FUTURE);
+
+    assertThatThrownBy(() -> reorder(3L, 3L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(CommonErrorCode.INVALID_INPUT);
+    verifyNoInteractions(concertTeamRepository, bandRepository);
+  }
+
+  @Test
+  @DisplayName("공연이 없으면 권한 검사 전에 CONCERT_001이다")
+  void reorderMissingConcertIsNotFoundBeforePermission() {
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID)).willReturn(Optional.empty());
+
+    assertError(() -> reorder(3L), ConcertErrorCode.CONCERT_NOT_FOUND);
+    verifyNoInteractions(tempPermissionChecker, concertTeamRepository, bandRepository);
+  }
+
+  @Test
+  @DisplayName("참여 팀 멤버가 아니면 AUTH_005이고 팀·밴드는 읽지 않는다")
+  void reorderNonParticipantRejected() {
+    existingConcert(FUTURE);
+    givenNotParticipant();
+
+    assertThatThrownBy(() -> reorder(3L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
+    verifyNoInteractions(concertTeamRepository, bandRepository);
   }
 }
