@@ -1,0 +1,138 @@
+package com.ject.highfive.booking.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+
+import com.ject.highfive.booking.dto.BookingListResponse;
+import com.ject.highfive.booking.entity.Booking;
+import com.ject.highfive.booking.entity.BookingPayType;
+import com.ject.highfive.booking.entity.BookingStatus;
+import com.ject.highfive.booking.repository.BookingRepository;
+import com.ject.highfive.concert.entity.Genre;
+import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.global.exception.AuthErrorCode;
+import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.support.ConcertFixture;
+import com.ject.highfive.support.TicketPageFixture;
+import com.ject.highfive.ticket.dto.ConcertSnapshot;
+import com.ject.highfive.ticket.entity.TicketPage;
+import com.ject.highfive.ticket.repository.TicketPageRepository;
+import com.ject.highfive.ticket.service.AccountOwnerReader;
+import com.ject.highfive.ticket.service.ConcertSnapshotMapper;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class BookingManageServiceTest {
+
+  private static final Long CONCERT_ID = 1L;
+  private static final Long HOST_BAND_ID = 10L;
+  private static final Long USER_ID = 100L;
+  private static final Long OWNER_ID = 200L;
+
+  @Mock ConcertRepository concertRepository;
+  @Mock TicketPageRepository ticketPageRepository;
+  @Mock BookingRepository bookingRepository;
+  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock AccountOwnerReader accountOwnerReader;
+  @Mock ConcertSnapshotMapper concertSnapshotMapper;
+  @InjectMocks BookingManageService service;
+
+  // 출연 팀은 소음공장(3번)
+  private ConcertSnapshot snapshot() {
+    return new ConcertSnapshot(
+        "겨울 합동공연",
+        List.of(Genre.ROCK),
+        LocalDate.of(2026, 2, 1),
+        LocalTime.of(19, 0),
+        LocalTime.of(21, 0),
+        "SEOUL",
+        "홍대 롤링홀",
+        null,
+        null,
+        List.of(new ConcertSnapshot.Team(3L, "소음공장", 1, List.of())));
+  }
+
+  private Booking booking(Long invitedBandId) {
+    return Booking.builder()
+        .ticketPageId(1L)
+        .name("홍길동")
+        .phone("01012345678")
+        .passwordHash("hash")
+        .depositorName("홍길동")
+        .quantity(2)
+        .price(15000)
+        .invitedBandId(invitedBandId)
+        .payType(BookingPayType.ONLINE)
+        .appliedAt(LocalDateTime.of(2026, 1, 10, 12, 0))
+        .build();
+  }
+
+  // 사용자는 소음공장(3번) 멤버, 계좌 주인은 다른 사람(OWNER_ID)
+  private void givenPage() {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.concert(HOST_BAND_ID)));
+    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
+    TicketPage page = TicketPageFixture.ticketPage(CONCERT_ID);
+    ReflectionTestUtils.setField(page, "id", 1L);
+    given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(page));
+    given(accountOwnerReader.resolveOwnerUserId(any(), any())).willReturn(OWNER_ID);
+  }
+
+  @Test
+  @DisplayName("명단은 번호 뒷자리만, 초대 밴드는 이름으로, 건수는 없는 상태도 0으로 준다")
+  void listsBookings() {
+    givenPage();
+    given(tempPermissionChecker.isLeader(USER_ID, 3L)).willReturn(false);
+    given(concertSnapshotMapper.read(any())).willReturn(snapshot());
+    given(bookingRepository.search(any(), any(), any()))
+        .willReturn(List.of(booking(3L), booking(null)));
+    given(bookingRepository.countByStatus(any())).willReturn(List.of());
+
+    BookingListResponse response = service.list(CONCERT_ID, USER_ID, null, " ");
+
+    assertThat(response.bookings().get(0).phoneLast4()).isEqualTo("5678");
+    assertThat(response.bookings().get(0).invitedBandName()).isEqualTo("소음공장");
+    assertThat(response.bookings().get(1).invitedBandName()).isNull();
+    assertThat(response.counts()).containsEntry(BookingStatus.PAYMENT_PENDING, 0L);
+    assertThat(response.canManagePayment()).isFalse();
+    assertThat(response.canViewPhone()).isFalse();
+  }
+
+  @Test
+  @DisplayName("참여 팀 대표자는 전체 번호를 볼 수 있다")
+  void leaderCanViewPhone() {
+    givenPage();
+    given(tempPermissionChecker.isLeader(USER_ID, 3L)).willReturn(true);
+    given(bookingRepository.findById(5L)).willReturn(Optional.of(booking(null)));
+
+    assertThat(service.getPhone(CONCERT_ID, USER_ID, 5L).phone()).isEqualTo("01012345678");
+  }
+
+  @Test
+  @DisplayName("대표자도 계좌 주인도 아니면 전체 번호를 볼 수 없다")
+  void memberCannotViewPhone() {
+    givenPage();
+    given(tempPermissionChecker.isLeader(USER_ID, 3L)).willReturn(false);
+
+    assertThatThrownBy(() -> service.getPhone(CONCERT_ID, USER_ID, 5L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
+  }
+}
