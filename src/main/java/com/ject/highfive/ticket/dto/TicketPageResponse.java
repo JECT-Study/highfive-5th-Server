@@ -22,12 +22,17 @@ public record TicketPageResponse(
     Contact contact,
     String intro,
     String notice,
-    Long accountOwnerUserId,
+    @Schema(description = "계좌 주인. 주최 밴드에 대표자가 없으면 null", nullable = true)
+        AccountOwnerResponse accountOwner,
     ConcertSnapshot concert,
     @Schema(description = "판매 관리(일시중지·마감·다시 만들기) 버튼을 보여줄지. 주최 대표자만 true") boolean canManage) {
 
   public static TicketPageResponse of(
-      TicketPage page, ConcertSnapshot concert, LocalDateTime now, boolean canManage) {
+      TicketPage page,
+      ConcertSnapshot concert,
+      LocalDateTime now,
+      boolean canManage,
+      AccountOwnerResponse accountOwner) {
     LocalDateTime performStartAt = concert.performStartAt();
     // TODO: 신청 테이블이 생기면 실제 값으로 바꾼다 (JECT-103)
     int appliedCount = 0;
@@ -48,7 +53,7 @@ public record TicketPageResponse(
         new Contact(page.getContactPhone(), page.getContactLink()),
         page.getIntro(),
         page.getNotice(),
-        page.getAccountOwnerUserId(),
+        accountOwner,
         concert,
         canManage);
   }

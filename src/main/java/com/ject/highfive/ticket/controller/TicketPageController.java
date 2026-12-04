@@ -1,6 +1,7 @@
 package com.ject.highfive.ticket.controller;
 
 import com.ject.highfive.global.common.response.ApiResponse;
+import com.ject.highfive.ticket.dto.AccountOwnerCandidatesResponse;
 import com.ject.highfive.ticket.dto.TicketPageCreateRequest;
 import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
 import com.ject.highfive.ticket.dto.TicketPageResponse;
@@ -109,5 +110,16 @@ public class TicketPageController {
       @PathVariable Long concertId,
       @RequestBody @Valid TicketPageCreateRequest request) {
     return ApiResponse.success(ticketPageService.recreate(concertId, userId, request));
+  }
+
+  @Operation(
+      summary = "계좌 주인 후보 목록",
+      description =
+          "주최 대표자가 계좌 주인 변경 시트를 열 때 부른다. 참여 밴드마다 팀원을 보여 준다.\n\n"
+              + "에러: CONCERT_001, AUTH_005(주최 대표자가 아님), TICKET_001(페이지 없음)")
+  @GetMapping("/account-owner/candidates")
+  public ApiResponse<AccountOwnerCandidatesResponse> getAccountOwnerCandidates(
+      @AuthenticationPrincipal Long userId, @PathVariable Long concertId) {
+    return ApiResponse.success(ticketPageService.getAccountOwnerCandidates(concertId, userId));
   }
 }
