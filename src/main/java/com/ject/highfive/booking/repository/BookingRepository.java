@@ -2,6 +2,7 @@ package com.ject.highfive.booking.repository;
 
 import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingStatus;
+import java.util.Collection;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,4 +19,12 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
           + " where b.ticketPageId = :ticketPageId and b.status <> :canceled")
   long sumQuantityExcept(
       @Param("ticketPageId") Long ticketPageId, @Param("canceled") BookingStatus canceled);
+
+  // 상태별 수량 합 (#34 판매 카드의 입금 확인 수)
+  @Query(
+      "select coalesce(sum(b.quantity), 0) from Booking b"
+          + " where b.ticketPageId = :ticketPageId and b.status in :statuses")
+  long sumQuantityByStatusIn(
+      @Param("ticketPageId") Long ticketPageId,
+      @Param("statuses") Collection<BookingStatus> statuses);
 }

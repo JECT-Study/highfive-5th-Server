@@ -13,6 +13,7 @@ import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.support.TicketPageFixture;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -74,5 +75,21 @@ class BookingRepositoryTest {
 
     assertThat(ticketRepository.findByBookingIdOrderByIdAsc(booking.getId()))
         .containsExactly(first, second);
+  }
+
+  @Test
+  @DisplayName("상태별 수량 합을 구한다")
+  void sumsQuantityByStatus() {
+    // 유료 온라인 2매(입금 대기), 무료 판정이 아니므로 입금 완료는 없다
+    bookingRepository.saveAndFlush(BookingFixture.booking(ticketPageId, "01011112222"));
+
+    assertThat(
+            bookingRepository.sumQuantityByStatusIn(
+                ticketPageId, List.of(BookingStatus.PAYMENT_PENDING)))
+        .isEqualTo(2);
+    assertThat(
+            bookingRepository.sumQuantityByStatusIn(
+                ticketPageId, List.of(BookingStatus.PAID, BookingStatus.ENTERED)))
+        .isZero();
   }
 }

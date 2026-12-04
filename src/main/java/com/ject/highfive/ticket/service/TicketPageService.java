@@ -1,5 +1,7 @@
 package com.ject.highfive.ticket.service;
 
+import com.ject.highfive.booking.entity.BookingStatus;
+import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
@@ -18,6 +20,7 @@ import com.ject.highfive.ticket.repository.TicketPageRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +40,7 @@ public class TicketPageService {
   private final ConcertSnapshotMapper concertSnapshotMapper;
   private final Clock clock;
   private final AccountOwnerReader accountOwnerReader;
+  private final BookingRepository bookingRepository;
 
   public TicketPageCreateResponse create(
       Long concertId, Long userId, TicketPageCreateRequest request) {
@@ -112,12 +116,18 @@ public class TicketPageService {
     tempPermissionChecker.findParticipantBandIds(concertId, userId);
     TicketPage page = activePage(concertId);
     Long ownerUserId = accountOwnerReader.resolveOwnerUserId(page, concert.getHostBandId());
+    long appliedCount = bookingRepository.sumQuantityExcept(page.getId(), BookingStatus.CANCELED);
+    long paidCount =
+        bookingRepository.sumQuantityByStatusIn(
+            page.getId(), List.of(BookingStatus.PAID, BookingStatus.ENTERED));
     return TicketPageResponse.of(
         page,
         concertSnapshotMapper.read(page.getConcertSnapshot()),
         LocalDateTime.now(clock),
         tempPermissionChecker.isLeader(userId, concert.getHostBandId()),
-        accountOwnerReader.summary(concertId, ownerUserId));
+        accountOwnerReader.summary(concertId, ownerUserId),
+        (int) appliedCount,
+        (int) paidCount);
   }
 
   // 기본값은 공연 시작. 공연 시작 이후나 지난 시각은 고를 수 없다 (#32)
