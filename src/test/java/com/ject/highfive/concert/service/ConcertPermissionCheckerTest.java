@@ -27,14 +27,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-class TempPermissionCheckerTest {
+class ConcertPermissionCheckerTest {
 
   private static final Long CONCERT_ID = 12L;
   private static final Long USER_ID = 7L;
 
   @Mock BandMemberRepository bandMemberRepository;
   @Mock ConcertTeamRepository concertTeamRepository;
-  @InjectMocks TempPermissionChecker checker;
+  @InjectMocks ConcertPermissionChecker checker;
 
   private void givenMyBands(Long... bandIds) {
     given(
@@ -60,7 +60,7 @@ class TempPermissionCheckerTest {
     givenMyBands(1L);
     givenJoinedTeams(Set.of(1L), 1L);
 
-    assertThat(checker.findParticipantBandIds(CONCERT_ID, USER_ID)).containsExactly(1L);
+    assertThat(checker.checkParticipant(CONCERT_ID, USER_ID)).containsExactly(1L);
   }
 
   @Test
@@ -69,7 +69,7 @@ class TempPermissionCheckerTest {
     givenMyBands(2L);
     givenJoinedTeams(Set.of(2L));
 
-    assertThatThrownBy(() -> checker.findParticipantBandIds(CONCERT_ID, USER_ID))
+    assertThatThrownBy(() -> checker.checkParticipant(CONCERT_ID, USER_ID))
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(AuthErrorCode.FORBIDDEN);
@@ -80,7 +80,7 @@ class TempPermissionCheckerTest {
   void userWithoutBandRejected() {
     givenMyBands();
 
-    assertThatThrownBy(() -> checker.findParticipantBandIds(CONCERT_ID, USER_ID))
+    assertThatThrownBy(() -> checker.checkParticipant(CONCERT_ID, USER_ID))
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(AuthErrorCode.FORBIDDEN);
@@ -93,11 +93,37 @@ class TempPermissionCheckerTest {
     givenMyBands(1L, 2L);
 
     givenJoinedTeams(Set.of(1L, 2L), 1L, 2L);
-    assertThat(checker.findParticipantBandIds(CONCERT_ID, USER_ID))
-        .containsExactlyInAnyOrder(1L, 2L);
+    assertThat(checker.checkParticipant(CONCERT_ID, USER_ID)).containsExactlyInAnyOrder(1L, 2L);
 
     givenJoinedTeams(Set.of(1L, 2L), 2L);
-    assertThat(checker.findParticipantBandIds(CONCERT_ID, USER_ID)).containsExactly(2L);
+    assertThat(checker.checkParticipant(CONCERT_ID, USER_ID)).containsExactly(2L);
+  }
+
+  @Test
+  @DisplayName("participantBandIds는 막지 않고 참여 팀 멤버가 아니면 빈 집합을 돌려준다")
+  void participantBandIdsDoesNotThrow() {
+    givenMyBands(2L);
+    givenJoinedTeams(Set.of(2L));
+
+    assertThat(checker.participantBandIds(CONCERT_ID, USER_ID)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("participantBandIds는 사용자가 없으면(계좌 주인 미지정 등) 조회하지 않고 빈 집합")
+  void participantBandIdsWithoutUser() {
+    assertThat(checker.participantBandIds(CONCERT_ID, null)).isEmpty();
+    verifyNoInteractions(bandMemberRepository, concertTeamRepository);
+  }
+
+  @Test
+  @DisplayName("isLeader는 막지 않고 대표자 여부만 알려 준다")
+  void isLeaderReportsOnly() {
+    given(
+            bandMemberRepository.existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
+                USER_ID, 3L, BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
+        .willReturn(false);
+
+    assertThat(checker.isLeader(USER_ID, 3L)).isFalse();
   }
 
   @Test

@@ -69,7 +69,7 @@ class ConcertServiceTest {
   @Mock ConcertTeamRepository concertTeamRepository;
   @Mock RecruitPostRepository recruitPostRepository;
   @Mock BandRepository bandRepository;
-  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock ConcertPermissionChecker concertPermissionChecker;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks ConcertService service;
 
@@ -151,8 +151,8 @@ class ConcertServiceTest {
 
   private void givenNotParticipant() {
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
-        .given(tempPermissionChecker)
-        .findParticipantBandIds(CONCERT_ID, USER_ID);
+        .given(concertPermissionChecker)
+        .checkParticipant(CONCERT_ID, USER_ID);
   }
 
   @Test
@@ -175,7 +175,7 @@ class ConcertServiceTest {
 
     service.update(CONCERT_ID, USER_ID, updateRequest(FUTURE));
 
-    verify(tempPermissionChecker).findParticipantBandIds(CONCERT_ID, USER_ID);
+    verify(concertPermissionChecker).checkParticipant(CONCERT_ID, USER_ID);
     assertThat(concert.getTitle()).isEqualTo("봄 합동공연");
   }
 
@@ -187,7 +187,7 @@ class ConcertServiceTest {
     assertError(
         () -> service.update(CONCERT_ID, USER_ID, updateRequest(FUTURE)),
         ConcertErrorCode.CONCERT_NOT_FOUND);
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test
@@ -253,7 +253,7 @@ class ConcertServiceTest {
   @DisplayName("요청한 밴드의 대표자가 아니면 AUTH_005이고 저장하지 않는다")
   void nonLeaderCannotCreate() {
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
-        .given(tempPermissionChecker)
+        .given(concertPermissionChecker)
         .checkLeader(USER_ID, BAND_ID);
 
     assertThatThrownBy(() -> service.create(USER_ID, request(FUTURE, START, END)))
@@ -269,7 +269,7 @@ class ConcertServiceTest {
     assertError(
         () -> service.create(USER_ID, request(PAST, START, END)),
         ConcertErrorCode.PERFORM_DATE_BEFORE_TODAY);
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test
@@ -280,7 +280,7 @@ class ConcertServiceTest {
     ConcertCreateResponse response = service.create(USER_ID, request(FUTURE, START, END));
 
     assertThat(response.concertId()).isEqualTo(12L);
-    verify(tempPermissionChecker).checkLeader(USER_ID, BAND_ID);
+    verify(concertPermissionChecker).checkLeader(USER_ID, BAND_ID);
 
     ArgumentCaptor<Concert> concertCaptor = ArgumentCaptor.forClass(Concert.class);
     verify(concertRepository).save(concertCaptor.capture());
@@ -599,7 +599,7 @@ class ConcertServiceTest {
     assertThat(third.getLineupOrder()).isEqualTo(1);
     assertThat(host.getLineupOrder()).isEqualTo(2);
     assertThat(second.getLineupOrder()).isEqualTo(3);
-    verify(tempPermissionChecker).findParticipantBandIds(CONCERT_ID, USER_ID);
+    verify(concertPermissionChecker).checkParticipant(CONCERT_ID, USER_ID);
   }
 
   @Test
@@ -707,7 +707,7 @@ class ConcertServiceTest {
     given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID)).willReturn(Optional.empty());
 
     assertError(() -> reorder(3L), ConcertErrorCode.CONCERT_NOT_FOUND);
-    verifyNoInteractions(tempPermissionChecker, concertTeamRepository, bandRepository);
+    verifyNoInteractions(concertPermissionChecker, concertTeamRepository, bandRepository);
   }
 
   @Test

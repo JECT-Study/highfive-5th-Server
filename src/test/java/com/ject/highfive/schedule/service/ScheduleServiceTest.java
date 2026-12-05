@@ -13,7 +13,7 @@ import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.feed.entity.FeedScope;
 import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.global.exception.AuthErrorCode;
@@ -58,7 +58,7 @@ class ScheduleServiceTest {
 
   @Mock ScheduleRepository scheduleRepository;
   @Mock ConcertRepository concertRepository;
-  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock UserRepository userRepository;
   @Mock BandRepository bandRepository;
 
@@ -70,7 +70,7 @@ class ScheduleServiceTest {
         new ScheduleService(
             scheduleRepository,
             concertRepository,
-            tempPermissionChecker,
+            concertPermissionChecker,
             userRepository,
             bandRepository,
             TestClock.fixed());
@@ -92,11 +92,11 @@ class ScheduleServiceTest {
   }
 
   private void givenParticipating(Long userId, Set<Long> myBandIds) {
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, userId)).willReturn(myBandIds);
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, userId)).willReturn(myBandIds);
   }
 
   private void givenNotMember(Long userId) {
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, userId))
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, userId))
         .willThrow(new BusinessException(AuthErrorCode.FORBIDDEN));
   }
 
@@ -206,7 +206,7 @@ class ScheduleServiceTest {
     assertThatThrownBy(
             () -> service.create(CONCERT_ID, AUTHOR_ID, request(FeedVisibility.ALL, null, TODAY)))
         .satisfies(e -> assertErrorCode(e, ConcertErrorCode.CONCERT_NOT_FOUND));
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test
@@ -274,7 +274,7 @@ class ScheduleServiceTest {
                 service.update(
                     SCHEDULE_ID, OTHER_USER_ID, request(FeedVisibility.ALL, null, TODAY)))
         .satisfies(e -> assertErrorCode(e, AuthErrorCode.FORBIDDEN));
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test
@@ -358,7 +358,7 @@ class ScheduleServiceTest {
     service.delete(SCHEDULE_ID, AUTHOR_ID);
 
     verify(scheduleRepository).delete(schedule);
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test

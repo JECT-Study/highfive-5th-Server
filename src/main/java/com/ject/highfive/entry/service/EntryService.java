@@ -8,7 +8,7 @@ import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.booking.repository.TicketRepository;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.entry.dto.EntryResponse;
 import com.ject.highfive.entry.dto.EntryScanRequest;
 import com.ject.highfive.entry.dto.EntrySearchResponse;
@@ -39,7 +39,7 @@ public class EntryService {
   private final TicketPageRepository ticketPageRepository;
   private final BookingRepository bookingRepository;
   private final TicketRepository ticketRepository;
-  private final TempPermissionChecker tempPermissionChecker;
+  private final ConcertPermissionChecker concertPermissionChecker;
   private final ConcertSnapshotMapper concertSnapshotMapper;
   private final Clock clock;
 
@@ -126,7 +126,7 @@ public class EntryService {
     concertRepository
         .findWithoutLockByIdAndDeletedAtIsNull(concertId)
         .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    concertPermissionChecker.checkParticipant(concertId, userId);
   }
 
   // 신청별 아직 입장하지 않은 QR 수. 검색 결과의 QR을 한 번에 읽는다

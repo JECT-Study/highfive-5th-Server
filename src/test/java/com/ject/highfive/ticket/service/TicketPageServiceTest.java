@@ -13,7 +13,7 @@ import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertStatus;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.TestClock;
@@ -56,7 +56,7 @@ class TicketPageServiceTest {
 
   @Mock TicketPageRepository ticketPageRepository;
   @Mock ConcertRepository concertRepository;
-  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock ConcertSnapshotMapper concertSnapshotMapper;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks TicketPageService service;
@@ -142,7 +142,7 @@ class TicketPageServiceTest {
   void rejectsNonLeader() {
     givenConcert(concert(PERFORM_DATE, START));
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
-        .given(tempPermissionChecker)
+        .given(concertPermissionChecker)
         .checkLeader(USER_ID, HOST_BAND_ID);
 
     assertThatThrownBy(
@@ -288,7 +288,8 @@ class TicketPageServiceTest {
   @DisplayName("참여 팀 멤버를 계좌 주인으로 지정한다")
   void changesAccountOwner() {
     TicketPage page = givenActivePage();
-    given(accountOwnerReader.participantBandIds(CONCERT_ID, 15L)).willReturn(Set.of(HOST_BAND_ID));
+    given(concertPermissionChecker.participantBandIds(CONCERT_ID, 15L))
+        .willReturn(Set.of(HOST_BAND_ID));
 
     service.changeAccountOwner(CONCERT_ID, USER_ID, new AccountOwnerChangeRequest(15L));
 
@@ -299,7 +300,7 @@ class TicketPageServiceTest {
   @DisplayName("참여 팀 멤버가 아니면 계좌 주인으로 지정할 수 없다")
   void rejectsNonParticipantOwner() {
     TicketPage page = givenActivePage();
-    given(accountOwnerReader.participantBandIds(CONCERT_ID, 15L)).willReturn(Set.of());
+    given(concertPermissionChecker.participantBandIds(CONCERT_ID, 15L)).willReturn(Set.of());
 
     assertThatThrownBy(
             () ->

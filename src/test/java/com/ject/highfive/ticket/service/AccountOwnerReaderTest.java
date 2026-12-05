@@ -1,20 +1,15 @@
 package com.ject.highfive.ticket.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
-import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
-import com.ject.highfive.concert.entity.ConcertTeam;
-import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.support.BandFixture;
-import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.TicketPageFixture;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.user.entity.User;
@@ -43,6 +38,7 @@ class AccountOwnerReaderTest {
   @Mock BandMemberRepository bandMemberRepository;
   @Mock BandRepository bandRepository;
   @Mock ConcertTeamRepository concertTeamRepository;
+  @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock UserRepository userRepository;
   @Mock UserPositionRepository userPositionRepository;
   @InjectMocks AccountOwnerReader reader;
@@ -50,22 +46,8 @@ class AccountOwnerReaderTest {
   private final TicketPage page = TicketPageFixture.ticketPage(CONCERT_ID);
 
   private void givenParticipant(Long userId, boolean participant) {
-    given(
-            bandMemberRepository.findBandIdsByUserIdAndStatusAndBandStatus(
-                userId, BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
-        .willReturn(Set.of(HOST_BAND_ID));
-    List<ConcertTeam> teams =
-        participant
-            ? List.of(
-                ConcertTeam.builder()
-                    .concert(ConcertFixture.concert())
-                    .bandId(HOST_BAND_ID)
-                    .build())
-            : List.of();
-    given(
-            concertTeamRepository.findByConcertIdAndStatusAndBandIdIn(
-                eq(CONCERT_ID), eq(ConcertTeamStatus.JOINED), any()))
-        .willReturn(teams);
+    given(concertPermissionChecker.participantBandIds(CONCERT_ID, userId))
+        .willReturn(participant ? Set.of(HOST_BAND_ID) : Set.of());
   }
 
   @Test

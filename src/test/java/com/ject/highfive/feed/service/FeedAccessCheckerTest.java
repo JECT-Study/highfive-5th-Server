@@ -8,7 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.feed.entity.FeedPost;
 import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.repository.FeedPostRepository;
@@ -36,7 +36,7 @@ class FeedAccessCheckerTest {
 
   @Mock FeedPostRepository feedPostRepository;
   @Mock ConcertRepository concertRepository;
-  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock ConcertPermissionChecker concertPermissionChecker;
   @InjectMocks FeedAccessChecker checker;
 
   private FeedPost givenFeed(FeedVisibility visibility, Set<Long> feedBandIds) {
@@ -51,7 +51,7 @@ class FeedAccessCheckerTest {
   }
 
   private void givenMyBands(Set<Long> myBandIds) {
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID)).willReturn(myBandIds);
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, USER_ID)).willReturn(myBandIds);
   }
 
   @Test
@@ -63,7 +63,7 @@ class FeedAccessCheckerTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             e -> assertThat(e.getErrorCode()).isEqualTo(ConcertErrorCode.FEED_NOT_FOUND));
-    verifyNoInteractions(concertRepository, tempPermissionChecker);
+    verifyNoInteractions(concertRepository, concertPermissionChecker);
   }
 
   @Test
@@ -77,7 +77,7 @@ class FeedAccessCheckerTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             e -> assertThat(e.getErrorCode()).isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND));
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test
@@ -86,8 +86,8 @@ class FeedAccessCheckerTest {
     givenFeed(FeedVisibility.ALL, Set.of(BAND_A));
     givenConcertExists();
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
-        .given(tempPermissionChecker)
-        .findParticipantBandIds(CONCERT_ID, USER_ID);
+        .given(concertPermissionChecker)
+        .checkParticipant(CONCERT_ID, USER_ID);
 
     assertThatThrownBy(() -> checker.loadReadable(FEED_ID, USER_ID))
         .isInstanceOfSatisfying(
@@ -135,6 +135,6 @@ class FeedAccessCheckerTest {
     givenConcertExists();
 
     assertThat(checker.loadExisting(FEED_ID)).isSameAs(feed);
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 }

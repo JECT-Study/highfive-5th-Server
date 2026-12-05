@@ -14,7 +14,7 @@ import com.ject.highfive.booking.repository.TicketRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.ticket.dto.ConcertSnapshot;
@@ -46,7 +46,7 @@ public class BookingManageService {
   private final TicketPageRepository ticketPageRepository;
   private final BookingRepository bookingRepository;
   private final TicketRepository ticketRepository;
-  private final TempPermissionChecker tempPermissionChecker;
+  private final ConcertPermissionChecker concertPermissionChecker;
   private final AccountOwnerReader accountOwnerReader;
   private final ConcertSnapshotMapper concertSnapshotMapper;
   private final Clock clock;
@@ -54,7 +54,7 @@ public class BookingManageService {
   public BookingListResponse list(
       Long concertId, Long userId, BookingStatus status, String keyword) {
     Concert concert = concert(concertId);
-    Set<Long> myBandIds = tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    Set<Long> myBandIds = concertPermissionChecker.checkParticipant(concertId, userId);
     TicketPage page = activePage(concertId);
     Long ownerUserId = accountOwnerReader.resolveOwnerUserId(page, concert.getHostBandId());
 
@@ -71,7 +71,7 @@ public class BookingManageService {
   // 팀별 집계 (#43). 보기는 참여 팀 멤버 모두
   public SalesSummaryResponse summary(Long concertId, Long userId) {
     concert(concertId);
-    tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    concertPermissionChecker.checkParticipant(concertId, userId);
     TicketPage page = activePage(concertId);
     Map<Long, BookingRepository.BandSum> paid =
         byBand(
@@ -88,7 +88,7 @@ public class BookingManageService {
   // 전체 번호 보기는 참여 팀 대표자와 계좌 주인만 (#40, #56)
   public BookingPhoneResponse getPhone(Long concertId, Long userId, Long bookingId) {
     Concert concert = concert(concertId);
-    Set<Long> myBandIds = tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    Set<Long> myBandIds = concertPermissionChecker.checkParticipant(concertId, userId);
     TicketPage page = activePage(concertId);
     Long ownerUserId = accountOwnerReader.resolveOwnerUserId(page, concert.getHostBandId());
     if (!canViewPhone(userId, myBandIds, ownerUserId)) {
@@ -147,7 +147,7 @@ public class BookingManageService {
   // 관객 신청·취소와 같은 신청을 동시에 바꾸지 않게 페이지 행에 락을 건다
   private TicketPage ownerLockedPage(Long concertId, Long userId) {
     Concert concert = concert(concertId);
-    tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    concertPermissionChecker.checkParticipant(concertId, userId);
     TicketPage page =
         ticketPageRepository
             .findForUpdateByConcertIdAndDeactivatedAtIsNull(concertId)
@@ -166,7 +166,7 @@ public class BookingManageService {
 
   private boolean canViewPhone(Long userId, Set<Long> myBandIds, Long ownerUserId) {
     return userId.equals(ownerUserId)
-        || myBandIds.stream().anyMatch(bandId -> tempPermissionChecker.isLeader(userId, bandId));
+        || myBandIds.stream().anyMatch(bandId -> concertPermissionChecker.isLeader(userId, bandId));
   }
 
   // 신청이 없는 상태도 0으로 채운다 ("해당 상태 신청 없음" 안내)

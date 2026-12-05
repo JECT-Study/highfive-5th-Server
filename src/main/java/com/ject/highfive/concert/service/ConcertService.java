@@ -46,13 +46,13 @@ public class ConcertService {
   private final ConcertTeamRepository concertTeamRepository;
   private final RecruitPostRepository recruitPostRepository;
   private final BandRepository bandRepository;
-  private final TempPermissionChecker tempPermissionChecker;
+  private final ConcertPermissionChecker concertPermissionChecker;
   private final Clock clock;
 
   public ConcertCreateResponse create(Long userId, ConcertCreateRequest request) {
     validatePerformTime(request.startTime(), request.endTime());
     validatePerformDateNotPast(request.performDate());
-    tempPermissionChecker.checkLeader(userId, request.bandId());
+    concertPermissionChecker.checkLeader(userId, request.bandId());
 
     Concert concert = concertRepository.save(request.toEntity(userId));
     // 주최 밴드도 참여 팀이다. 공연만 생기고 주최 팀이 빠지지 않도록 같은 트랜잭션에서 저장한다
@@ -71,7 +71,7 @@ public class ConcertService {
         concertRepository
             .findByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    concertPermissionChecker.checkParticipant(concertId, userId);
     // 수정 화면을 연 뒤 다른 멤버가 먼저 고쳤으면 옛 화면 값으로 덮어쓰지 않는다 (의사결정 D12)
     if (!request.version().equals(concert.getVersion())) {
       throw new BusinessException(ConcertErrorCode.CONCERT_MODIFIED_BY_OTHER);
@@ -91,7 +91,7 @@ public class ConcertService {
     concertRepository
         .findByIdAndDeletedAtIsNull(concertId)
         .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    concertPermissionChecker.checkParticipant(concertId, userId);
 
     List<Long> bandIds = request.bandIds();
     Set<Long> requested = new HashSet<>(bandIds);
