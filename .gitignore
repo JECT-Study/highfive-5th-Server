@@ -41,3 +41,6 @@ out/
 docs/
 .claude/
 CLAUDE.local.md
+
+### Office 임시 잠금 파일 ###
+~$*

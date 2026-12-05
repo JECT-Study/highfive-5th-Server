@@ -100,6 +100,24 @@ class ConcertPermissionCheckerTest {
   }
 
   @Test
+  @DisplayName("participantBandIds는 참여 팀 멤버면 checkParticipant와 같은 밴드 id를 돌려준다")
+  void participantBandIdsForParticipant() {
+    givenMyBands(1L, 2L);
+    givenJoinedTeams(Set.of(1L, 2L), 1L);
+
+    assertThat(checker.participantBandIds(CONCERT_ID, USER_ID)).containsExactly(1L);
+  }
+
+  @Test
+  @DisplayName("participantBandIds는 어느 밴드에도 속하지 않으면 공연을 조회하지 않고 빈 집합")
+  void participantBandIdsWithoutBand() {
+    givenMyBands();
+
+    assertThat(checker.participantBandIds(CONCERT_ID, USER_ID)).isEmpty();
+    verifyNoInteractions(concertTeamRepository);
+  }
+
+  @Test
   @DisplayName("participantBandIds는 막지 않고 참여 팀 멤버가 아니면 빈 집합을 돌려준다")
   void participantBandIdsDoesNotThrow() {
     givenMyBands(2L);
@@ -124,6 +142,17 @@ class ConcertPermissionCheckerTest {
         .willReturn(false);
 
     assertThat(checker.isLeader(USER_ID, 3L)).isFalse();
+  }
+
+  @Test
+  @DisplayName("isLeader는 현재 대표자면 true")
+  void isLeaderTrueForLeader() {
+    given(
+            bandMemberRepository.existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
+                USER_ID, 3L, BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
+        .willReturn(true);
+
+    assertThat(checker.isLeader(USER_ID, 3L)).isTrue();
   }
 
   @Test

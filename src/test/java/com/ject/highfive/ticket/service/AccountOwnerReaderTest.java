@@ -62,13 +62,27 @@ class AccountOwnerReaderTest {
   @DisplayName("저장된 계좌 주인이 참여 팀 멤버가 아니게 되면 주최 대표자로 본다")
   void fallsBackToHostLeader() {
     givenParticipant(STORED_OWNER_ID, false);
+    givenHostLeader();
+
+    assertThat(reader.resolveOwnerUserId(page, HOST_BAND_ID)).isEqualTo(HOST_LEADER_ID);
+  }
+
+  @Test
+  @DisplayName("저장된 계좌 주인이 없으면 주최 대표자로 본다")
+  void noStoredOwnerFallsBackToHostLeader() {
+    ReflectionTestUtils.setField(page, "accountOwnerUserId", null);
+    givenParticipant(null, false);
+    givenHostLeader();
+
+    assertThat(reader.resolveOwnerUserId(page, HOST_BAND_ID)).isEqualTo(HOST_LEADER_ID);
+  }
+
+  private void givenHostLeader() {
     User leaderUser = User.signUp();
     ReflectionTestUtils.setField(leaderUser, "id", HOST_LEADER_ID);
     BandMember leader =
         BandMember.leader(BandFixture.band(), leaderUser, LocalDateTime.of(2026, 1, 1, 0, 0));
     given(bandMemberRepository.findMembersWithUser(HOST_BAND_ID, BandMemberStatus.ACTIVE))
         .willReturn(List.of(leader));
-
-    assertThat(reader.resolveOwnerUserId(page, HOST_BAND_ID)).isEqualTo(HOST_LEADER_ID);
   }
 }
