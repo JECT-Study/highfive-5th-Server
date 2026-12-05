@@ -50,6 +50,11 @@ public class UploadService {
     this.clock = clock;
     if (this.presigner == null) {
       log.warn("upload.bucket(IMAGE_BUCKET)이 비어 있어 이미지 업로드는 가짜 주소를 돌려줍니다.");
+    } else if (properties.publicBaseUrlOrNull() == null) {
+      // 버킷만 설정하면 앱이 받는 이미지 주소를 만들 수 없다. 깨진 주소가 저장되지 않게 기동을 멈춘다
+      throw new IllegalStateException(
+          "upload.bucket(IMAGE_BUCKET)을 설정했으면 "
+              + "upload.public-base-url(IMAGE_PUBLIC_BASE_URL)도 필요합니다.");
     }
   }
 
@@ -74,11 +79,8 @@ public class UploadService {
                 .signatureDuration(properties.urlExpiryOrDefault())
                 .putObjectRequest(put)
                 .build());
-    String baseUrl = properties.publicBaseUrlOrNull();
     return new PresignedUrlResponse(
-        presigned.url().toString(),
-        publicUrl(baseUrl == null ? MOCK_PUBLIC_BASE_URL : baseUrl, key),
-        expiresAt);
+        presigned.url().toString(), publicUrl(properties.publicBaseUrlOrNull(), key), expiresAt);
   }
 
   // {환경}/{용도 경로}/{회원 ID}/{무작위}.{확장자}

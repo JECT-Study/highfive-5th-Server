@@ -11,7 +11,9 @@ import jakarta.validation.constraints.Positive;
 public record PresignedUrlRequest(
     @Schema(description = "업로드 용도", example = "USER_PROFILE") @NotNull(message = "업로드 용도는 필수입니다.")
         UploadPurpose purpose,
-    @Schema(description = "파일 형식 (image/로 시작)", example = "image/jpeg")
+    @Schema(
+            description = "파일 형식 (image/로 시작). 업로드(PUT) 때 Content-Type을 대소문자까지 이 값과 똑같이 보낸다",
+            example = "image/jpeg")
         @NotBlank(message = "파일 형식은 필수입니다.")
         @Pattern(regexp = CONTENT_TYPE_REGEX, message = "이미지 파일만 올릴 수 있습니다.")
         String contentType,
@@ -22,5 +24,6 @@ public record PresignedUrlRequest(
         Long fileSize) {
 
   public static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
-  static final String CONTENT_TYPE_REGEX = "^image/[a-zA-Z0-9.+-]+$";
+  // 빈 값은 @NotBlank가 알려 주므로 여기서는 통과시켜 오류가 겹치지 않게 한다
+  static final String CONTENT_TYPE_REGEX = "^(\\s*|image/[a-zA-Z0-9.+-]+)$";
 }

@@ -58,6 +58,8 @@ dependencies {
 	implementation('software.amazon.awssdk:s3') {
 		exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
 		exclude group: 'software.amazon.awssdk', module: 'apache-client'
+		// 2.3x 이후 s3의 기본 HTTP 클라이언트는 apache5-client라 이것도 빼야 클라이언트가 하나만 남는다
+		exclude group: 'software.amazon.awssdk', module: 'apache5-client'
 	}
 	implementation 'software.amazon.awssdk:url-connection-client'
 }

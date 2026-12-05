@@ -66,6 +66,11 @@ class UploadApiTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("COMMON_004"))
         .andExpect(jsonPath("$.errors[0].field").value("contentType"));
+    // 빈 형식은 오류 하나만 (필수 메시지)
+    issue(41L, "USER_PROFILE", "", 2048)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors.length()").value(1))
+        .andExpect(jsonPath("$.errors[0].reason").value("파일 형식은 필수입니다."));
     issue(41L, "USER_PROFILE", "image/jpeg", PresignedUrlRequest.MAX_FILE_SIZE + 1)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors[0].field").value("fileSize"));

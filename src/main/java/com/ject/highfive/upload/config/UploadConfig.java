@@ -17,9 +17,8 @@ public class UploadConfig {
   @Bean(destroyMethod = "close")
   @ConditionalOnExpression("'${upload.bucket:}'.trim().length() > 0")
   S3Presigner s3Presigner(UploadProperties properties) {
-    String region = properties.region();
     return S3Presigner.builder()
-        .region(Region.of(region == null || region.isBlank() ? "ap-northeast-2" : region))
+        .region(Region.of(properties.regionOrDefault()))
         .credentialsProvider(DefaultCredentialsProvider.builder().build())
         .build();
   }

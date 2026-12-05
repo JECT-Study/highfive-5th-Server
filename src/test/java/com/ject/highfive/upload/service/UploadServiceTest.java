@@ -1,6 +1,7 @@
 package com.ject.highfive.upload.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ject.highfive.upload.config.UploadProperties;
 import com.ject.highfive.upload.dto.PresignedUrlRequest;
@@ -94,5 +95,28 @@ class UploadServiceTest {
     assertThat(response.fileUrl())
         .matches("https://example\\.com/dev/users/profile/7/[0-9a-f-]{36}\\.webp");
     assertThat(response.expiresAt()).isEqualTo(LocalDateTime.of(2026, 12, 3, 10, 5));
+  }
+
+  @Test
+  @DisplayName("버킷만 설정하고 CloudFront 주소가 없으면 깨진 주소를 주지 않도록 시작하지 않는다")
+  void failsWithoutPublicBaseUrl() {
+    UploadProperties noBaseUrl = new UploadProperties("highfive-images", "dev", " ", null, null);
+
+    assertThatThrownBy(() -> service(noBaseUrl, presigner))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("IMAGE_PUBLIC_BASE_URL");
+  }
+
+  @Test
+  @DisplayName("환경 경로와 CloudFront 주소의 앞뒤 /는 떼고 쓴다")
+  void normalizesSlashes() {
+    UploadProperties slashes =
+        new UploadProperties("highfive-images", " /dev/ ", "https://cdn.test//", null, null);
+
+    assertThat(
+            service(slashes, presigner)
+                .issue(7L, request(UploadPurpose.USER_PROFILE, "image/png"))
+                .fileUrl())
+        .matches("https://cdn\\.test/dev/users/profile/7/[0-9a-f-]{36}\\.png");
   }
 }
