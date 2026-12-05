@@ -133,4 +133,28 @@ class BookingTest {
     assertThat(booking.getCancelDoneAt()).isEqualTo(NOW);
     assertThat(booking.needsCancelProcessing()).isFalse();
   }
+
+  @Test
+  @DisplayName("현장 신청이 입장하면 입장 완료가 되고 입금도 확인된 것으로 남긴다")
+  void onsiteEnterConfirmsPayment() {
+    Booking booking = booking(15000, BookingPayType.ONSITE);
+
+    booking.enter(7L, NOW);
+
+    assertThat(booking.getStatus()).isEqualTo(BookingStatus.ENTERED);
+    assertThat(booking.getPaidAt()).isEqualTo(NOW);
+    assertThat(booking.getPaidBy()).isEqualTo(7L);
+  }
+
+  @Test
+  @DisplayName("입금 완료 신청이 입장하면 입금 처리 기록은 그대로 둔다")
+  void paidEnterKeepsPayment() {
+    Booking booking = booking(15000, BookingPayType.ONLINE);
+    booking.confirmPayment(1L, NOW);
+
+    booking.enter(7L, NOW.plusDays(1));
+
+    assertThat(booking.getStatus()).isEqualTo(BookingStatus.ENTERED);
+    assertThat(booking.getPaidBy()).isEqualTo(1L);
+  }
 }

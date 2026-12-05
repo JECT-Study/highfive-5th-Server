@@ -176,4 +176,43 @@ class BookingRepositoryTest {
             BookingRepository.BandSum::getAmount)
         .containsExactly(tuple(3L, 2L, 30000L));
   }
+
+  @Test
+  @DisplayName("QR 값으로 티켓을 찾는다")
+  void findsTicketByQrToken() {
+    Long bookingId =
+        bookingRepository.saveAndFlush(BookingFixture.booking(ticketPageId, "01011112222")).getId();
+    Ticket ticket = ticketRepository.saveAndFlush(Ticket.issue(bookingId));
+
+    assertThat(ticketRepository.findByQrToken(ticket.getQrToken()))
+        .get()
+        .extracting(Ticket::getId)
+        .isEqualTo(ticket.getId());
+    assertThat(ticketRepository.findByQrToken("unknown")).isEmpty();
+  }
+
+  @Test
+  @DisplayName("여러 신청의 QR을 한 번에 찾는다")
+  void findsTicketsByBookings() {
+    Long first =
+        bookingRepository.saveAndFlush(BookingFixture.booking(ticketPageId, "01011112222")).getId();
+    Long second =
+        bookingRepository.saveAndFlush(BookingFixture.booking(ticketPageId, "01033334444")).getId();
+    ticketRepository.saveAllAndFlush(
+        List.of(Ticket.issue(first), Ticket.issue(first), Ticket.issue(second)));
+
+    assertThat(ticketRepository.findByBookingIdIn(List.of(first, second))).hasSize(3);
+  }
+
+  @Test
+  @DisplayName("페이지에서 입장 처리된 QR 수를 센다")
+  void countsEnteredTickets() {
+    Long bookingId =
+        bookingRepository.saveAndFlush(BookingFixture.booking(ticketPageId, "01011112222")).getId();
+    Ticket entered = Ticket.issue(bookingId);
+    entered.enter(1L, LocalDateTime.of(2026, 2, 1, 18, 30));
+    ticketRepository.saveAllAndFlush(List.of(entered, Ticket.issue(bookingId)));
+
+    assertThat(ticketRepository.countEnteredByTicketPageId(ticketPageId)).isEqualTo(1);
+  }
 }
