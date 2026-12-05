@@ -18,7 +18,7 @@ public record BookingCreateRequest(
         @NotNull(message = "수량은 필수입니다.")
         @Min(value = 1, message = "수량은 1 이상이어야 합니다.")
         Integer quantity,
-    @Schema(description = "이름", example = "정우성")
+    @Schema(description = "이름", example = "홍길동")
         @NotBlank(message = "이름은 필수입니다.")
         @Size(max = 20, message = "이름은 20자 이하여야 합니다.")
         String name,
@@ -29,7 +29,7 @@ public record BookingCreateRequest(
     @Schema(description = "입금 시점. 무료 공연은 무시한다", example = "ONLINE")
         @NotNull(message = "입금 시점을 골라 주세요.")
         BookingPayType payType,
-    @Schema(description = "입금자명. \"이름과 같아요\"를 고르면 앱이 이름을 넣어 보낸다", example = "정우성")
+    @Schema(description = "입금자명. \"이름과 같아요\"를 고르면 앱이 이름을 넣어 보낸다", example = "홍길동")
         @NotBlank(message = "입금자명은 필수입니다.")
         @Size(max = 20, message = "입금자명은 20자 이하여야 합니다.")
         String depositorName,

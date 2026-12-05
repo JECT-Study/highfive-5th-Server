@@ -3,6 +3,7 @@ package com.ject.highfive.booking.repository;
 import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingStatus;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -32,4 +33,52 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
   // 내 티켓 조회(#38): 이 번호의 가장 최근 신청.
   // 진행 중인 신청은 번호당 1건뿐이고 그동안 새 신청이 생기지 않아, 있으면 늘 가장 최근 건이다
   Optional<Booking> findFirstByTicketPageIdAndPhoneOrderByIdDesc(Long ticketPageId, String phone);
+
+  // 명단 (#40): 상태 필터와 입금자명 검색. 둘 다 null이면 전체. 최근 신청이 위
+  @Query(
+      "select b from Booking b where b.ticketPageId = :ticketPageId"
+          + " and (:status is null or b.status = :status)"
+          + " and (:keyword is null or b.depositorName like concat('%', :keyword, '%'))"
+          + " order by b.id desc")
+  List<Booking> search(
+      @Param("ticketPageId") Long ticketPageId,
+      @Param("status") BookingStatus status,
+      @Param("keyword") String keyword);
+
+  // 필터 칩의 상태별 건수 (#40)
+  @Query(
+      "select b.status as status, count(b) as count from Booking b"
+          + " where b.ticketPageId = :ticketPageId group by b.status")
+  List<StatusCount> countByStatus(@Param("ticketPageId") Long ticketPageId);
+
+  interface StatusCount {
+    BookingStatus getStatus();
+
+    long getCount();
+  }
+
+  // 팀별 집계 (#43): 초대 밴드별 수량·금액 합. 선택 안함은 bandId가 null
+  @Query(
+      "select b.invitedBandId as bandId, sum(b.quantity) as quantity, sum(b.amount) as amount"
+          + " from Booking b where b.ticketPageId = :ticketPageId and b.status in :statuses"
+          + " group by b.invitedBandId")
+  List<BandSum> sumByInvitedBand(
+      @Param("ticketPageId") Long ticketPageId,
+      @Param("statuses") Collection<BookingStatus> statuses);
+
+  // 입금 확인 뒤 취소된 건 (#43 "취소 n매(금액)는 금액에서 빠져요"). 입금 대기에서 취소된 건은 받은 돈이 없어 뺀다
+  @Query(
+      "select b.invitedBandId as bandId, sum(b.quantity) as quantity, sum(b.amount) as amount"
+          + " from Booking b where b.ticketPageId = :ticketPageId and b.status = :canceled"
+          + " and b.paidAt is not null and b.amount > 0 group by b.invitedBandId")
+  List<BandSum> sumPaidThenCanceledByInvitedBand(
+      @Param("ticketPageId") Long ticketPageId, @Param("canceled") BookingStatus canceled);
+
+  interface BandSum {
+    Long getBandId();
+
+    long getQuantity();
+
+    long getAmount();
+  }
 }
