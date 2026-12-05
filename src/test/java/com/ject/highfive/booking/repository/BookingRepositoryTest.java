@@ -190,4 +190,17 @@ class BookingRepositoryTest {
         .isEqualTo(ticket.getId());
     assertThat(ticketRepository.findByQrToken("unknown")).isEmpty();
   }
+
+  @Test
+  @DisplayName("여러 신청의 QR을 한 번에 찾는다")
+  void findsTicketsByBookings() {
+    Long first =
+        bookingRepository.saveAndFlush(BookingFixture.booking(ticketPageId, "01011112222")).getId();
+    Long second =
+        bookingRepository.saveAndFlush(BookingFixture.booking(ticketPageId, "01033334444")).getId();
+    ticketRepository.saveAllAndFlush(
+        List.of(Ticket.issue(first), Ticket.issue(first), Ticket.issue(second)));
+
+    assertThat(ticketRepository.findByBookingIdIn(List.of(first, second))).hasSize(3);
+  }
 }

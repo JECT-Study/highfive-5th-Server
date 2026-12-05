@@ -1,6 +1,7 @@
 package com.ject.highfive.booking.repository;
 
 import com.ject.highfive.booking.entity.Ticket;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,4 +13,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
   // QR 스캔 입장 (#45)
   Optional<Ticket> findByQrToken(String qrToken);
+
+  // 이름 검색 입장(#46)의 남은 입장 인원. 검색 결과의 QR을 한 번에 읽는다
+  List<Ticket> findByBookingIdIn(Collection<Long> bookingIds);
 }

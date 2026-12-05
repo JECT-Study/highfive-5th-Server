@@ -16,6 +16,7 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.service.TempPermissionChecker;
 import com.ject.highfive.entry.dto.EntryResponse;
 import com.ject.highfive.entry.dto.EntryScanRequest;
+import com.ject.highfive.entry.dto.EntrySearchResponse;
 import com.ject.highfive.entry.exception.EntryErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.ConcertFixture;
@@ -177,5 +178,98 @@ class EntryServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(EntryErrorCode.INVALID_QR);
+  }
+
+  private void givenMember() {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.concert(10L)));
+    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
+  }
+
+  // 락으로 페이지 1번을 찾고, 신청을 찾는다
+  private void givenEnterByBooking(Booking booking) {
+    givenMember();
+    TicketPage page = TicketPageFixture.ticketPage(CONCERT_ID);
+    ReflectionTestUtils.setField(page, "id", 1L);
+    given(ticketPageRepository.findForUpdateByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(page));
+    given(bookingRepository.findById(5L)).willReturn(Optional.of(booking));
+  }
+
+  @Test
+  @DisplayName("입금자명으로 찾으면 번호 뒷자리, 상태, 남은 입장 인원을 준다")
+  void searchesByDepositor() {
+    givenMember();
+    given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(TicketPageFixture.ticketPage(CONCERT_ID)));
+    Booking booking = booking(BookingPayType.ONSITE, 3L);
+    ReflectionTestUtils.setField(booking, "id", 5L);
+    given(bookingRepository.search(any(), any(), any())).willReturn(List.of(booking));
+    Ticket entered = Ticket.issue(5L);
+    entered.enter(USER_ID, LocalDateTime.of(2026, 2, 1, 18, 30));
+    given(ticketRepository.findByBookingIdIn(List.of(5L)))
+        .willReturn(List.of(entered, Ticket.issue(5L)));
+    given(concertSnapshotMapper.read(any())).willReturn(snapshot());
+
+    EntrySearchResponse response = service.search(CONCERT_ID, USER_ID, "길동");
+
+    assertThat(response.bookings()).hasSize(1);
+    assertThat(response.bookings().get(0).phoneLast4()).isEqualTo("5678");
+    assertThat(response.bookings().get(0).status()).isEqualTo(BookingStatus.ONSITE);
+    assertThat(response.bookings().get(0).remainingCount()).isEqualTo(1);
+    assertThat(response.bookings().get(0).invitedBandName()).isEqualTo("소음공장");
+  }
+
+  @Test
+  @DisplayName("검색어가 비면 빈 목록")
+  void blankSearchReturnsEmpty() {
+    givenMember();
+    given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(TicketPageFixture.ticketPage(CONCERT_ID)));
+
+    assertThat(service.search(CONCERT_ID, USER_ID, " ").bookings()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("고른 신청에서 아직 입장하지 않은 1명을 입장시킨다")
+  void entersByBooking() {
+    Booking booking = booking(BookingPayType.ONSITE, null);
+    givenEnterByBooking(booking);
+    Ticket first = Ticket.issue(5L);
+    first.enter(USER_ID, LocalDateTime.of(2026, 2, 1, 18, 30));
+    Ticket second = Ticket.issue(5L);
+    given(ticketRepository.findByBookingIdOrderByIdAsc(any())).willReturn(List.of(first, second));
+    given(concertSnapshotMapper.read(any())).willReturn(snapshot());
+
+    EntryResponse response = service.enterByBooking(CONCERT_ID, USER_ID, 5L);
+
+    assertThat(second.isEntered()).isTrue();
+    assertThat(booking.getStatus()).isEqualTo(BookingStatus.ENTERED);
+    assertThat(response.remainingCount()).isZero();
+  }
+
+  @Test
+  @DisplayName("모두 입장한 신청은 ENTRY_005")
+  void rejectsAllEntered() {
+    givenEnterByBooking(booking(BookingPayType.ONSITE, null));
+    Ticket ticket = Ticket.issue(5L);
+    ticket.enter(USER_ID, LocalDateTime.of(2026, 2, 1, 18, 30));
+    given(ticketRepository.findByBookingIdOrderByIdAsc(any())).willReturn(List.of(ticket));
+
+    assertThatThrownBy(() -> service.enterByBooking(CONCERT_ID, USER_ID, 5L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(EntryErrorCode.ALL_ENTERED);
+  }
+
+  @Test
+  @DisplayName("입금 대기 신청은 ENTRY_003")
+  void rejectsPendingByBooking() {
+    givenEnterByBooking(booking(BookingPayType.ONLINE, null));
+
+    assertThatThrownBy(() -> service.enterByBooking(CONCERT_ID, USER_ID, 5L))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(EntryErrorCode.NOT_ENTERABLE);
   }
 }
