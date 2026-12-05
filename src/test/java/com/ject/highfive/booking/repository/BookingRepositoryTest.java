@@ -176,4 +176,18 @@ class BookingRepositoryTest {
             BookingRepository.BandSum::getAmount)
         .containsExactly(tuple(3L, 2L, 30000L));
   }
+
+  @Test
+  @DisplayName("QR 값으로 티켓을 찾는다")
+  void findsTicketByQrToken() {
+    Long bookingId =
+        bookingRepository.saveAndFlush(BookingFixture.booking(ticketPageId, "01011112222")).getId();
+    Ticket ticket = ticketRepository.saveAndFlush(Ticket.issue(bookingId));
+
+    assertThat(ticketRepository.findByQrToken(ticket.getQrToken()))
+        .get()
+        .extracting(Ticket::getId)
+        .isEqualTo(ticket.getId());
+    assertThat(ticketRepository.findByQrToken("unknown")).isEmpty();
+  }
 }

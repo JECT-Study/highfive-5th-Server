@@ -179,4 +179,14 @@ public class Booking extends BaseTimeEntity {
     this.cancelDoneAt = now;
     this.cancelDoneBy = userId;
   }
+
+  // 입장 (#45, #46). 처음 1명이 들어올 때 입장 완료가 된다.
+  // 현장 신청은 입장으로 입금을 확인하므로 이때 입금 처리 기록을 남긴다 (#41 비고)
+  public void enter(Long userId, LocalDateTime now) {
+    if (status == BookingStatus.ONSITE) {
+      this.paidAt = now;
+      this.paidBy = userId;
+    }
+    this.status = BookingStatus.ENTERED;
+  }
 }

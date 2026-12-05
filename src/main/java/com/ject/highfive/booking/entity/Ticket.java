@@ -48,4 +48,10 @@ public class Ticket extends BaseTimeEntity {
   public boolean isEntered() {
     return enteredAt != null;
   }
+
+  // 1명 입장 (#45, #46). 누가 언제 들여보냈는지 남긴다
+  public void enter(Long userId, LocalDateTime now) {
+    this.enteredAt = now;
+    this.enteredBy = userId;
+  }
 }
