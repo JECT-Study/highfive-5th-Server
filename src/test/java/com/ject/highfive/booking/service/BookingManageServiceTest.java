@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import com.ject.highfive.booking.dto.BookingConfirmRequest;
 import com.ject.highfive.booking.dto.BookingConfirmResponse;
 import com.ject.highfive.booking.dto.BookingListResponse;
+import com.ject.highfive.booking.dto.SalesSummaryResponse;
 import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.entity.BookingPayType;
@@ -305,5 +306,33 @@ class BookingManageServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(BookingErrorCode.NOT_CANCEL_PENDING);
+  }
+
+  private record Sum(Long getBandId, long getQuantity, long getAmount)
+      implements BookingRepository.BandSum {}
+
+  @Test
+  @DisplayName("팀별 집계: 전체는 밴드별과 선택 안함의 합이고, 신청이 없는 밴드도 0으로 나온다")
+  void summarizesByBand() {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.concert(HOST_BAND_ID)));
+    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
+    given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(TicketPageFixture.ticketPage(CONCERT_ID)));
+    given(concertSnapshotMapper.read(any())).willReturn(snapshot());
+    // 입금 확인은 선택 안함 2매만, 소음공장(3번)은 입금 확인 뒤 1매 취소
+    given(bookingRepository.sumByInvitedBand(any(), any()))
+        .willReturn(List.of(new Sum(null, 2, 30000)));
+    given(bookingRepository.sumPaidThenCanceledByInvitedBand(any(), any()))
+        .willReturn(List.of(new Sum(3L, 1, 15000)));
+
+    SalesSummaryResponse response = service.summary(CONCERT_ID, USER_ID);
+
+    assertThat(response.bands()).hasSize(1);
+    assertThat(response.bands().get(0).bandName()).isEqualTo("소음공장");
+    assertThat(response.bands().get(0).amount())
+        .isEqualTo(new SalesSummaryResponse.Amount(0, 1, 15000));
+    assertThat(response.none()).isEqualTo(new SalesSummaryResponse.Amount(30000, 0, 0));
+    assertThat(response.total()).isEqualTo(new SalesSummaryResponse.Amount(30000, 1, 15000));
   }
 }

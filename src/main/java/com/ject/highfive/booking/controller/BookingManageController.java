@@ -4,6 +4,7 @@ import com.ject.highfive.booking.dto.BookingConfirmRequest;
 import com.ject.highfive.booking.dto.BookingConfirmResponse;
 import com.ject.highfive.booking.dto.BookingListResponse;
 import com.ject.highfive.booking.dto.BookingPhoneResponse;
+import com.ject.highfive.booking.dto.SalesSummaryResponse;
 import com.ject.highfive.booking.entity.BookingStatus;
 import com.ject.highfive.booking.service.BookingManageService;
 import com.ject.highfive.global.common.response.ApiResponse;
@@ -106,5 +107,19 @@ public class BookingManageController {
       @PathVariable Long bookingId) {
     bookingManageService.completeCancel(concertId, userId, bookingId);
     return ApiResponse.success();
+  }
+
+  @Operation(
+      summary = "팀별 집계",
+      description =
+          "티켓관리 탭 맨 위 금액 카드. 입금 확인(입금 완료·입장) 금액을 전체 팀, 참여 밴드별, "
+              + "선택 안함으로 한 번에 준다. 전체는 밴드별과 선택 안함을 더한 값이다.\n\n"
+              + "canceledQuantity·canceledAmount로 '취소 n매(금액)는 금액에서 빠져요'를 보여 준다. "
+              + "입금 확인 뒤 취소된 건만 센다.\n\n"
+              + "에러: CONCERT_001, AUTH_005(참여 팀 멤버가 아님), TICKET_001")
+  @GetMapping("/summary")
+  public ApiResponse<SalesSummaryResponse> summary(
+      @AuthenticationPrincipal Long userId, @PathVariable Long concertId) {
+    return ApiResponse.success(bookingManageService.summary(concertId, userId));
   }
 }

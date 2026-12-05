@@ -4,6 +4,7 @@ import com.ject.highfive.booking.dto.BookingConfirmRequest;
 import com.ject.highfive.booking.dto.BookingConfirmResponse;
 import com.ject.highfive.booking.dto.BookingListResponse;
 import com.ject.highfive.booking.dto.BookingPhoneResponse;
+import com.ject.highfive.booking.dto.SalesSummaryResponse;
 import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingStatus;
 import com.ject.highfive.booking.entity.Ticket;
@@ -25,6 +26,7 @@ import com.ject.highfive.ticket.service.ConcertSnapshotMapper;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,7 +35,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 티켓관리 탭의 관객 명단(#40), 입금 확인(#41), 확인 취소·취소 완료 처리(#42).
+// 티켓관리 탭의 관객 명단(#40), 입금 확인(#41), 확인 취소·취소 완료 처리(#42), 팀별 집계(#43).
 // 보기는 참여 팀 멤버 모두, 입금·취소 처리는 계좌 주인만
 @Service
 @Transactional(readOnly = true)
@@ -64,6 +66,23 @@ public class BookingManageService {
         canViewPhone(userId, myBandIds, ownerUserId),
         bookings,
         bandNames(page));
+  }
+
+  // 팀별 집계 (#43). 보기는 참여 팀 멤버 모두
+  public SalesSummaryResponse summary(Long concertId, Long userId) {
+    concert(concertId);
+    tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    TicketPage page = activePage(concertId);
+    Map<Long, BookingRepository.BandSum> paid =
+        byBand(
+            bookingRepository.sumByInvitedBand(
+                page.getId(), List.of(BookingStatus.PAID, BookingStatus.ENTERED)));
+    Map<Long, BookingRepository.BandSum> canceled =
+        byBand(
+            bookingRepository.sumPaidThenCanceledByInvitedBand(
+                page.getId(), BookingStatus.CANCELED));
+    return SalesSummaryResponse.of(
+        concertSnapshotMapper.read(page.getConcertSnapshot()).teams(), paid, canceled);
   }
 
   // 전체 번호 보기는 참여 팀 대표자와 계좌 주인만 (#40, #56)
@@ -168,6 +187,13 @@ public class BookingManageService {
         .collect(
             Collectors.toMap(
                 ConcertSnapshot.Team::bandId, ConcertSnapshot.Team::bandName, (a, b) -> a));
+  }
+
+  // 선택 안함(bandId null)도 키로 넣으려고 HashMap에 직접 담는다
+  private Map<Long, BookingRepository.BandSum> byBand(List<BookingRepository.BandSum> sums) {
+    Map<Long, BookingRepository.BandSum> byBand = new HashMap<>();
+    sums.forEach(sum -> byBand.put(sum.getBandId(), sum));
+    return byBand;
   }
 
   // 다른 공연의 신청 id를 넣어도 찾지 못하게 페이지까지 맞춰 본다

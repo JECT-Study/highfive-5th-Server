@@ -56,4 +56,29 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     long getCount();
   }
+
+  // 팀별 집계 (#43): 초대 밴드별 수량·금액 합. 선택 안함은 bandId가 null
+  @Query(
+      "select b.invitedBandId as bandId, sum(b.quantity) as quantity, sum(b.amount) as amount"
+          + " from Booking b where b.ticketPageId = :ticketPageId and b.status in :statuses"
+          + " group by b.invitedBandId")
+  List<BandSum> sumByInvitedBand(
+      @Param("ticketPageId") Long ticketPageId,
+      @Param("statuses") Collection<BookingStatus> statuses);
+
+  // 입금 확인 뒤 취소된 건 (#43 "취소 n매(금액)는 금액에서 빠져요"). 입금 대기에서 취소된 건은 받은 돈이 없어 뺀다
+  @Query(
+      "select b.invitedBandId as bandId, sum(b.quantity) as quantity, sum(b.amount) as amount"
+          + " from Booking b where b.ticketPageId = :ticketPageId and b.status = :canceled"
+          + " and b.paidAt is not null and b.amount > 0 group by b.invitedBandId")
+  List<BandSum> sumPaidThenCanceledByInvitedBand(
+      @Param("ticketPageId") Long ticketPageId, @Param("canceled") BookingStatus canceled);
+
+  interface BandSum {
+    Long getBandId();
+
+    long getQuantity();
+
+    long getAmount();
+  }
 }
