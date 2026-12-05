@@ -203,4 +203,16 @@ class BookingRepositoryTest {
 
     assertThat(ticketRepository.findByBookingIdIn(List.of(first, second))).hasSize(3);
   }
+
+  @Test
+  @DisplayName("페이지에서 입장 처리된 QR 수를 센다")
+  void countsEnteredTickets() {
+    Long bookingId =
+        bookingRepository.saveAndFlush(BookingFixture.booking(ticketPageId, "01011112222")).getId();
+    Ticket entered = Ticket.issue(bookingId);
+    entered.enter(1L, LocalDateTime.of(2026, 2, 1, 18, 30));
+    ticketRepository.saveAllAndFlush(List.of(entered, Ticket.issue(bookingId)));
+
+    assertThat(ticketRepository.countEnteredByTicketPageId(ticketPageId)).isEqualTo(1);
+  }
 }

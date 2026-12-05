@@ -3,6 +3,7 @@ package com.ject.highfive.entry.controller;
 import com.ject.highfive.entry.dto.EntryResponse;
 import com.ject.highfive.entry.dto.EntryScanRequest;
 import com.ject.highfive.entry.dto.EntrySearchResponse;
+import com.ject.highfive.entry.dto.EntryStatusResponse;
 import com.ject.highfive.entry.service.EntryService;
 import com.ject.highfive.global.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -69,5 +70,18 @@ public class EntryController {
       @PathVariable Long concertId,
       @PathVariable Long bookingId) {
     return ApiResponse.success(entryService.enterByBooking(concertId, userId, bookingId));
+  }
+
+  @Operation(
+      summary = "입장 현황",
+      description =
+          "티켓관리 탭에서 입금 확인 인원 대비 입장 인원을 본다. 모두 매수(사람 수) 기준.\n\n"
+              + "실시간 갱신은 화면이 주기적으로 다시 불러서 한다. "
+              + "overLimit가 true면 판매 한도 초과 입장 경고를 보여 준다.\n\n"
+              + "에러: CONCERT_001, AUTH_005(참여 팀 멤버가 아님), TICKET_001")
+  @GetMapping("/status")
+  public ApiResponse<EntryStatusResponse> status(
+      @AuthenticationPrincipal Long userId, @PathVariable Long concertId) {
+    return ApiResponse.success(entryService.status(concertId, userId));
   }
 }

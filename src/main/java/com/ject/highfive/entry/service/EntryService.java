@@ -1,6 +1,7 @@
 package com.ject.highfive.entry.service;
 
 import com.ject.highfive.booking.entity.Booking;
+import com.ject.highfive.booking.entity.BookingStatus;
 import com.ject.highfive.booking.entity.Ticket;
 import com.ject.highfive.booking.exception.BookingErrorCode;
 import com.ject.highfive.booking.repository.BookingRepository;
@@ -11,6 +12,7 @@ import com.ject.highfive.concert.service.TempPermissionChecker;
 import com.ject.highfive.entry.dto.EntryResponse;
 import com.ject.highfive.entry.dto.EntryScanRequest;
 import com.ject.highfive.entry.dto.EntrySearchResponse;
+import com.ject.highfive.entry.dto.EntryStatusResponse;
 import com.ject.highfive.entry.exception.EntryErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.ticket.dto.ConcertSnapshot;
@@ -27,7 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 현장 입장: QR 스캔(#45), 이름 검색(#46). 참여 팀 멤버 모두 할 수 있다
+// 현장 입장: QR 스캔(#45), 이름 검색(#46), 입장 현황(#47). 참여 팀 멤버 모두 할 수 있다
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -141,5 +143,20 @@ public class EntryService {
         .collect(
             Collectors.toMap(
                 ConcertSnapshot.Team::bandId, ConcertSnapshot.Team::bandName, (a, b) -> a));
+  }
+
+  // 입장 현황 (#47): 입금 확인 인원 대비 입장 인원. 화면이 주기적으로 다시 불러 갱신한다
+  @Transactional(readOnly = true)
+  public EntryStatusResponse status(Long concertId, Long userId) {
+    checkMember(concertId, userId);
+    TicketPage page =
+        ticketPageRepository
+            .findByConcertIdAndDeactivatedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_PAGE_NOT_FOUND));
+    long confirmedCount =
+        bookingRepository.sumQuantityByStatusIn(
+            page.getId(), List.of(BookingStatus.PAID, BookingStatus.ENTERED));
+    long enteredCount = ticketRepository.countEnteredByTicketPageId(page.getId());
+    return EntryStatusResponse.of((int) confirmedCount, (int) enteredCount, page.getSalesLimit());
   }
 }

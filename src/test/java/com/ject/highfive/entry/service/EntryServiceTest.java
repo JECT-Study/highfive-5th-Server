@@ -17,6 +17,7 @@ import com.ject.highfive.concert.service.TempPermissionChecker;
 import com.ject.highfive.entry.dto.EntryResponse;
 import com.ject.highfive.entry.dto.EntryScanRequest;
 import com.ject.highfive.entry.dto.EntrySearchResponse;
+import com.ject.highfive.entry.dto.EntryStatusResponse;
 import com.ject.highfive.entry.exception.EntryErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.ConcertFixture;
@@ -271,5 +272,22 @@ class EntryServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(EntryErrorCode.NOT_ENTERABLE);
+  }
+
+  @Test
+  @DisplayName("입장 현황은 입금 확인 인원과 입장 인원을 주고, 판매 한도를 넘으면 경고한다")
+  void showsStatus() {
+    givenMember();
+    // TicketPageFixture 판매 한도 100
+    given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(TicketPageFixture.ticketPage(CONCERT_ID)));
+    given(bookingRepository.sumQuantityByStatusIn(any(), any())).willReturn(80L);
+    given(ticketRepository.countEnteredByTicketPageId(any())).willReturn(101L);
+
+    EntryStatusResponse response = service.status(CONCERT_ID, USER_ID);
+
+    assertThat(response.confirmedCount()).isEqualTo(80);
+    assertThat(response.enteredCount()).isEqualTo(101);
+    assertThat(response.overLimit()).isTrue();
   }
 }
