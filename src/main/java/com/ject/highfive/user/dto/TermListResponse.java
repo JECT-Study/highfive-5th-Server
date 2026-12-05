@@ -12,7 +12,7 @@ public record TermListResponse(@Schema(description = "필수 약관 먼저, 그�
 
   public record TermItem(
       @Schema(description = "약관 ID (동의 저장 시 사용)") Long id,
-      @Schema(description = "SERVICE(이용약관) / PRIVACY(개인정보 수집·이용) / AGE_OVER_14(만 14세 이상) …")
+      @Schema(description = "SERVICE(이용약관) / PRIVACY(개인정보 수집·이용) / AGE_OVER_18(만 18세 이상) …")
           String code,
       String title,
       String version,

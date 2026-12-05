@@ -14,7 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 // 회원 가입 약관의 버전별 원본. 개정하면 같은 code로 새 버전 행을 추가하고 이전 행은 지우지 않는다.
-// 약관 목록은 데이터라 code는 enum이 아닌 문자열 (SERVICE / PRIVACY / AGE_OVER_14 …)
+// 약관 목록은 데이터라 code는 enum이 아닌 문자열 (SERVICE / PRIVACY / AGE_OVER_18 …)
 @Getter
 @Entity
 @Table(

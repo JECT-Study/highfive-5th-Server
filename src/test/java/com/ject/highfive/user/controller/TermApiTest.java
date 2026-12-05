@@ -9,9 +9,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandMember;
+import com.ject.highfive.band.repository.BandMemberRepository;
+import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.code.entity.CareerLevel;
+import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.user.entity.Term;
 import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.entity.UserTermAgreement;
 import com.ject.highfive.user.repository.TermRepository;
 import com.ject.highfive.user.repository.UserRepository;
 import com.ject.highfive.user.repository.UserTermAgreementRepository;
@@ -42,6 +49,8 @@ class TermApiTest {
   @Autowired TermRepository termRepository;
   @Autowired UserTermAgreementRepository userTermAgreementRepository;
   @Autowired Clock clock;
+  @Autowired BandRepository bandRepository;
+  @Autowired BandMemberRepository bandMemberRepository;
 
   private Term oldService;
   private Term service;
@@ -291,6 +300,60 @@ class TermApiTest {
     agree(userId, list(item(service.getId(), true), item(revised.getId(), true)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.nextStep").value("BAND_START"));
+  }
+
+  @Test
+  @DisplayName("밴드에 속한 ACTIVE 회원: 필수 약관이 모두 개정되면 HOME → TERMS, 이전 버전 ID는 거절, 재동의하면 HOME")
+  void bandMemberReconsentFlowKeepsOldAgreements() throws Exception {
+    Long userId = newUser();
+    agree(userId, answers(true, true, false)).andExpect(status().isOk());
+    saveProfile(userId, "밴드재동의").andExpect(status().isOk());
+    Band band =
+        bandRepository.save(
+            Band.builder()
+                .name("재동의밴드")
+                .careerLevel(CareerLevel.Y1_TO_3)
+                .declaredMemberCount(4)
+                .regionCode(RegionCode.SEOUL)
+                .introduction("소개")
+                .inviteCode("TQ79")
+                .createdByUserId(userId)
+                .build());
+    BandMember leader =
+        bandMemberRepository.save(
+            BandMember.leader(band, userRepository.findById(userId).orElseThrow(), now()));
+    try {
+      myInfo(userId).andExpect(jsonPath("$.data.nextStep").value("HOME"));
+
+      Term revisedService =
+          termRepository.save(term("SERVICE", "2.0", true, now().minusSeconds(1)));
+      Term revisedPrivacy =
+          termRepository.save(term("PRIVACY", "1.5", true, now().minusSeconds(1)));
+
+      myInfo(userId).andExpect(jsonPath("$.data.nextStep").value("TERMS"));
+      // 업데이트하지 않은 앱이 이전 버전 ID를 보내도 받지 않는다
+      agree(userId, list(item(service.getId(), true), item(privacy.getId(), true)))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("COMMON_004"));
+      agree(userId, list(item(revisedService.getId(), true), item(revisedPrivacy.getId(), true)))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.nextStep").value("HOME"));
+
+      // 이전 버전 동의 기록은 지우지 않고 새 버전 기록이 더해진다
+      assertThat(
+              userTermAgreementRepository.findAllByUserIdAndTermIdIn(
+                  userId,
+                  List.of(
+                      service.getId(),
+                      privacy.getId(),
+                      revisedService.getId(),
+                      revisedPrivacy.getId())))
+          .hasSize(4)
+          .allMatch(UserTermAgreement::isAgreed);
+    } finally {
+      bandMemberRepository.delete(leader);
+      bandRepository.delete(band);
+    }
   }
 
   @Test
