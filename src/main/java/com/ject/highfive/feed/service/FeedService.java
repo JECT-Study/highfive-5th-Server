@@ -2,7 +2,7 @@ package com.ject.highfive.feed.service;
 
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.feed.dto.FeedCreateResponse;
 import com.ject.highfive.feed.dto.FeedWriteRequest;
 import com.ject.highfive.feed.entity.FeedPost;
@@ -27,11 +27,11 @@ public class FeedService {
 
   private final FeedPostRepository feedPostRepository;
   private final ConcertRepository concertRepository;
-  private final TempPermissionChecker tempPermissionChecker;
+  private final ConcertPermissionChecker concertPermissionChecker;
 
   public FeedCreateResponse create(Long concertId, Long userId, FeedWriteRequest request) {
     checkConcertExists(concertId);
-    Set<Long> myBandIds = tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    Set<Long> myBandIds = concertPermissionChecker.checkParticipant(concertId, userId);
     Set<Long> bandIds = resolveBandIds(request, myBandIds);
     return FeedCreateResponse.from(
         feedPostRepository.save(request.toEntity(concertId, userId, bandIds)));
@@ -41,7 +41,7 @@ public class FeedService {
     FeedPost feed = findFeed(feedId);
     checkConcertExists(feed.getConcertId());
     checkAuthor(feed, userId);
-    Set<Long> myBandIds = tempPermissionChecker.findParticipantBandIds(feed.getConcertId(), userId);
+    Set<Long> myBandIds = concertPermissionChecker.checkParticipant(feed.getConcertId(), userId);
     request.applyTo(feed, resolveBandIds(request, myBandIds));
   }
 

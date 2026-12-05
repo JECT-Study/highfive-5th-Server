@@ -22,7 +22,7 @@ import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.booking.repository.TicketRepository;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.ConcertFixture;
@@ -60,7 +60,7 @@ class BookingManageServiceTest {
   @Mock ConcertRepository concertRepository;
   @Mock TicketPageRepository ticketPageRepository;
   @Mock BookingRepository bookingRepository;
-  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock AccountOwnerReader accountOwnerReader;
   @Mock ConcertSnapshotMapper concertSnapshotMapper;
   @InjectMocks BookingManageService service;
@@ -101,7 +101,7 @@ class BookingManageServiceTest {
   private void givenPage() {
     given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(ConcertFixture.concert(HOST_BAND_ID)));
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
     TicketPage page = TicketPageFixture.ticketPage(CONCERT_ID);
     ReflectionTestUtils.setField(page, "id", 1L);
     given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
@@ -113,7 +113,7 @@ class BookingManageServiceTest {
   @DisplayName("명단은 번호 뒷자리만, 초대 밴드는 이름으로, 건수는 없는 상태도 0으로 준다")
   void listsBookings() {
     givenPage();
-    given(tempPermissionChecker.isLeader(USER_ID, 3L)).willReturn(false);
+    given(concertPermissionChecker.isLeader(USER_ID, 3L)).willReturn(false);
     given(concertSnapshotMapper.read(any())).willReturn(snapshot());
     given(bookingRepository.search(any(), any(), any()))
         .willReturn(List.of(booking(3L), booking(null)));
@@ -133,7 +133,7 @@ class BookingManageServiceTest {
   @DisplayName("참여 팀 대표자는 전체 번호를 볼 수 있다")
   void leaderCanViewPhone() {
     givenPage();
-    given(tempPermissionChecker.isLeader(USER_ID, 3L)).willReturn(true);
+    given(concertPermissionChecker.isLeader(USER_ID, 3L)).willReturn(true);
     given(bookingRepository.findById(5L)).willReturn(Optional.of(booking(null)));
 
     assertThat(service.getPhone(CONCERT_ID, USER_ID, 5L).phone()).isEqualTo("01012345678");
@@ -143,7 +143,7 @@ class BookingManageServiceTest {
   @DisplayName("대표자도 계좌 주인도 아니면 전체 번호를 볼 수 없다")
   void memberCannotViewPhone() {
     givenPage();
-    given(tempPermissionChecker.isLeader(USER_ID, 3L)).willReturn(false);
+    given(concertPermissionChecker.isLeader(USER_ID, 3L)).willReturn(false);
 
     assertThatThrownBy(() -> service.getPhone(CONCERT_ID, USER_ID, 5L))
         .isInstanceOf(BusinessException.class)
@@ -155,7 +155,7 @@ class BookingManageServiceTest {
   private void givenLockedPage(Long ownerId) {
     given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(ConcertFixture.concert(HOST_BAND_ID)));
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
     TicketPage page = TicketPageFixture.ticketPage(CONCERT_ID);
     ReflectionTestUtils.setField(page, "id", 1L);
     given(ticketPageRepository.findForUpdateByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
@@ -316,7 +316,7 @@ class BookingManageServiceTest {
   void summarizesByBand() {
     given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(ConcertFixture.concert(HOST_BAND_ID)));
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
     given(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(TicketPageFixture.ticketPage(CONCERT_ID)));
     given(concertSnapshotMapper.read(any())).willReturn(snapshot());

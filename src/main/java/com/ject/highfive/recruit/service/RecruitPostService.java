@@ -3,7 +3,7 @@ package com.ject.highfive.recruit.service;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.dto.RecruitPostCreateResponse;
 import com.ject.highfive.recruit.dto.RecruitPostRequest;
@@ -29,7 +29,7 @@ public class RecruitPostService {
 
   private final RecruitPostRepository recruitPostRepository;
   private final ConcertRepository concertRepository;
-  private final TempPermissionChecker tempPermissionChecker;
+  private final ConcertPermissionChecker concertPermissionChecker;
   private final Clock clock;
 
   public RecruitPostCreateResponse create(Long concertId, Long userId, RecruitPostRequest request) {
@@ -38,7 +38,7 @@ public class RecruitPostService {
         concertRepository
             .findByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    tempPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    concertPermissionChecker.checkLeader(userId, concert.getHostBandId());
     validateConcertNotPerformed(concert);
     validateDeadlineNotAfterPerformDate(request.deadline(), concert);
     if (recruitPostRepository.existsByConcertIdAndDeletedAtIsNull(concertId)) {
@@ -52,7 +52,7 @@ public class RecruitPostService {
   public void update(Long recruitPostId, Long userId, RecruitPostRequest request) {
     validateDeadlineNotPast(request.deadline());
     RecruitPost post = findPost(recruitPostId);
-    tempPermissionChecker.checkLeader(userId, post.getConcert().getHostBandId());
+    concertPermissionChecker.checkLeader(userId, post.getConcert().getHostBandId());
     // 기한이 지난 공고의 마감일을 미래로 바꾸면 다시 열기가 되는데, 다시 여는 기능은 없다.
     // 공연이 지난 공고도 마감일 ≤ 공연 날짜라 이미 마감이므로 여기서 걸린다
     validateNotClosed(post);
@@ -63,7 +63,7 @@ public class RecruitPostService {
 
   public void close(Long recruitPostId, Long userId) {
     RecruitPost post = findPost(recruitPostId);
-    tempPermissionChecker.checkLeader(userId, post.getConcert().getHostBandId());
+    concertPermissionChecker.checkLeader(userId, post.getConcert().getHostBandId());
     validateNotClosed(post);
 
     post.close();
@@ -72,7 +72,7 @@ public class RecruitPostService {
   // 마감된 공고도 지울 수 있다
   public void delete(Long recruitPostId, Long userId) {
     RecruitPost post = findPost(recruitPostId);
-    tempPermissionChecker.checkLeader(userId, post.getConcert().getHostBandId());
+    concertPermissionChecker.checkLeader(userId, post.getConcert().getHostBandId());
 
     post.delete(LocalDateTime.now(clock));
   }

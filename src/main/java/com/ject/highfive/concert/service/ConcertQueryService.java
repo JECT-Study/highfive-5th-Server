@@ -40,7 +40,7 @@ public class ConcertQueryService {
   private final ConcertRepository concertRepository;
   private final ConcertTeamRepository concertTeamRepository;
   private final RecruitPostRepository recruitPostRepository;
-  private final TempPermissionChecker tempPermissionChecker;
+  private final ConcertPermissionChecker concertPermissionChecker;
   private final BandRepository bandRepository;
   private final BandGenreRepository bandGenreRepository;
   private final SetlistItemRepository setlistItemRepository;
@@ -52,7 +52,7 @@ public class ConcertQueryService {
             .findWithoutLockByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
     List<Long> myBandIds =
-        tempPermissionChecker.findParticipantBandIds(concertId, userId).stream().sorted().toList();
+        concertPermissionChecker.checkParticipant(concertId, userId).stream().sorted().toList();
     RecruitPost post =
         recruitPostRepository.findByConcertIdAndDeletedAtIsNull(concertId).orElse(null);
     int joinedTeamCount =
@@ -70,7 +70,7 @@ public class ConcertQueryService {
         concertRepository
             .findWithoutLockByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    concertPermissionChecker.checkParticipant(concertId, userId);
     List<ConcertTeam> teams = concertTeamRepository.findLineup(concertId, ConcertTeamStatus.JOINED);
     Map<Long, Band> bands =
         bandRepository

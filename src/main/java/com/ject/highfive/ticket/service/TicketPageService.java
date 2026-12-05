@@ -5,7 +5,7 @@ import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.ticket.dto.AccountOwnerCandidatesResponse;
 import com.ject.highfive.ticket.dto.AccountOwnerChangeRequest;
@@ -36,7 +36,7 @@ public class TicketPageService {
 
   private final TicketPageRepository ticketPageRepository;
   private final ConcertRepository concertRepository;
-  private final TempPermissionChecker tempPermissionChecker;
+  private final ConcertPermissionChecker concertPermissionChecker;
   private final ConcertSnapshotMapper concertSnapshotMapper;
   private final Clock clock;
   private final AccountOwnerReader accountOwnerReader;
@@ -52,7 +52,7 @@ public class TicketPageService {
         concertRepository
             .findByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    tempPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    concertPermissionChecker.checkLeader(userId, concert.getHostBandId());
 
     // 공연 하나에 페이지 하나. 이미 있으면 기존 페이지로 보낸다 (#31, #33)
     Optional<TicketPage> existing =
@@ -74,7 +74,7 @@ public class TicketPageService {
         concertRepository
             .findByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    tempPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    concertPermissionChecker.checkLeader(userId, concert.getHostBandId());
     TicketPage old = activePage(concertId);
     requireStatus(old, TicketPageStatus.CLOSED);
 
@@ -113,7 +113,7 @@ public class TicketPageService {
             .findWithoutLockByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
     // 보기는 참여 팀 멤버 모두 (#34)
-    tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    concertPermissionChecker.checkParticipant(concertId, userId);
     TicketPage page = activePage(concertId);
     Long ownerUserId = accountOwnerReader.resolveOwnerUserId(page, concert.getHostBandId());
     long appliedCount = bookingRepository.sumQuantityExcept(page.getId(), BookingStatus.CANCELED);
@@ -124,7 +124,7 @@ public class TicketPageService {
         page,
         concertSnapshotMapper.read(page.getConcertSnapshot()),
         LocalDateTime.now(clock),
-        tempPermissionChecker.isLeader(userId, concert.getHostBandId()),
+        concertPermissionChecker.isLeader(userId, concert.getHostBandId()),
         accountOwnerReader.summary(concertId, ownerUserId),
         (int) appliedCount,
         (int) paidCount);
@@ -152,7 +152,7 @@ public class TicketPageService {
         concertRepository
             .findWithoutLockByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    tempPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    concertPermissionChecker.checkLeader(userId, concert.getHostBandId());
     TicketPage page = activePage(concertId);
     return accountOwnerReader.candidates(
         concertId, accountOwnerReader.resolveOwnerUserId(page, concert.getHostBandId()));
@@ -162,7 +162,7 @@ public class TicketPageService {
   public AccountOwnerResponse changeAccountOwner(
       Long concertId, Long userId, AccountOwnerChangeRequest request) {
     TicketPage page = managedPage(concertId, userId);
-    if (accountOwnerReader.participantBandIds(concertId, request.userId()).isEmpty()) {
+    if (concertPermissionChecker.participantBandIds(concertId, request.userId()).isEmpty()) {
       throw new BusinessException(TicketErrorCode.NOT_PARTICIPANT_MEMBER);
     }
     page.changeAccountOwner(request.userId());
@@ -199,7 +199,7 @@ public class TicketPageService {
         concertRepository
             .findByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    tempPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    concertPermissionChecker.checkLeader(userId, concert.getHostBandId());
     return activePage(concertId);
   }
 

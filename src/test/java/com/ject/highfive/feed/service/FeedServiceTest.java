@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.feed.dto.FeedCreateResponse;
 import com.ject.highfive.feed.dto.FeedWriteRequest;
 import com.ject.highfive.feed.entity.FeedAttachment;
@@ -48,7 +48,7 @@ class FeedServiceTest {
 
   @Mock FeedPostRepository feedPostRepository;
   @Mock ConcertRepository concertRepository;
-  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock ConcertPermissionChecker concertPermissionChecker;
   @InjectMocks FeedService service;
 
   private FeedWriteRequest request(FeedVisibility visibility, List<Long> bandIds) {
@@ -74,8 +74,7 @@ class FeedServiceTest {
   }
 
   private void givenParticipating(Set<Long> myBandIds) {
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, AUTHOR_ID))
-        .willReturn(myBandIds);
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, AUTHOR_ID)).willReturn(myBandIds);
   }
 
   // 저장소가 id를 붙여 주는 것을 흉내 낸다
@@ -182,7 +181,7 @@ class FeedServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting(e -> ((BusinessException) e).getErrorCode())
         .isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND);
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test
@@ -190,8 +189,8 @@ class FeedServiceTest {
   void createByNonMemberIsForbidden() {
     givenConcertExists(CONCERT_ID);
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
-        .given(tempPermissionChecker)
-        .findParticipantBandIds(CONCERT_ID, AUTHOR_ID);
+        .given(concertPermissionChecker)
+        .checkParticipant(CONCERT_ID, AUTHOR_ID);
 
     assertThatThrownBy(
             () -> service.create(CONCERT_ID, AUTHOR_ID, request(FeedVisibility.ALL, null)))
@@ -278,7 +277,7 @@ class FeedServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting(e -> ((BusinessException) e).getErrorCode())
         .isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND);
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test
@@ -292,7 +291,7 @@ class FeedServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting(e -> ((BusinessException) e).getErrorCode())
         .isEqualTo(AuthErrorCode.FORBIDDEN);
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test
@@ -301,8 +300,8 @@ class FeedServiceTest {
     givenFeedExists();
     givenConcertExists(CONCERT_ID);
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
-        .given(tempPermissionChecker)
-        .findParticipantBandIds(CONCERT_ID, AUTHOR_ID);
+        .given(concertPermissionChecker)
+        .checkParticipant(CONCERT_ID, AUTHOR_ID);
 
     assertThatThrownBy(() -> service.update(FEED_ID, AUTHOR_ID, request(FeedVisibility.ALL, null)))
         .isInstanceOf(BusinessException.class)
@@ -331,7 +330,7 @@ class FeedServiceTest {
 
     service.delete(FEED_ID, AUTHOR_ID);
 
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
     verify(feedPostRepository).delete(any(FeedPost.class));
   }
 

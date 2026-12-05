@@ -5,7 +5,7 @@ import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.feed.dto.FeedAuthorResponse;
 import com.ject.highfive.feed.dto.FeedBandResponse;
 import com.ject.highfive.feed.entity.FeedScope;
@@ -45,14 +45,14 @@ public class ScheduleService {
 
   private final ScheduleRepository scheduleRepository;
   private final ConcertRepository concertRepository;
-  private final TempPermissionChecker tempPermissionChecker;
+  private final ConcertPermissionChecker concertPermissionChecker;
   private final UserRepository userRepository;
   private final BandRepository bandRepository;
   private final Clock clock;
 
   public ScheduleCreateResponse create(Long concertId, Long userId, ScheduleWriteRequest request) {
     findConcert(concertId);
-    Set<Long> myBandIds = tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    Set<Long> myBandIds = concertPermissionChecker.checkParticipant(concertId, userId);
     if (request.date().isBefore(LocalDate.now(clock))) {
       throw new BusinessException(ConcertErrorCode.SCHEDULE_DATE_BEFORE_TODAY);
     }
@@ -66,7 +66,7 @@ public class ScheduleService {
     findConcert(schedule.getConcertId());
     checkAuthor(schedule, userId);
     Set<Long> myBandIds =
-        tempPermissionChecker.findParticipantBandIds(schedule.getConcertId(), userId);
+        concertPermissionChecker.checkParticipant(schedule.getConcertId(), userId);
     request.applyTo(schedule, resolveBandIds(request, myBandIds));
   }
 
@@ -82,7 +82,7 @@ public class ScheduleService {
   public ScheduleMonthResponse month(
       Long concertId, Long userId, YearMonth yearMonth, FeedScope scope) {
     Concert concert = findConcert(concertId);
-    Set<Long> myBandIds = tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    Set<Long> myBandIds = concertPermissionChecker.checkParticipant(concertId, userId);
     List<Schedule> schedules =
         scheduleRepository.findVisible(
             concertId,
@@ -115,7 +115,7 @@ public class ScheduleService {
     Schedule schedule = findSchedule(scheduleId);
     findConcert(schedule.getConcertId());
     Set<Long> myBandIds =
-        tempPermissionChecker.findParticipantBandIds(schedule.getConcertId(), userId);
+        concertPermissionChecker.checkParticipant(schedule.getConcertId(), userId);
     if (schedule.getVisibility() == FeedVisibility.TEAM
         && Collections.disjoint(schedule.getBandIds(), myBandIds)) {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);

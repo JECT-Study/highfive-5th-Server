@@ -10,6 +10,7 @@ import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.ticket.dto.AccountOwnerCandidatesResponse;
 import com.ject.highfive.ticket.dto.AccountOwnerResponse;
 import com.ject.highfive.ticket.entity.TicketPage;
@@ -23,13 +24,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 // 계좌 주인(#44)을 읽는다. 저장된 계좌 주인이 지금 참여 팀 멤버가 아니면 주최 대표자로 본다.
+// 참여 팀 멤버 판단은 공연 권한(ConcertPermissionChecker)과 같은 기준을 쓴다.
 // 내보내기·나가기·탈퇴·팀이 공연에서 빠짐 중 무엇이든 같은 결과가 나오도록 이벤트 대신 읽을 때 판단한다
 @Component
 @RequiredArgsConstructor
@@ -38,31 +39,17 @@ public class AccountOwnerReader {
   private final BandMemberRepository bandMemberRepository;
   private final BandRepository bandRepository;
   private final ConcertTeamRepository concertTeamRepository;
+  private final ConcertPermissionChecker concertPermissionChecker;
   private final UserRepository userRepository;
   private final UserPositionRepository userPositionRepository;
 
   // 지금 유효한 계좌 주인. 주최 밴드에 대표자가 없으면 null
   public Long resolveOwnerUserId(TicketPage page, Long hostBandId) {
     Long stored = page.getAccountOwnerUserId();
-    if (!participantBandIds(page.getConcertId(), stored).isEmpty()) {
+    if (!concertPermissionChecker.participantBandIds(page.getConcertId(), stored).isEmpty()) {
       return stored;
     }
     return hostLeaderUserId(hostBandId);
-  }
-
-  // 사용자가 속한 밴드 중 이 공연의 참여 팀(JOINED)인 밴드. 참여 팀 멤버가 아니면 빈 집합
-  public Set<Long> participantBandIds(Long concertId, Long userId) {
-    Set<Long> myBandIds =
-        bandMemberRepository.findBandIdsByUserIdAndStatusAndBandStatus(
-            userId, BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
-    if (myBandIds.isEmpty()) {
-      return Set.of();
-    }
-    return concertTeamRepository
-        .findByConcertIdAndStatusAndBandIdIn(concertId, ConcertTeamStatus.JOINED, myBandIds)
-        .stream()
-        .map(ConcertTeam::getBandId)
-        .collect(Collectors.toUnmodifiableSet());
   }
 
   // 상단 바: 이름과 소속 밴드 (#44). 계좌 주인이 없으면 null
@@ -73,7 +60,9 @@ public class AccountOwnerReader {
     String nickname = userRepository.findById(ownerUserId).map(User::getNickname).orElse(null);
     List<String> bandNames =
         bandRepository
-            .findAllByIdInAndStatus(participantBandIds(concertId, ownerUserId), BandStatus.ACTIVE)
+            .findAllByIdInAndStatus(
+                concertPermissionChecker.participantBandIds(concertId, ownerUserId),
+                BandStatus.ACTIVE)
             .stream()
             .map(Band::getName)
             .toList();

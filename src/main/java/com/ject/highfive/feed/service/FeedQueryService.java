@@ -4,7 +4,7 @@ import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.feed.dto.FeedAuthorResponse;
 import com.ject.highfive.feed.dto.FeedBandResponse;
 import com.ject.highfive.feed.dto.FeedDetailResponse;
@@ -44,7 +44,7 @@ public class FeedQueryService {
 
   private final FeedAccessChecker accessChecker;
   private final ConcertRepository concertRepository;
-  private final TempPermissionChecker tempPermissionChecker;
+  private final ConcertPermissionChecker concertPermissionChecker;
   private final FeedPostRepository feedPostRepository;
   private final FeedCommentRepository commentRepository;
   private final FeedReactionRepository reactionRepository;
@@ -140,7 +140,7 @@ public class FeedQueryService {
     concertRepository
         .findWithoutLockByIdAndDeletedAtIsNull(concertId)
         .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
-    return tempPermissionChecker.findParticipantBandIds(concertId, userId);
+    return concertPermissionChecker.checkParticipant(concertId, userId);
   }
 
   private Map<Long, FeedAuthorResponse> authors(List<FeedPost> posts) {

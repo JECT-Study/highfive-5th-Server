@@ -13,7 +13,7 @@ import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.booking.repository.TicketRepository;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.entry.dto.EntryResponse;
 import com.ject.highfive.entry.dto.EntryScanRequest;
 import com.ject.highfive.entry.dto.EntrySearchResponse;
@@ -55,7 +55,7 @@ class EntryServiceTest {
   @Mock TicketPageRepository ticketPageRepository;
   @Mock BookingRepository bookingRepository;
   @Mock TicketRepository ticketRepository;
-  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock ConcertSnapshotMapper concertSnapshotMapper;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks EntryService service;
@@ -95,7 +95,7 @@ class EntryServiceTest {
   private void givenScan(Ticket ticket, Booking booking) {
     given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(ConcertFixture.concert(10L)));
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
     TicketPage page = TicketPageFixture.ticketPage(CONCERT_ID);
     ReflectionTestUtils.setField(page, "id", 1L);
     given(ticketPageRepository.findForUpdateByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
@@ -170,7 +170,7 @@ class EntryServiceTest {
   void rejectsUnknownQr() {
     given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(ConcertFixture.concert(10L)));
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
     given(ticketPageRepository.findForUpdateByConcertIdAndDeactivatedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(TicketPageFixture.ticketPage(CONCERT_ID)));
     given(ticketRepository.findByQrToken(TOKEN)).willReturn(Optional.empty());
@@ -184,7 +184,7 @@ class EntryServiceTest {
   private void givenMember() {
     given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(ConcertFixture.concert(10L)));
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, USER_ID)).willReturn(Set.of(3L));
   }
 
   // 락으로 페이지 1번을 찾고, 신청을 찾는다

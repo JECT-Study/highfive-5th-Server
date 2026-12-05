@@ -13,7 +13,7 @@ import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.feed.dto.FeedDetailResponse;
 import com.ject.highfive.feed.dto.FeedListItemResponse;
 import com.ject.highfive.feed.dto.FeedNoticeItemResponse;
@@ -61,7 +61,7 @@ class FeedQueryServiceTest {
 
   @Mock FeedAccessChecker accessChecker;
   @Mock ConcertRepository concertRepository;
-  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock FeedPostRepository feedPostRepository;
   @Mock FeedCommentRepository commentRepository;
   @Mock FeedReactionRepository reactionRepository;
@@ -76,7 +76,7 @@ class FeedQueryServiceTest {
         new FeedQueryService(
             accessChecker,
             concertRepository,
-            tempPermissionChecker,
+            concertPermissionChecker,
             feedPostRepository,
             commentRepository,
             reactionRepository,
@@ -213,7 +213,7 @@ class FeedQueryServiceTest {
   private void givenConcertAndMyBands(Set<Long> myBandIds) {
     given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(ConcertFixture.concert()));
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, ME)).willReturn(myBandIds);
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, ME)).willReturn(myBandIds);
   }
 
   private FeedPostRepository.PostBand postBand(Long postId, Long bandId) {
@@ -358,7 +358,7 @@ class FeedQueryServiceTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             e -> assertThat(e.getErrorCode()).isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND));
-    verify(tempPermissionChecker, never()).findParticipantBandIds(any(), any());
+    verify(concertPermissionChecker, never()).checkParticipant(any(), any());
   }
 
   @Test
@@ -366,7 +366,7 @@ class FeedQueryServiceTest {
   void listNotParticipant() {
     given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(ConcertFixture.concert()));
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, ME))
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, ME))
         .willThrow(new BusinessException(AuthErrorCode.FORBIDDEN));
 
     assertThatThrownBy(() -> service.list(CONCERT_ID, ME, FeedScope.ALL, FeedSort.LATEST, 1, 10))

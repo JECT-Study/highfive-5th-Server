@@ -14,7 +14,7 @@ import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
-import com.ject.highfive.concert.service.TempPermissionChecker;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.exception.ErrorCode;
@@ -54,7 +54,7 @@ class RecruitPostServiceTest {
 
   @Mock RecruitPostRepository recruitPostRepository;
   @Mock ConcertRepository concertRepository;
-  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock ConcertPermissionChecker concertPermissionChecker;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks RecruitPostService service;
 
@@ -118,7 +118,7 @@ class RecruitPostServiceTest {
 
   private void givenNotHostLeader() {
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
-        .given(tempPermissionChecker)
+        .given(concertPermissionChecker)
         .checkLeader(USER_ID, HOST_BAND_ID);
   }
 
@@ -139,7 +139,7 @@ class RecruitPostServiceTest {
     assertError(
         () -> service.create(CONCERT_ID, USER_ID, request(DEADLINE)),
         ConcertErrorCode.CONCERT_NOT_FOUND);
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test
@@ -200,7 +200,7 @@ class RecruitPostServiceTest {
         RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
     assertError(() -> service.close(POST_ID, USER_ID), RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
     assertError(() -> service.delete(POST_ID, USER_ID), RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test
@@ -210,7 +210,7 @@ class RecruitPostServiceTest {
 
     service.close(POST_ID, USER_ID);
 
-    verify(tempPermissionChecker).checkLeader(USER_ID, HOST_BAND_ID);
+    verify(concertPermissionChecker).checkLeader(USER_ID, HOST_BAND_ID);
   }
 
   @Test
@@ -407,7 +407,7 @@ class RecruitPostServiceTest {
     assertError(() -> service.delete(POST_ID, USER_ID), RecruitErrorCode.RECRUIT_POST_NOT_FOUND);
     assertThat(post.getStatus()).isEqualTo(RecruitPostStatus.RECRUITING);
     assertThat(post.getDeletedAt()).isNull();
-    verifyNoInteractions(tempPermissionChecker);
+    verifyNoInteractions(concertPermissionChecker);
   }
 
   @Test

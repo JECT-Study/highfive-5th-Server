@@ -61,7 +61,7 @@ class ConcertQueryServiceTest {
   @Mock ConcertRepository concertRepository;
   @Mock ConcertTeamRepository concertTeamRepository;
   @Mock RecruitPostRepository recruitPostRepository;
-  @Mock TempPermissionChecker tempPermissionChecker;
+  @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock BandRepository bandRepository;
   @Mock BandGenreRepository bandGenreRepository;
   @Mock SetlistItemRepository setlistItemRepository;
@@ -103,7 +103,7 @@ class ConcertQueryServiceTest {
   }
 
   private void givenParticipating(Long... bandIds) {
-    given(tempPermissionChecker.findParticipantBandIds(CONCERT_ID, USER_ID))
+    given(concertPermissionChecker.checkParticipant(CONCERT_ID, USER_ID))
         .willReturn(Set.of(bandIds));
   }
 
@@ -208,7 +208,7 @@ class ConcertQueryServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND);
-    verifyNoInteractions(tempPermissionChecker, recruitPostRepository, concertTeamRepository);
+    verifyNoInteractions(concertPermissionChecker, recruitPostRepository, concertTeamRepository);
   }
 
   @Test
@@ -216,8 +216,8 @@ class ConcertQueryServiceTest {
   void nonParticipantRejected() {
     givenConcert();
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
-        .given(tempPermissionChecker)
-        .findParticipantBandIds(CONCERT_ID, USER_ID);
+        .given(concertPermissionChecker)
+        .checkParticipant(CONCERT_ID, USER_ID);
 
     assertThatThrownBy(() -> service.getDetail(CONCERT_ID, USER_ID))
         .isInstanceOf(BusinessException.class)
@@ -378,7 +378,7 @@ class ConcertQueryServiceTest {
         .extracting("errorCode")
         .isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND);
     verifyNoInteractions(
-        tempPermissionChecker, concertTeamRepository, bandRepository, setlistItemRepository);
+        concertPermissionChecker, concertTeamRepository, bandRepository, setlistItemRepository);
   }
 
   @Test
@@ -386,8 +386,8 @@ class ConcertQueryServiceTest {
   void lineupNonParticipantRejected() {
     givenConcert();
     willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
-        .given(tempPermissionChecker)
-        .findParticipantBandIds(CONCERT_ID, USER_ID);
+        .given(concertPermissionChecker)
+        .checkParticipant(CONCERT_ID, USER_ID);
 
     assertThatThrownBy(() -> service.getLineup(CONCERT_ID, USER_ID))
         .isInstanceOf(BusinessException.class)
