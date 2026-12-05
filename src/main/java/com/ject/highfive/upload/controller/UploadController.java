@@ -3,35 +3,39 @@ package com.ject.highfive.upload.controller;
 import com.ject.highfive.global.common.response.ApiResponse;
 import com.ject.highfive.upload.dto.PresignedUrlRequest;
 import com.ject.highfive.upload.dto.PresignedUrlResponse;
+import com.ject.highfive.upload.service.UploadService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import java.time.LocalDateTime;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// TODO: 업로드 방식·용량이 확정되면 S3 presigned URL 발급으로 교체 (JECT-214)
 @Tag(name = "공통", description = "코드 목록·이미지 업로드")
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/api/v1/uploads")
 public class UploadController {
+
+  private final UploadService uploadService;
 
   @Operation(
       summary = "이미지 업로드 URL 발급",
       description =
-          "앱이 S3에 직접 올릴 임시 업로드 주소(presigned URL)를 발급한다. 온보딩에서는 purpose = USER_PROFILE만 쓴다.\n\n"
-              + "에러: COMMON_004(형식·용량·필드 누락)\n\n"
-              + "**현재는 가짜 응답 (실제 업로드 불가)**")
+          "앱이 S3에 직접 올릴 임시 업로드 주소(presigned URL, 5분)와 다 올린 뒤 저장 API에 넣을 이미지 주소를 준다.\n\n"
+              + "- purpose: USER_PROFILE(개인 프로필 사진) / BAND_PROFILE(밴드 대표 사진) / BAND_PHOTO(밴드 사진)\n"
+              + "- 이미지(image/...)만, 1장당 10MB 이하\n"
+              + "- 앱은 uploadUrl로 PUT 요청을 보내고, Content-Type과 Content-Length를 요청 때의 "
+              + "contentType·fileSize와 같게 맞춘다(다르면 S3가 거절). Authorization 헤더는 넣지 않는다\n"
+              + "- 업로드에 성공하면 fileUrl을 프로필·밴드 저장 API에 넣는다\n\n"
+              + "에러: COMMON_004(용도·형식·크기)\n\n"
+              + "dev 서버에 이미지 저장소를 만들기 전에는 가짜 주소(example.com)를 준다")
   @PostMapping("/presigned-url")
   public ApiResponse<PresignedUrlResponse> issuePresignedUrl(
-      @RequestBody @Valid PresignedUrlRequest request) {
-    PresignedUrlResponse response =
-        new PresignedUrlResponse(
-            "https://example.com/mock-upload-url",
-            "https://example.com/users/1/profile/mock.jpg",
-            LocalDateTime.now().plusMinutes(5).withNano(0));
-    return ApiResponse.success(response);
+      @AuthenticationPrincipal Long userId, @RequestBody @Valid PresignedUrlRequest request) {
+    return ApiResponse.success(uploadService.issue(userId, request));
   }
 }

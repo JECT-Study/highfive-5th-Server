@@ -24,7 +24,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
-	// dev·운영 DB 스키마는 Flyway 마이그레이션(src/main/resources/db/migration)으로 관리한다 (결정 BE-DEC-69)
+	// dev·운영 DB 스키마는 Flyway 마이그레이션(src/main/resources/db/migration)으로 관리한다
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
@@ -50,6 +50,18 @@ dependencies {
 
 	// 채팅 실시간 전달 (STOMP over WebSocket, JECT-82)
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
+
+	// 이미지 업로드용 S3 presigned URL 발급 (JECT-247). Boot BOM에 없어 AWS SDK BOM으로 버전을 맞춘다.
+	// 서버는 URL에 서명만 하고 S3에 직접 요청하지 않으므로 무거운 HTTP 클라이언트(netty·apache)는 빼고
+	// 나중에 S3Client가 필요할 때를 위해 의존성 없는 url-connection-client만 둔다
+	implementation platform('software.amazon.awssdk:bom:2.58.0')
+	implementation('software.amazon.awssdk:s3') {
+		exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+		exclude group: 'software.amazon.awssdk', module: 'apache-client'
+		// 2.3x 이후 s3의 기본 HTTP 클라이언트는 apache5-client라 이것도 빼야 클라이언트가 하나만 남는다
+		exclude group: 'software.amazon.awssdk', module: 'apache5-client'
+	}
+	implementation 'software.amazon.awssdk:url-connection-client'
 }
 
 tasks.named('test') {

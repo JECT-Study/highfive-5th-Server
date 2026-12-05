@@ -6,6 +6,7 @@ import com.ject.highfive.code.validation.CustomNameHolder;
 import com.ject.highfive.code.validation.ValidCustomNames;
 import com.ject.highfive.global.common.validation.EnumValue;
 import com.ject.highfive.global.common.validation.LinkPatterns;
+import com.ject.highfive.upload.validation.UploadedImageUrl;
 import com.ject.highfive.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -59,6 +60,7 @@ public record ProfileUpdateRequest(
         @Pattern(
             regexp = LinkPatterns.OPTIONAL_LINK,
             message = "프로필 사진 주소는 http:// 또는 https://로 시작해야 합니다.")
+        @UploadedImageUrl
         String profileImageUrl)
     implements CustomNameHolder {
 

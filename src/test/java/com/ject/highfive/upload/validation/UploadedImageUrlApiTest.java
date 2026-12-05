@@ -1,0 +1,55 @@
+package com.ject.highfive.upload.validation;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.json.JsonMapper;
+
+// CloudFront 주소를 설정한 환경에서 저장 API가 다른 주소의 사진을 실제로 막는지 확인한다
+// (검증기가 Spring에서 설정을 주입받아 MVC의 @Valid로 도는지)
+@SpringBootTest
+@AutoConfigureMockMvc
+@TestPropertySource(properties = "upload.public-base-url=https://d1.cloudfront.net")
+class UploadedImageUrlApiTest {
+
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+
+  @Autowired MockMvc mockMvc;
+  @Autowired JwtTokenProvider jwtTokenProvider;
+
+  @Test
+  @DisplayName("개인 프로필 저장에 업로드하지 않은 주소를 넣으면 COMMON_004")
+  void rejectsForeignImageUrl() throws Exception {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("nickname", "두현");
+    body.put("genreCodes", List.of("ROCK"));
+    body.put("positionCodes", List.of("VOCAL"));
+    body.put("profileImageUrl", "https://evil.example.com/dev/users/profile/41/a.jpg");
+
+    mockMvc
+        .perform(
+            put("/api/v1/users/me/profile")
+                .header(
+                    HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenProvider.createAccessToken(41L))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(body)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors.length()").value(1))
+        .andExpect(jsonPath("$.errors[0].field").value("profileImageUrl"));
+  }
+}

@@ -71,7 +71,6 @@ public class UserProfileService {
     if (!termAgreementChecker.hasAgreedRequiredTerms(user)) {
       throw new BusinessException(UserErrorCode.REQUIRED_TERMS_NOT_AGREED);
     }
-    // TODO: profileImageUrl은 이미지 저장소(CloudFront) 주소만 허용한다 (JECT-247 저장소 구성 후)
     if (userRepository.existsByNicknameAndIdNot(request.nickname(), userId)) {
       throw new BusinessException(UserErrorCode.NICKNAME_DUPLICATED);
     }
