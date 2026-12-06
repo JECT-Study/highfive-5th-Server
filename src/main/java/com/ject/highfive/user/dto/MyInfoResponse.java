@@ -19,7 +19,7 @@ public record MyInfoResponse(
         String genreCustomName,
     @Schema(description = "포지션 \"직접입력\"(CUSTOM) 값. CUSTOM을 고르지 않았으면 null", nullable = true)
         String positionCustomName,
-    @Schema(description = "ACTIVE 상태로 속한 밴드가 있는지") boolean hasBand,
+    @Schema(description = "살아 있는(삭제되지 않은) 밴드에 지금 속해(ACTIVE) 있는지") boolean hasBand,
     NextStep nextStep) {
 
   public static MyInfoResponse of(
