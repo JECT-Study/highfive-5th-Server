@@ -1,6 +1,7 @@
 package com.ject.highfive.band.repository;
 
 import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandMemberStatus;
 import com.ject.highfive.band.entity.BandStatus;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -16,9 +17,6 @@ public interface BandRepository extends JpaRepository<Band, Long>, JpaSpecificat
 
   boolean existsByInviteCode(String inviteCode);
 
-  // 방 코드 합류: 삭제된 밴드의 코드는 찾지 않는다
-  Optional<Band> findByInviteCodeAndStatus(String inviteCode, BandStatus status);
-
   List<Band> findAllByIdInAndStatus(Collection<Long> ids, BandStatus status);
 
   // 밴드 프로필: 삭제된 밴드는 없는 밴드로 본다
@@ -28,4 +26,24 @@ public interface BandRepository extends JpaRepository<Band, Long>, JpaSpecificat
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select b from Band b where b.id = :id and b.status = :status")
   Optional<Band> findForUpdate(@Param("id") Long id, @Param("status") BandStatus status);
+
+  // 방 코드 합류: 밴드 행을 잠가 혼자인 대표자의 탈퇴(밴드 삭제)와 차례로 처리한다.
+  // 잠근 뒤 최신 값으로 다시 보므로, 먼저 삭제된 밴드는 찾지 못한다
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select b from Band b where b.inviteCode = :inviteCode and b.status = :status")
+  Optional<Band> findForUpdateByInviteCode(
+      @Param("inviteCode") String inviteCode, @Param("status") BandStatus status);
+
+  // 회원 탈퇴: 내가 지금 속한 살아 있는 밴드 행을 id 순으로 잠근다. 위임·내보내기·프로필 수정·합류도
+  // 밴드 행을 먼저 잠그므로 차례로 처리되고, 여러 밴드를 잠글 때 순서가 같아 서로 기다리다 멈추지 않는다
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      "select b from Band b where b.status = :status and b.id in"
+          + " (select m.band.id from BandMember m"
+          + " where m.user.id = :userId and m.status = :memberStatus)"
+          + " order by b.id asc")
+  List<Band> findMyBandsForUpdate(
+      @Param("userId") Long userId,
+      @Param("memberStatus") BandMemberStatus memberStatus,
+      @Param("status") BandStatus status);
 }

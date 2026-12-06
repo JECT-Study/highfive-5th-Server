@@ -6,6 +6,7 @@ import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandMemberRepository;
+import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.concert.entity.Concert;
@@ -37,6 +38,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 회원 탈퇴와 탈퇴 가능 여부 조회 (계정 설정).
@@ -57,6 +59,7 @@ public class UserWithdrawalService {
   private final UserPositionRepository userPositionRepository;
   private final UserSocialAccountRepository userSocialAccountRepository;
   private final BandMemberRepository bandMemberRepository;
+  private final BandRepository bandRepository;
   private final ConcertTeamRepository concertTeamRepository;
   private final ConcertRepository concertRepository;
   private final BookingRepository bookingRepository;
@@ -81,8 +84,11 @@ public class UserWithdrawalService {
             .toList());
   }
 
-  // 조회 이후 상황이 바뀌었을 수 있으므로 같은 조건을 다시 확인하고, 막히면 USER_006
-  @Transactional
+  // 조회 이후 상황이 바뀌었을 수 있으므로 같은 조건을 다시 확인하고, 막히면 USER_006.
+  // 잠금 순서는 회원 → 밴드(id 순) → 소속. 위임·내보내기·합류도 밴드 행을 먼저 잠그므로 차례로 처리된다.
+  // READ COMMITTED: 잠금을 기다리는 동안 먼저 끝난 위임·합류를 뒤의 일반 조회(팀원 수·공연·신청)도 보게 한다.
+  // REPEATABLE READ면 첫 일반 조회 때 고정된 스냅샷을 읽어, 방금 합류한 팀원을 못 보고 밴드를 지울 수 있다
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public void withdraw(Long userId) {
     // 회원 행을 먼저 잠가 같은 회원의 탈퇴·프로필 저장이 겹치지 않게 한다
     User user =
@@ -90,6 +96,7 @@ public class UserWithdrawalService {
             .findByIdForUpdate(userId)
             .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
     requireNotWithdrawn(user);
+    bandRepository.findMyBandsForUpdate(userId, BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
     List<BandMember> memberships =
         bandMemberRepository.findMyBandsForUpdate(
             userId, BandMemberStatus.ACTIVE, BandStatus.ACTIVE);

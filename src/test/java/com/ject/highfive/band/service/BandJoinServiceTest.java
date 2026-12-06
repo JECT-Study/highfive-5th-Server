@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -72,8 +73,9 @@ class BandJoinServiceTest {
             .createdByUserId(2L)
             .build();
     ReflectionTestUtils.setField(band, "id", BAND_ID);
-    given(userRepository.findById(USER_ID)).willReturn(Optional.of(User.signUp()));
-    given(bandRepository.findByInviteCodeAndStatus("K7QX", BandStatus.ACTIVE))
+    // 없는 방 코드면 회원을 읽기 전에 끝나므로 쓰지 않는 테스트도 있다
+    lenient().when(userRepository.findById(USER_ID)).thenReturn(Optional.of(User.signUp()));
+    given(bandRepository.findForUpdateByInviteCode("K7QX", BandStatus.ACTIVE))
         .willReturn(Optional.of(band));
   }
 
@@ -150,7 +152,7 @@ class BandJoinServiceTest {
   @Test
   @DisplayName("삭제된 밴드의 방 코드는 찾지 않아 BAND_002")
   void deletedBandCodeIsNotFound() {
-    given(bandRepository.findByInviteCodeAndStatus("ZZZZ", BandStatus.ACTIVE))
+    given(bandRepository.findForUpdateByInviteCode("ZZZZ", BandStatus.ACTIVE))
         .willReturn(Optional.empty());
 
     assertThatThrownBy(() -> service.join(USER_ID, new BandJoinRequest("zzzz")))

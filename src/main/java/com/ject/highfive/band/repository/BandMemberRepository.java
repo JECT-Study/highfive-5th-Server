@@ -65,8 +65,8 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
   boolean existsByBandIdAndUserIdAndRoleAndStatusAndBandStatus(
       Long bandId, Long userId, BandRole role, BandMemberStatus status, BandStatus bandStatus);
 
-  // 회원 탈퇴: 내 소속 행과 밴드 행에 쓰기 락을 건다. 위임·내보내기·프로필 수정(밴드 행을 먼저 잠금)과
-  // 차례로 처리되어, 탈퇴로 나가는 행을 동시에 대표자로 바꾸는 일이 없다
+  // 회원 탈퇴: 내 소속 행에 쓰기 락을 건다. 밴드 행은 잠그지 않으므로(for update of 소속 행만)
+  // 먼저 BandRepository.findMyBandsForUpdate로 밴드 행을 잠근 뒤 부른다
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
       "select bm from BandMember bm join fetch bm.band b"

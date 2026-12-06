@@ -18,6 +18,8 @@ import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.repository.BookingRepository;
+import com.ject.highfive.code.entity.GenreCode;
+import com.ject.highfive.code.entity.PositionCode;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.Genre;
@@ -27,11 +29,16 @@ import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.BookingFixture;
 import com.ject.highfive.support.TicketPageFixture;
+import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
 import com.ject.highfive.user.entity.SocialProvider;
 import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.entity.UserGenre;
+import com.ject.highfive.user.entity.UserPosition;
 import com.ject.highfive.user.entity.UserSocialAccount;
 import com.ject.highfive.user.entity.UserStatus;
+import com.ject.highfive.user.repository.UserGenreRepository;
+import com.ject.highfive.user.repository.UserPositionRepository;
 import com.ject.highfive.user.repository.UserRepository;
 import com.ject.highfive.user.repository.UserSocialAccountRepository;
 import com.ject.highfive.user.service.UserWithdrawnEvent;
@@ -68,6 +75,8 @@ class UserWithdrawalApiTest {
   @Autowired JwtTokenProvider jwtTokenProvider;
   @Autowired UserRepository userRepository;
   @Autowired UserSocialAccountRepository userSocialAccountRepository;
+  @Autowired UserGenreRepository userGenreRepository;
+  @Autowired UserPositionRepository userPositionRepository;
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired ConcertRepository concertRepository;
@@ -110,11 +119,21 @@ class UserWithdrawalApiTest {
     return concert;
   }
 
-  private void canceledBooking(Concert concert, BookingCancelState cancelState) {
-    Long pageId = ticketPageRepository.save(TicketPageFixture.ticketPage(concert.getId())).getId();
-    Booking booking = BookingFixture.booking(pageId, "010-0000-" + SEQUENCE.incrementAndGet());
-    ReflectionTestUtils.setField(booking, "cancelState", cancelState);
+  // 관객 취소 흐름 그대로: 입금 대기에서 취소 → 입금 확인 필요, 입금 확인 후 취소 → 환불 필요, 처리 완료 → 취소 완료
+  private TicketPage canceledBooking(Concert concert, BookingCancelState cancelState) {
+    TicketPage page = ticketPageRepository.save(TicketPageFixture.ticketPage(concert.getId()));
+    Booking booking =
+        BookingFixture.booking(page.getId(), "010-0000-" + SEQUENCE.incrementAndGet());
+    if (cancelState != BookingCancelState.PAYMENT_CHECK_NEEDED) {
+      booking.confirmPayment(1L, JOINED_AT);
+    }
+    booking.cancel(JOINED_AT);
+    if (cancelState == BookingCancelState.CANCEL_DONE) {
+      booking.completeCancel(1L, JOINED_AT);
+    }
+    assertThat(booking.getCancelState()).isEqualTo(cancelState);
     bookingRepository.save(booking);
+    return page;
   }
 
   private String bearer(User user) {
@@ -141,7 +160,7 @@ class UserWithdrawalApiTest {
   @Test
   @DisplayName("팀원으로만 속한 회원은 바로 탈퇴하고, 프로필·소셜 연결·토큰이 지워지며 밴드는 남는다")
   void memberWithdraws() throws Exception {
-    User leader = newUser();
+    final User leader = newUser();
     User member = newUser();
     String providerUserId = UUID.randomUUID().toString();
     userSocialAccountRepository.save(
@@ -150,6 +169,8 @@ class UserWithdrawalApiTest {
             .provider(SocialProvider.KAKAO)
             .providerUserId(providerUserId)
             .build());
+    userGenreRepository.save(new UserGenre(member, GenreCode.ROCK, null));
+    userPositionRepository.save(new UserPosition(member, PositionCode.VOCAL, null));
     Band band = bandWith(leader, member);
 
     check(member)
@@ -173,6 +194,8 @@ class UserWithdrawalApiTest {
             userSocialAccountRepository.findByProviderAndProviderUserId(
                 SocialProvider.KAKAO, providerUserId))
         .isEmpty();
+    assertThat(userGenreRepository.findAllByUserIdOrderByIdAsc(member.getId())).isEmpty();
+    assertThat(userPositionRepository.findAllByUserIdOrderByIdAsc(member.getId())).isEmpty();
     verify(refreshTokenRepository).deleteByUserId(member.getId());
     assertThat(events.stream(UserWithdrawnEvent.class))
         .anySatisfy(
@@ -235,6 +258,25 @@ class UserWithdrawalApiTest {
   }
 
   @Test
+  @DisplayName("혼자인 밴드가 게스트 팀으로 참여 중인 공연도 막고, 삭제된 공연은 보지 않는다")
+  void soloBandAsGuestBlockedAndDeletedConcertIgnored() throws Exception {
+    User leader = newUser();
+    Band solo = bandWith(leader);
+    Concert guestConcert = concertHostedBy(bandWith(newUser()), FUTURE_DATE);
+    concertTeamRepository.save(
+        ConcertTeam.builder().concert(guestConcert).bandId(solo.getId()).lineupOrder(2).build());
+    Concert deleted = concertHostedBy(solo, FUTURE_DATE);
+    ReflectionTestUtils.setField(deleted, "deletedAt", JOINED_AT);
+    concertRepository.save(deleted);
+
+    check(leader)
+        .andExpect(jsonPath("$.data.blockers.length()").value(1))
+        .andExpect(jsonPath("$.data.blockers[0].type").value("CONCERT_NOT_ENDED"))
+        .andExpect(jsonPath("$.data.blockers[0].bandId").value(solo.getId()))
+        .andExpect(jsonPath("$.data.blockers[0].concertId").value(guestConcert.getId()));
+  }
+
+  @Test
   @DisplayName("혼자인 밴드가 주최한 끝난 공연에 환불·입금 확인이 남으면 REFUND_PENDING, 처리가 끝났으면 막지 않는다")
   void soloBandWithPendingCancelBlocked() throws Exception {
     User leader = newUser();
@@ -245,6 +287,11 @@ class UserWithdrawalApiTest {
     canceledBooking(paymentCheck, BookingCancelState.PAYMENT_CHECK_NEEDED);
     Concert done = concertHostedBy(band, ENDED_DATE);
     canceledBooking(done, BookingCancelState.CANCEL_DONE);
+    // 다시 만들기로 비활성화된 페이지의 신청은 처리할 화면이 없으므로 막지 않는다
+    Concert recreated = concertHostedBy(band, ENDED_DATE);
+    TicketPage oldPage = canceledBooking(recreated, BookingCancelState.REFUND_NEEDED);
+    oldPage.deactivate(JOINED_AT);
+    ticketPageRepository.save(oldPage);
 
     check(leader)
         .andExpect(jsonPath("$.data.withdrawable").value(false))
@@ -303,5 +350,17 @@ class UserWithdrawalApiTest {
     withdraw(user).andExpect(status().isOk());
 
     assertThat(userRepository.existsByNicknameAndIdNot(nickname, -1L)).isFalse();
+  }
+
+  @Test
+  @DisplayName("가입 중(PENDING)인 회원도 탈퇴할 수 있다")
+  void pendingUserWithdraws() throws Exception {
+    User pending = userRepository.save(User.signUp());
+
+    check(pending).andExpect(jsonPath("$.data.withdrawable").value(true));
+    withdraw(pending).andExpect(status().isOk());
+
+    assertThat(userRepository.findById(pending.getId()).orElseThrow().getStatus())
+        .isEqualTo(UserStatus.WITHDRAWN);
   }
 }
