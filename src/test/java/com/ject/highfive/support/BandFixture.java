@@ -30,7 +30,6 @@ public final class BandFixture {
     return Band.builder()
         .name(name)
         .careerLevel(careerLevel)
-        .declaredMemberCount(4)
         .regionCode(regionCode)
         .introduction("소개")
         .inviteCode(nextInviteCode())

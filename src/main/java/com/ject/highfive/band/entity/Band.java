@@ -34,9 +34,6 @@ public class Band extends BaseTimeEntity {
   public static final String NAME_REGEX = "^[가-힣a-zA-Z0-9 ]+$";
   // 밴드 소개는 필수, 최대 200자
   public static final int INTRODUCTION_MAX_LENGTH = 200;
-  public static final int MEMBER_COUNT_MIN = 1;
-  // 팀원 수는 정책상 제한이 없어 입력 실수만 막을 만큼 넉넉하게 둔다
-  public static final int MEMBER_COUNT_MAX = 99;
   public static final int URL_MAX_LENGTH = 500;
   public static final int INVITE_CODE_LENGTH = 4;
 
@@ -50,10 +47,6 @@ public class Band extends BaseTimeEntity {
   @Enumerated(EnumType.STRING)
   @Column(name = "career_level", nullable = false, length = 20)
   private CareerLevel careerLevel;
-
-  // 생성 때 입력한 "팀원 수". 실제 앱에 합류한 인원과는 별개
-  @Column(name = "declared_member_count", nullable = false)
-  private int declaredMemberCount;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "region_code", nullable = false, length = 20)
@@ -86,7 +79,6 @@ public class Band extends BaseTimeEntity {
   private Band(
       String name,
       CareerLevel careerLevel,
-      int declaredMemberCount,
       RegionCode regionCode,
       String introduction,
       String profileImageUrl,
@@ -94,7 +86,6 @@ public class Band extends BaseTimeEntity {
       Long createdByUserId) {
     this.name = name;
     this.careerLevel = careerLevel;
-    this.declaredMemberCount = declaredMemberCount;
     this.regionCode = regionCode;
     this.introduction = introduction;
     this.profileImageUrl = profileImageUrl;
@@ -107,13 +98,11 @@ public class Band extends BaseTimeEntity {
   public void updateProfile(
       String name,
       CareerLevel careerLevel,
-      int declaredMemberCount,
       RegionCode regionCode,
       String introduction,
       String profileImageUrl) {
     this.name = name;
     this.careerLevel = careerLevel;
-    this.declaredMemberCount = declaredMemberCount;
     this.regionCode = regionCode;
     this.introduction = introduction;
     this.profileImageUrl = profileImageUrl;

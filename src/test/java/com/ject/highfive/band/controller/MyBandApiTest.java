@@ -63,7 +63,6 @@ class MyBandApiTest {
     body.put("genreCodes", List.of("ROCK"));
     body.put("positionCodes", List.of("VOCAL"));
     body.put("careerLevel", "UNDER_1Y");
-    body.put("memberCount", 3);
     body.put("regionCode", "SEOUL");
     body.put("districtCodes", List.of("ALL"));
     body.put("introduction", "내 밴드 테스트");

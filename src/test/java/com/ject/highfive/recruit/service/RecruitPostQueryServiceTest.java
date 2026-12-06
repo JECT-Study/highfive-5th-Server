@@ -15,6 +15,7 @@ import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.band.service.BandMemberCounter;
 import com.ject.highfive.code.entity.CareerLevel;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.code.entity.RegionCode;
@@ -44,6 +45,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -73,6 +75,7 @@ class RecruitPostQueryServiceTest {
   @Mock RecruitPostFavoriteRepository favoriteRepository;
   @Mock BandRepository bandRepository;
   @Mock BandGenreRepository bandGenreRepository;
+  @Mock BandMemberCounter bandMemberCounter;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks RecruitPostQueryService service;
 
@@ -255,6 +258,7 @@ class RecruitPostQueryServiceTest {
   @Test
   @DisplayName("팀은 라인업 조회가 준 순서 그대로 나오고 주최 팀이 표시된다")
   void teamsKeepLineupOrder() {
+    given(bandMemberCounter.countActiveMembers(anyCollection())).willReturn(Map.of(3L, 4));
     RecruitPost post = post(POST_ID, CONCERT_ID, OPEN_DEADLINE);
     Concert concert = post.getConcert();
 
@@ -280,6 +284,8 @@ class RecruitPostQueryServiceTest {
     assertThat(host.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
     assertThat(host.memberCount()).isEqualTo(4);
     assertThat(response.teams().get(1).band().genres()).isEmpty();
+    // 집계 결과에 없는 밴드는 팀원 0명
+    assertThat(response.teams().get(1).band().memberCount()).isZero();
   }
 
   @Test
@@ -422,6 +428,7 @@ class RecruitPostQueryServiceTest {
     Band dawn = band(1L, "새벽세시", GenreCode.ROCK, GenreCode.INDIE);
     givenBandPage(List.of(dawn), PageRequest.of(1, 2), 3);
     given(bandGenreRepository.findAllByBandIdInOrderByIdAsc(List.of(1L))).willReturn(bandGenres);
+    given(bandMemberCounter.countActiveMembers(List.of(1L))).willReturn(Map.of(1L, 4));
 
     PageResponse<BandSummaryResponse> response = service.searchBands(NO_BAND_CONDITION, 2, 2);
 
@@ -437,6 +444,20 @@ class RecruitPostQueryServiceTest {
     assertThat(band.careerLevel()).isEqualTo(CareerLevel.Y1_TO_3);
     assertThat(band.region()).isEqualTo(RegionCode.SEOUL);
     assertThat(band.memberCount()).isEqualTo(4);
+  }
+
+  @Test
+  @DisplayName("팀 검색에서 팀원 수 집계 결과에 없는 밴드는 팀원 0명이다")
+  void searchBandsWithoutActiveMembersHasZeroCount() {
+    givenBandPage(List.of(band(1L, "새벽세시"), band(2L, "노을")), PageRequest.of(0, 10), 2);
+    given(bandGenreRepository.findAllByBandIdInOrderByIdAsc(List.of(1L, 2L))).willReturn(List.of());
+    given(bandMemberCounter.countActiveMembers(List.of(1L, 2L))).willReturn(Map.of(1L, 3));
+
+    PageResponse<BandSummaryResponse> response = service.searchBands(NO_BAND_CONDITION, 1, 10);
+
+    assertThat(response.content())
+        .extracting(BandSummaryResponse::memberCount)
+        .containsExactly(3, 0);
   }
 
   @Test

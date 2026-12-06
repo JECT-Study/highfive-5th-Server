@@ -15,9 +15,9 @@ public record BandSummaryResponse(
     List<GenreCode> genres,
     @Schema(description = "밴드 연주 기간") CareerLevel careerLevel,
     @Schema(description = "밴드 지역 코드") RegionCode region,
-    @Schema(description = "밴드를 만들 때 입력한 팀원 수") int memberCount) {
+    @Schema(description = "지금 합류한(ACTIVE) 팀원 수") int memberCount) {
 
-  public static BandSummaryResponse from(Band band, List<GenreCode> genres) {
+  public static BandSummaryResponse from(Band band, List<GenreCode> genres, int memberCount) {
     return new BandSummaryResponse(
         band.getId(),
         band.getName(),
@@ -25,6 +25,6 @@ public record BandSummaryResponse(
         genres,
         band.getCareerLevel(),
         band.getRegionCode(),
-        band.getDeclaredMemberCount());
+        memberCount);
   }
 }

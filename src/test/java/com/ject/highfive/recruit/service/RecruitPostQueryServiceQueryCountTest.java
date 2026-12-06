@@ -164,15 +164,15 @@ class RecruitPostQueryServiceQueryCountTest {
   }
 
   @Test
-  @DisplayName("팀 검색은 밴드 2개를 읽을 때와 8개를 읽을 때 쿼리 수가 같고 3번이다")
+  @DisplayName("팀 검색은 밴드 2개를 읽을 때와 8개를 읽을 때 쿼리 수가 같고 4번이다")
   void bandSearchStatementCountDoesNotGrowWithPageSize() {
     saveBands(10);
 
     long small = bandSearchStatementsFor(2);
     long large = bandSearchStatementsFor(8);
 
-    // 밴드, 개수, 밴드 장르
-    assertThat(small).isEqualTo(3);
+    // 밴드, 개수, 밴드 장르, 팀원 수
+    assertThat(small).isEqualTo(4);
     assertThat(large).isEqualTo(small);
   }
 }

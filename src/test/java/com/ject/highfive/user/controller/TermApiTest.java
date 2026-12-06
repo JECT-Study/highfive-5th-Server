@@ -313,7 +313,6 @@ class TermApiTest {
             Band.builder()
                 .name("재동의밴드")
                 .careerLevel(CareerLevel.Y1_TO_3)
-                .declaredMemberCount(4)
                 .regionCode(RegionCode.SEOUL)
                 .introduction("소개")
                 .inviteCode("TQ79")

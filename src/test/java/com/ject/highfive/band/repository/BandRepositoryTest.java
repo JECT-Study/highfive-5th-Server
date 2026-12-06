@@ -51,7 +51,6 @@ class BandRepositoryTest {
     return Band.builder()
         .name(name)
         .careerLevel(CareerLevel.Y1_TO_3)
-        .declaredMemberCount(4)
         .regionCode(RegionCode.SEOUL)
         .introduction("소개")
         .inviteCode(inviteCode)
@@ -97,7 +96,6 @@ class BandRepositoryTest {
               Band.builder()
                   .name("기간밴드")
                   .careerLevel(level)
-                  .declaredMemberCount(4)
                   .regionCode(RegionCode.SEOUL)
                   .introduction("소개")
                   .inviteCode("CL" + level.ordinal() + "Z")
@@ -122,7 +120,6 @@ class BandRepositoryTest {
         Band.builder()
             .name("소개없음")
             .careerLevel(CareerLevel.Y1_TO_3)
-            .declaredMemberCount(4)
             .regionCode(RegionCode.SEOUL)
             .inviteCode("LLLL")
             .createdByUserId(1L)
@@ -366,6 +363,33 @@ class BandRepositoryTest {
     assertThat(members)
         .extracting(member -> member.getUser().getId())
         .containsExactly(leader.getId(), later.getId());
+  }
+
+  @Test
+  @DisplayName("밴드별 팀원 수는 ACTIVE 팀원만 한 번에 세고, 팀원이 없는 밴드는 결과에 없다")
+  void countActiveMembersByBandIds() {
+    Band two = bandRepository.saveAndFlush(BandFixture.band());
+    Band one = bandRepository.saveAndFlush(BandFixture.band());
+    final Band empty = bandRepository.saveAndFlush(BandFixture.band());
+    LocalDateTime now = LocalDateTime.now();
+    bandMemberRepository.saveAndFlush(
+        BandMember.leader(two, userRepository.saveAndFlush(User.signUp()), now));
+    bandMemberRepository.saveAndFlush(
+        BandMember.member(two, userRepository.saveAndFlush(User.signUp()), now));
+    bandMemberRepository.saveAndFlush(
+        BandMember.leader(one, userRepository.saveAndFlush(User.signUp()), now));
+    User left = userRepository.saveAndFlush(User.signUp());
+    bandMemberRepository.saveAndFlush(BandMember.member(one, left, now));
+    nativeUpdate("update band_members set status = 'LEFT' where user_id = :id", left.getId());
+    entityManager.clear();
+
+    List<ActiveMemberCount> counts =
+        bandMemberRepository.countByBandIds(
+            List.of(two.getId(), one.getId(), empty.getId()), BandMemberStatus.ACTIVE);
+
+    assertThat(counts)
+        .extracting(ActiveMemberCount::getBandId, ActiveMemberCount::getMemberCount)
+        .containsExactlyInAnyOrder(tuple(two.getId(), 2L), tuple(one.getId(), 1L));
   }
 
   @Test

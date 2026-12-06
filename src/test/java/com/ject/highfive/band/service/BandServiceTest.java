@@ -48,7 +48,6 @@ class BandServiceTest {
         null,
         null,
         "Y1_TO_3",
-        4,
         "SEOUL",
         List.of("ALL"),
         "소개",

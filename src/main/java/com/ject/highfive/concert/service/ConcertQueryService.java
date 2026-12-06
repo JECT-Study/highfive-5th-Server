@@ -5,6 +5,7 @@ import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.band.service.BandMemberCounter;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.dto.ConcertDetailResponse;
 import com.ject.highfive.concert.dto.LineupResponse;
@@ -43,6 +44,7 @@ public class ConcertQueryService {
   private final ConcertPermissionChecker concertPermissionChecker;
   private final BandRepository bandRepository;
   private final BandGenreRepository bandGenreRepository;
+  private final BandMemberCounter bandMemberCounter;
   private final SetlistItemRepository setlistItemRepository;
   private final Clock clock;
 
@@ -63,7 +65,7 @@ public class ConcertQueryService {
         concert, myBandIds, post, joinedTeamCount, LocalDate.now(clock));
   }
 
-  // 쿼리는 정상 경로에서 7번 고정이다(공연 1, 멤버 확인 2, 팀 1, 밴드 1, 장르 1, 곡 1).
+  // 쿼리는 정상 경로에서 8번 고정이다(공연 1, 멤버 확인 2, 팀 1, 밴드 1, 장르 1, 팀원 수 1, 곡 1).
   // 팀·밴드가 없어도 빈 목록으로 그대로 보낸다
   public LineupResponse getLineup(Long concertId, Long userId) {
     Concert concert =
@@ -88,7 +90,13 @@ public class ConcertQueryService {
             .findByConcertTeamIdInOrderByConcertTeamIdAscPlayOrderAsc(shownTeamIds)
             .stream()
             .collect(Collectors.groupingBy(SetlistItem::getConcertTeamId));
-    return LineupResponse.from(concert, teams, bands, genresByBandId(bands.keySet()), setlists);
+    return LineupResponse.from(
+        concert,
+        teams,
+        bands,
+        genresByBandId(bands.keySet()),
+        bandMemberCounter.countActiveMembers(bands.keySet()),
+        setlists);
   }
 
   // 장르는 고른 순서(id)대로. RecruitPostQueryService와 같은 방식이고, 빈 목록이어도 건너뛰지 않는다

@@ -67,7 +67,6 @@ class BandJoinServiceTest {
         Band.builder()
             .name("새벽세시")
             .careerLevel(CareerLevel.Y1_TO_3)
-            .declaredMemberCount(4)
             .regionCode(RegionCode.SEOUL)
             .inviteCode("K7QX")
             .createdByUserId(2L)
