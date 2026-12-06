@@ -189,4 +189,9 @@ public class Booking extends BaseTimeEntity {
     }
     this.status = BookingStatus.ENTERED;
   }
+
+  // 비밀번호 재설정 (#39). 이전 비밀번호로는 더 이상 조회할 수 없다
+  public void changePassword(String passwordHash) {
+    this.passwordHash = passwordHash;
+  }
 }
