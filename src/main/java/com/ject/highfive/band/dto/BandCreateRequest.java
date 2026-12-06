@@ -13,11 +13,8 @@ import com.ject.highfive.global.common.validation.EnumValue;
 import com.ject.highfive.global.common.validation.LinkPatterns;
 import com.ject.highfive.upload.validation.UploadedImageUrl;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -59,11 +56,6 @@ public record BandCreateRequest(
         @NotBlank(message = "연주 기간은 필수입니다.")
         @EnumValue(enumClass = CareerLevel.class, message = "없는 연주 기간 코드입니다.")
         String careerLevel,
-    @Schema(description = "팀원 수 (1~99)", example = "4")
-        @NotNull(message = "팀원 수는 필수입니다.")
-        @Min(value = Band.MEMBER_COUNT_MIN, message = "팀원 수는 1~99명이어야 합니다.")
-        @Max(value = Band.MEMBER_COUNT_MAX, message = "팀원 수는 1~99명이어야 합니다.")
-        Integer memberCount,
     @Schema(description = "코드 목록 조회 API의 REGION 코드 (시·도)", example = "SEOUL")
         @NotBlank(message = "활동 지역은 필수입니다.")
         @EnumValue(enumClass = RegionCode.class, message = "없는 지역 코드입니다.")

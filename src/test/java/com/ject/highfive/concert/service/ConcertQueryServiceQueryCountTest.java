@@ -128,7 +128,7 @@ class ConcertQueryServiceQueryCountTest {
   }
 
   @Test
-  @DisplayName("팀 2개를 읽을 때와 5개를 읽을 때 쿼리 수가 같고 7번이다")
+  @DisplayName("팀 2개를 읽을 때와 5개를 읽을 때 쿼리 수가 같고 8번이다")
   void statementCountDoesNotGrowWithTeamCount() {
     Concert small = saveConcertWithGuests(1);
     Concert large = saveConcertWithGuests(4);
@@ -136,8 +136,8 @@ class ConcertQueryServiceQueryCountTest {
     long smallCount = statementsFor(small, 2);
     long largeCount = statementsFor(large, 5);
 
-    // 공연, 멤버 확인(내 밴드·내 참여 팀), 팀, 밴드, 장르, 곡
-    assertThat(smallCount).isEqualTo(7);
+    // 공연, 멤버 확인(내 밴드·내 참여 팀), 팀, 밴드, 장르, 팀원 수, 곡
+    assertThat(smallCount).isEqualTo(8);
     assertThat(largeCount).isEqualTo(smallCount);
   }
 }

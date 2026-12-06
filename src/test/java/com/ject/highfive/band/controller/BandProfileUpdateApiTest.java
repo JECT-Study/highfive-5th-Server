@@ -66,7 +66,6 @@ class BandProfileUpdateApiTest {
     body.put("genreCustomName", "시티팝");
     body.put("positionCodes", List.of("VOCAL"));
     body.put("careerLevel", "UNDER_1Y");
-    body.put("memberCount", 3);
     body.put("regionCode", "BUSAN");
     body.put("districtCodes", List.of("ALL"));
     body.put("introduction", "수정 전 소개");
@@ -104,7 +103,6 @@ class BandProfileUpdateApiTest {
     body.put("positionCodes", List.of("DRUM", "CUSTOM"));
     body.put("positionCustomName", " 하모니카 ");
     body.put("careerLevel", "OVER_3Y");
-    body.put("memberCount", 6);
     body.put("regionCode", "SEOUL");
     body.put("districtCodes", List.of("11680"));
     body.put("introduction", " 수정 후 소개 ");
@@ -140,7 +138,7 @@ class BandProfileUpdateApiTest {
         .andExpect(jsonPath("$.data.positionCodes").value(Matchers.contains("DRUM", "CUSTOM")))
         .andExpect(jsonPath("$.data.positionCustomName").value("하모니카"))
         .andExpect(jsonPath("$.data.careerLevel").value("OVER_3Y"))
-        .andExpect(jsonPath("$.data.memberCount").value(6))
+        .andExpect(jsonPath("$.data.memberCount").value(2))
         .andExpect(jsonPath("$.data.regionCode").value("SEOUL"))
         .andExpect(jsonPath("$.data.districtCodes").value(Matchers.contains("11680")))
         .andExpect(jsonPath("$.data.introduction").value("수정 후 소개"))
@@ -218,11 +216,11 @@ class BandProfileUpdateApiTest {
   }
 
   @Test
-  @DisplayName("SNS 6개·사진 11장·영상 6개, http(s)가 아닌 링크, 공백이 든 링크는 COMMON_004")
+  @DisplayName("SNS 4개·사진 11장·영상 6개, http(s)가 아닌 링크, 공백이 든 링크는 COMMON_004")
   void validatesLinks() throws Exception {
     Long leader = newUser();
     Map<String, Object> tooMany = body();
-    tooMany.put("snsLinks", links(6));
+    tooMany.put("snsLinks", links(4));
     tooMany.put("photos", links(11));
     tooMany.put("videos", links(6));
     long bandId = createBand(leader).get("bandId").asLong();
@@ -245,13 +243,12 @@ class BandProfileUpdateApiTest {
   }
 
   @Test
-  @DisplayName("기본 정보 검증은 밴드 생성과 같다: 이름 공백만·소개 누락·팀원 수 100·기타 장르 값 누락은 COMMON_004")
+  @DisplayName("기본 정보 검증은 밴드 생성과 같다: 이름 공백만·소개 누락·기타 장르 값 누락은 COMMON_004")
   void validatesBasicFieldsLikeCreate() throws Exception {
     Long leader = newUser();
     Map<String, Object> invalid = body();
     invalid.put("name", "   ");
     invalid.put("introduction", null);
-    invalid.put("memberCount", 100);
     invalid.put("genreCodes", List.of("ETC"));
     long bandId = createBand(leader).get("bandId").asLong();
 
@@ -260,18 +257,15 @@ class BandProfileUpdateApiTest {
         .andExpect(jsonPath("$.code").value("COMMON_004"))
         .andExpect(
             jsonPath("$.errors[*].field")
-                .value(
-                    Matchers.hasItems("name", "introduction", "memberCount", "genreCustomName")));
+                .value(Matchers.hasItems("name", "introduction", "genreCustomName")));
   }
 
   @Test
-  @DisplayName("상한 개수(5·10·5)와 500자 링크는 통과하고, 501자는 COMMON_004")
+  @DisplayName("상한 개수(SNS 3·사진 10·영상 5)와 500자 링크는 통과하고, 501자는 COMMON_004")
   void acceptsUpperBounds() throws Exception {
     String link500 = "https://example.com/" + "a".repeat(480);
     Map<String, Object> full = body();
-    full.put(
-        "snsLinks",
-        List.of(link500, "https://a.example", "https://b.example", "https://c", "https://d"));
+    full.put("snsLinks", List.of(link500, "https://a.example", "https://b.example"));
     full.put("photos", links(10));
     full.put("videos", links(5));
     Map<String, Object> tooLong = body();
@@ -281,7 +275,7 @@ class BandProfileUpdateApiTest {
 
     update(leader, bandId, full)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.snsLinks.length()").value(5))
+        .andExpect(jsonPath("$.data.snsLinks.length()").value(3))
         .andExpect(jsonPath("$.data.snsLinks[0]").value(link500))
         .andExpect(jsonPath("$.data.photos.length()").value(10))
         .andExpect(jsonPath("$.data.videos.length()").value(5));

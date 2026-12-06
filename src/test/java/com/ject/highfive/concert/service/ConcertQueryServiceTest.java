@@ -14,6 +14,7 @@ import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.band.service.BandMemberCounter;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.dto.ConcertDetailResponse;
 import com.ject.highfive.concert.dto.LineupResponse;
@@ -40,6 +41,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -64,6 +66,7 @@ class ConcertQueryServiceTest {
   @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock BandRepository bandRepository;
   @Mock BandGenreRepository bandGenreRepository;
+  @Mock BandMemberCounter bandMemberCounter;
   @Mock SetlistItemRepository setlistItemRepository;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks ConcertQueryService service;
@@ -265,6 +268,7 @@ class ConcertQueryServiceTest {
             List.of(
                 new BandGenre(host, GenreCode.ROCK, null),
                 new BandGenre(host, GenreCode.INDIE, null)));
+    given(bandMemberCounter.countActiveMembers(anyCollection())).willReturn(Map.of(3L, 4));
 
     LineupResponse response = service.getLineup(CONCERT_ID, USER_ID);
 

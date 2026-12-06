@@ -37,6 +37,7 @@ public record RecruitPostDetailResponse(
       List<ConcertTeam> teams,
       Map<Long, Band> bands,
       Map<Long, List<GenreCode>> bandGenres,
+      Map<Long, Integer> memberCounts,
       boolean favorite,
       LocalDate today) {
     Concert concert = post.getConcert();
@@ -52,6 +53,7 @@ public record RecruitPostDetailResponse(
                     TeamInfo.from(
                         bands.get(team.getBandId()),
                         bandGenres.getOrDefault(team.getBandId(), List.of()),
+                        memberCounts.getOrDefault(team.getBandId(), 0),
                         team.getBandId().equals(hostBandId)))
             .toList();
     return new RecruitPostDetailResponse(
@@ -106,8 +108,8 @@ public record RecruitPostDetailResponse(
       BandInfo band,
       @Schema(description = "셋리스트. 셋리스트 기능(JECT-234) 전까지 항상 빈 목록") List<SetlistSong> setlist) {
 
-    static TeamInfo from(Band band, List<GenreCode> genres, boolean host) {
-      return new TeamInfo(host, BandInfo.from(band, genres), List.of());
+    static TeamInfo from(Band band, List<GenreCode> genres, int memberCount, boolean host) {
+      return new TeamInfo(host, BandInfo.from(band, genres, memberCount), List.of());
     }
   }
 
@@ -116,15 +118,11 @@ public record RecruitPostDetailResponse(
       String name,
       String profileImageUrl,
       List<GenreCode> genres,
-      @Schema(description = "밴드를 만들 때 입력한 팀원 수") int memberCount) {
+      @Schema(description = "지금 합류한(ACTIVE) 팀원 수") int memberCount) {
 
-    static BandInfo from(Band band, List<GenreCode> genres) {
+    static BandInfo from(Band band, List<GenreCode> genres, int memberCount) {
       return new BandInfo(
-          band.getId(),
-          band.getName(),
-          band.getProfileImageUrl(),
-          genres,
-          band.getDeclaredMemberCount());
+          band.getId(), band.getName(), band.getProfileImageUrl(), genres, memberCount);
     }
   }
 

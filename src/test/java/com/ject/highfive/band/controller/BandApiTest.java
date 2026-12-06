@@ -80,7 +80,6 @@ class BandApiTest {
     body.put("positionCodes", List.of("VOCAL", "DRUM"));
     body.put("positionCustomName", null);
     body.put("careerLevel", "Y1_TO_3");
-    body.put("memberCount", 4);
     body.put("regionCode", "SEOUL");
     body.put("districtCodes", List.of("ALL"));
     body.put("introduction", "  주말마다 합주해요 ");
@@ -119,7 +118,6 @@ class BandApiTest {
     Band band = bandRepository.findById(bandId).orElseThrow();
     assertThat(band.getStatus()).isEqualTo(BandStatus.ACTIVE);
     assertThat(band.getCareerLevel()).isEqualTo(CareerLevel.Y1_TO_3);
-    assertThat(band.getDeclaredMemberCount()).isEqualTo(4);
     assertThat(band.getRegionCode()).isEqualTo(RegionCode.SEOUL);
     assertThat(band.getCreatedByUserId()).isEqualTo(userId);
     // 소개는 앞뒤 공백을 지워 저장하고, 보내지 않은 사진은 null로 저장한다
@@ -201,10 +199,10 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("팀원 수는 99명까지 된다")
-  void memberCountUpTo99() throws Exception {
+  @DisplayName("팀원 수는 입력받지 않는다: 예전 앱이 memberCount를 보내도 무시하고 만든다")
+  void memberCountIsIgnored() throws Exception {
     Map<String, Object> body = body(uniqueName());
-    body.put("memberCount", Band.MEMBER_COUNT_MAX);
+    body.put("memberCount", 0);
 
     create(newUserWithProfile(), body).andExpect(status().isCreated());
   }
@@ -250,10 +248,9 @@ class BandApiTest {
   }
 
   @Test
-  @DisplayName("팀원 수 0, 소개 200자 초과, 직접입력(CUSTOM) 포지션의 값 누락은 COMMON_004")
+  @DisplayName("소개 200자 초과, 직접입력(CUSTOM) 포지션의 값 누락은 COMMON_004")
   void validatesBoundaries() throws Exception {
     Map<String, Object> body = body(uniqueName());
-    body.put("memberCount", 0);
     body.put("introduction", "가".repeat(201));
     body.put("positionCodes", List.of("VOCAL", "CUSTOM"));
 
@@ -264,14 +261,13 @@ class BandApiTest {
             jsonPath("$.errors[*].field")
                 .value(
                     org.hamcrest.Matchers.containsInAnyOrder(
-                        "memberCount", "introduction", "positionCustomName")));
+                        "introduction", "positionCustomName")));
   }
 
   @Test
-  @DisplayName("팀원 수 범위·없는 지역 코드·기타 장르의 직접 입력 누락은 COMMON_004 + 필드별 사유")
+  @DisplayName("없는 지역 코드·기타 장르의 직접 입력 누락은 COMMON_004 + 필드별 사유")
   void validatesFields() throws Exception {
     Map<String, Object> body = body(uniqueName());
-    body.put("memberCount", 100);
     body.put("regionCode", "MARS");
     body.put("genreCustomName", null);
 
@@ -280,9 +276,7 @@ class BandApiTest {
         .andExpect(jsonPath("$.code").value("COMMON_004"))
         .andExpect(
             jsonPath("$.errors[*].field")
-                .value(
-                    org.hamcrest.Matchers.containsInAnyOrder(
-                        "memberCount", "regionCode", "genreCustomName")));
+                .value(org.hamcrest.Matchers.containsInAnyOrder("regionCode", "genreCustomName")));
   }
 
   @Test

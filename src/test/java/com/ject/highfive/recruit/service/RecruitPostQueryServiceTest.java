@@ -15,6 +15,7 @@ import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.band.service.BandMemberCounter;
 import com.ject.highfive.code.entity.CareerLevel;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.code.entity.RegionCode;
@@ -44,6 +45,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -73,6 +75,7 @@ class RecruitPostQueryServiceTest {
   @Mock RecruitPostFavoriteRepository favoriteRepository;
   @Mock BandRepository bandRepository;
   @Mock BandGenreRepository bandGenreRepository;
+  @Mock BandMemberCounter bandMemberCounter;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks RecruitPostQueryService service;
 
@@ -255,6 +258,7 @@ class RecruitPostQueryServiceTest {
   @Test
   @DisplayName("팀은 라인업 조회가 준 순서 그대로 나오고 주최 팀이 표시된다")
   void teamsKeepLineupOrder() {
+    given(bandMemberCounter.countActiveMembers(anyCollection())).willReturn(Map.of(3L, 4));
     RecruitPost post = post(POST_ID, CONCERT_ID, OPEN_DEADLINE);
     Concert concert = post.getConcert();
 
@@ -422,6 +426,7 @@ class RecruitPostQueryServiceTest {
     Band dawn = band(1L, "새벽세시", GenreCode.ROCK, GenreCode.INDIE);
     givenBandPage(List.of(dawn), PageRequest.of(1, 2), 3);
     given(bandGenreRepository.findAllByBandIdInOrderByIdAsc(List.of(1L))).willReturn(bandGenres);
+    given(bandMemberCounter.countActiveMembers(List.of(1L))).willReturn(Map.of(1L, 4));
 
     PageResponse<BandSummaryResponse> response = service.searchBands(NO_BAND_CONDITION, 2, 2);
 

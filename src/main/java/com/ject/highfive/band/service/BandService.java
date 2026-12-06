@@ -52,7 +52,6 @@ public class BandService {
         Band.builder()
             .name(request.trimmedName())
             .careerLevel(request.career())
-            .declaredMemberCount(request.memberCount())
             .regionCode(request.region())
             .introduction(request.trimmedIntroduction())
             .profileImageUrl(request.profileImageUrlOrNull())

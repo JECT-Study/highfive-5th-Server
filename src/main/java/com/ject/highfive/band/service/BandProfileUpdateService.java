@@ -62,7 +62,6 @@ public class BandProfileUpdateService {
     band.updateProfile(
         request.trimmedName(),
         request.career(),
-        request.memberCount(),
         request.region(),
         request.trimmedIntroduction(),
         request.profileImageUrlOrNull());

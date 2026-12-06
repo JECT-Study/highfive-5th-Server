@@ -14,7 +14,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-// 밴드 SNS 링크 (밴드당 최대 5개, 표시 순서대로). 수정할 때는 밴드의 행을 모두 지우고 다시 저장한다.
+// 밴드 SNS 링크 (밴드당 최대 3개, 표시 순서대로). 수정할 때는 밴드의 행을 모두 지우고 다시 저장한다.
 // 지울 때는 deleteAll이 아니라 @Modifying(flushAutomatically = true) 벌크 DELETE를 쓴다: Hibernate는
 // INSERT를 DELETE보다 먼저 내보내서 같은 sort_order를 다시 쓰면 UNIQUE(band_id, sort_order)에 걸린다
 @Getter
@@ -28,7 +28,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class BandSnsLink {
 
-  public static final int MAX_COUNT = 5;
+  public static final int MAX_COUNT = 3;
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -26,7 +26,6 @@ class BandMemberTest {
         Band.builder()
             .name("밴드" + id)
             .careerLevel(CareerLevel.Y1_TO_3)
-            .declaredMemberCount(4)
             .regionCode(RegionCode.SEOUL)
             .introduction("소개")
             .inviteCode("AB" + id)

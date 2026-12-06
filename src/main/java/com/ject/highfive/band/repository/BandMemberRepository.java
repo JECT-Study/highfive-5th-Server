@@ -5,6 +5,7 @@ import com.ject.highfive.band.entity.BandMemberStatus;
 import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -79,4 +80,12 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
 
   // 회원 탈퇴: 대표자 외에 남은 팀원이 있는지 보려고 센다
   long countByBandIdAndStatus(Long bandId, BandMemberStatus status);
+
+  // 여러 밴드의 팀원 수를 한 번에 센다. 팀원이 없는 밴드는 결과에 없다
+  @Query(
+      "select m.band.id as bandId, count(m) as memberCount from BandMember m"
+          + " where m.band.id in :bandIds and m.status = :status"
+          + " group by m.band.id")
+  List<ActiveMemberCount> countByBandIds(
+      @Param("bandIds") Collection<Long> bandIds, @Param("status") BandMemberStatus status);
 }

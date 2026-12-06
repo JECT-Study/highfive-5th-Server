@@ -6,6 +6,7 @@ import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.repository.BandSpecifications;
+import com.ject.highfive.band.service.BandMemberCounter;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
@@ -56,6 +57,7 @@ public class RecruitPostQueryService {
   private final RecruitPostFavoriteRepository favoriteRepository;
   private final BandRepository bandRepository;
   private final BandGenreRepository bandGenreRepository;
+  private final BandMemberCounter bandMemberCounter;
   private final Clock clock;
 
   public RecruitPostDetailResponse getDetail(Long recruitPostId, Long userId) {
@@ -76,7 +78,13 @@ public class RecruitPostQueryService {
             .findRecruitPostIdsByUserId(userId, List.of(recruitPostId))
             .contains(recruitPostId);
     return RecruitPostDetailResponse.from(
-        post, teams, bands, genresByBandId(bands.keySet()), favorite, LocalDate.now(clock));
+        post,
+        teams,
+        bands,
+        genresByBandId(bands.keySet()),
+        bandMemberCounter.countActiveMembers(bands.keySet()),
+        favorite,
+        LocalDate.now(clock));
   }
 
   public PageResponse<RecruitPostSummaryResponse> search(
@@ -117,11 +125,16 @@ public class RecruitPostQueryService {
                 request.genres(),
                 request.careerLevels()),
             PageRequest.of(page - 1, size, LATEST));
-    Map<Long, List<GenreCode>> genres =
-        genresByBandId(bands.getContent().stream().map(Band::getId).toList());
+    List<Long> bandIds = bands.getContent().stream().map(Band::getId).toList();
+    Map<Long, List<GenreCode>> genres = genresByBandId(bandIds);
+    Map<Long, Integer> memberCounts = bandMemberCounter.countActiveMembers(bandIds);
     return PageResponse.from(
         bands.map(
-            band -> BandSummaryResponse.from(band, genres.getOrDefault(band.getId(), List.of()))));
+            band ->
+                BandSummaryResponse.from(
+                    band,
+                    genres.getOrDefault(band.getId(), List.of()),
+                    memberCounts.getOrDefault(band.getId(), 0))));
   }
 
   // 장르는 고른 순서(id)대로
