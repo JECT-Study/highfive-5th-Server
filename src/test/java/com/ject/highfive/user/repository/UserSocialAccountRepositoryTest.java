@@ -32,7 +32,7 @@ class UserSocialAccountRepositoryTest {
   }
 
   @Test
-  @DisplayName("가입한 회원은 PENDING이고 푸시 설정은 모두 켜져 있다")
+  @DisplayName("가입한 회원은 PENDING이고 항목별 푸시 설정 4개는 모두 켜져 있다")
   void signUpCreatesPendingUser() {
     User user = userRepository.saveAndFlush(User.signUp());
     entityManager.clear();
@@ -40,7 +40,9 @@ class UserSocialAccountRepositoryTest {
     User found = userRepository.findById(user.getId()).orElseThrow();
     assertThat(found.getStatus()).isEqualTo(UserStatus.PENDING);
     assertThat(found.getNickname()).isNull();
-    assertThat(found.isPushEnabled()).isTrue();
+    assertThat(found.isPushChatEnabled()).isTrue();
+    assertThat(found.isPushInviteEnabled()).isTrue();
+    assertThat(found.isPushConcertEnabled()).isTrue();
     assertThat(found.isPushTicketEnabled()).isTrue();
     assertThat(found.getCreatedAt()).isNotNull();
   }

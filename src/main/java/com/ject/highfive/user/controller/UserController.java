@@ -43,7 +43,8 @@ public class UserController {
           "앱 실행 시 회원 상태·프로필과 이동할 화면(nextStep)을 돌려준다. PENDING 회원도 호출할 수 있다.\n\n"
               + "에러: AUTH_001, AUTH_002, AUTH_003, USER_005(사용자 없음)\n\n"
               + "필수 약관이 개정되면 ACTIVE 회원도 다시 TERMS가 된다. "
-              + "밴드 기능 전까지 hasBand는 항상 false라 프로필 저장 후에는 BAND_START")
+              + "hasBand는 살아 있는 밴드에 지금 속해(ACTIVE) 있는지이고, "
+              + "약관·프로필을 마친 뒤 hasBand가 false면 BAND_START, true면 HOME")
   @GetMapping("/me")
   public ApiResponse<MyInfoResponse> getMyInfo(@AuthenticationPrincipal Long userId) {
     return ApiResponse.success(userProfileService.getMyInfo(userId));

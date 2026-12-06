@@ -36,7 +36,8 @@ public class AuthController {
       description =
           "앱 SDK로 받은 소셜 ID 토큰을 검증하고 서비스 토큰을 발급한다. 처음이면 가입(PENDING)까지 처리한다.\n\n"
               + "에러: AUTH_006(소셜 토큰 검증 실패), AUTH_007(지원하지 않는 provider), COMMON_004\n\n"
-              + "nextStep은 약관·프로필·밴드 기능이 붙기 전까지 가입 중(PENDING)이면 TERMS, 가입을 끝냈으면 BAND_START")
+              + "nextStep은 필수 약관 미동의면 TERMS, 닉네임이 없으면 PROFILE, "
+              + "살아 있는 밴드에 지금 속해(ACTIVE) 있지 않으면 BAND_START, 그 외는 HOME")
   @SecurityRequirements
   @PostMapping("/login/{provider}")
   public ApiResponse<LoginResponse> login(
