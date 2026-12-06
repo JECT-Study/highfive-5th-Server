@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "모집 공고 찜", description = "공고 찜·찜 해제")
+@Tag(name = "모집 공고 찜", description = "공고 찜·찜 해제·내 찜 목록")
 @RestController
 @RequiredArgsConstructor
 public class MyRecruitPostFavoriteController {

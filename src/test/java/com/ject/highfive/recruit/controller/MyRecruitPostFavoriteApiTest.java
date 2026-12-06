@@ -8,16 +8,21 @@ import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
+import com.ject.highfive.global.config.ClockConfig;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.entity.RecruitPostFavorite;
+import com.ject.highfive.recruit.entity.TeamType;
+import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.RecruitPostFixture;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -94,8 +99,22 @@ class MyRecruitPostFavoriteApiTest {
         .andExpect(jsonPath("$.data.page").value(1));
   }
 
+  // 마감일이 어제인(아직 직접 마감하지 않은) 공고
+  private RecruitPost expiredPost() {
+    Concert concert = concertRepository.save(ConcertFixture.concert());
+    return recruitPostRepository.save(
+        RecruitPost.builder()
+            .concert(concert)
+            .authorUserId(10L)
+            .wantedCareerLevel(WantedCareerLevel.Y1_TO_3)
+            .teamTypes(List.of(TeamType.ANYONE))
+            .deadline(LocalDate.now(ClockConfig.SERVER_ZONE).minusDays(1))
+            .description("어제 마감한 공고")
+            .build());
+  }
+
   @Test
-  @DisplayName("마감된 공고는 CLOSED로 남고, 삭제된 공고와 삭제된 공연의 공고는 빠진다")
+  @DisplayName("직접 마감·마감일 지남 공고는 CLOSED로 남고, 삭제된 공고와 삭제된 공연의 공고는 빠진다")
   void keepsClosedAndExcludesDeleted() throws Exception {
     User me = newUser();
     RecruitPost closed = post();
@@ -111,13 +130,41 @@ class MyRecruitPostFavoriteApiTest {
     Concert deletedConcert = deletedConcertPost.getConcert();
     ReflectionTestUtils.setField(deletedConcert, "deletedAt", LocalDateTime.now());
     concertRepository.save(deletedConcert);
+    RecruitPost expired = expiredPost();
+    favorite(me, expired);
 
     myFavorites(me)
         .andExpect(
             jsonPath("$.data.content[*].recruitPostId")
-                .value(Matchers.contains(closed.getId().intValue())))
-        .andExpect(jsonPath("$.data.content[0].status").value("CLOSED"))
-        .andExpect(jsonPath("$.data.totalElements").value(1));
+                .value(Matchers.contains(expired.getId().intValue(), closed.getId().intValue())))
+        .andExpect(
+            jsonPath("$.data.content[*].status").value(Matchers.contains("CLOSED", "CLOSED")))
+        .andExpect(jsonPath("$.data.totalElements").value(2));
+  }
+
+  @Test
+  @DisplayName("마지막 페이지를 넘기면 빈 목록이지만 전체 개수는 그대로, size가 1보다 작으면 기본 10")
+  void pageBeyondLastAndDefaultSize() throws Exception {
+    User me = newUser();
+    favorite(me, post());
+    String bearer = "Bearer " + jwtTokenProvider.createAccessToken(me.getId());
+
+    mockMvc
+        .perform(
+            get(URL)
+                .param("page", "2")
+                .param("size", "1")
+                .header(HttpHeaders.AUTHORIZATION, bearer))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.content").isEmpty())
+        .andExpect(jsonPath("$.data.page").value(2))
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.hasNext").value(false));
+    mockMvc
+        .perform(get(URL).param("size", "0").header(HttpHeaders.AUTHORIZATION, bearer))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.size").value(10))
+        .andExpect(jsonPath("$.data.content.length()").value(1));
   }
 
   @Test

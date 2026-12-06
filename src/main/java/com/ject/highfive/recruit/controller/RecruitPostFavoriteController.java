@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "모집 공고 찜", description = "공고 찜·찜 해제")
+@Tag(name = "모집 공고 찜", description = "공고 찜·찜 해제·내 찜 목록")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/recruit-posts/{recruitPostId}/favorite")
