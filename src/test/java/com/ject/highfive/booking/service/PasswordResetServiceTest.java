@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -19,6 +20,7 @@ import com.ject.highfive.booking.exception.BookingErrorCode;
 import com.ject.highfive.booking.repository.BookingPhoneVerificationRepository;
 import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.global.sms.SmsSendException;
 import com.ject.highfive.global.sms.SmsSender;
 import com.ject.highfive.support.BookingFixture;
 import com.ject.highfive.support.TestClock;
@@ -199,5 +201,21 @@ class PasswordResetServiceTest {
     assertThatThrownBy(() -> service.reset(SLUG, new PasswordResetRequest("t", "5678", "1234")))
         .extracting("errorCode")
         .isEqualTo(BookingErrorCode.PASSWORD_MISMATCH);
+  }
+
+  @Test
+  @DisplayName("문자를 보내지 못하면 BOOKING_019")
+  void smsSendFailed() {
+    given(bookingRepository.findFirstByTicketPageIdAndPhoneOrderByIdDesc(1L, PHONE))
+        .willReturn(Optional.of(BookingFixture.booking(1L, PHONE)));
+    given(verificationRepository.findFirstByTicketPageIdAndPhoneOrderByIdDesc(1L, PHONE))
+        .willReturn(Optional.empty());
+    given(verificationRepository.save(any())).willAnswer(inv -> inv.getArgument(0));
+    willThrow(new SmsSendException("실패")).given(smsSender).send(any(), any());
+
+    assertThatThrownBy(() -> service.sendCode(SLUG, new PasswordResetCodeRequest("010-1234-5678")))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.SMS_SEND_FAILED);
   }
 }

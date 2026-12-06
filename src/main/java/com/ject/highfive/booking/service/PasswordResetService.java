@@ -11,6 +11,7 @@ import com.ject.highfive.booking.exception.BookingErrorCode;
 import com.ject.highfive.booking.repository.BookingPhoneVerificationRepository;
 import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.global.sms.SmsSendException;
 import com.ject.highfive.global.sms.SmsSender;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.exception.TicketErrorCode;
@@ -61,7 +62,13 @@ public class PasswordResetService {
     String code = String.format("%06d", RANDOM.nextInt(1_000_000));
     BookingPhoneVerification verification =
         verificationRepository.save(BookingPhoneVerification.issue(page.getId(), phone, code, now));
-    smsSender.send(phone, "[하이파이브] 비밀번호 재설정 인증번호는 " + code + "예요. 3분 안에 입력해 주세요.");
+    String message = "[highfive] 비밀번호 재설정 인증번호는 " + code + "예요. 3분 안에 입력해 주세요.";
+    try {
+      smsSender.send(phone, message);
+    } catch (SmsSendException e) {
+      // 롤백되어 방금 저장한 인증번호도 남지 않는다
+      throw new BusinessException(BookingErrorCode.SMS_SEND_FAILED);
+    }
     return new PasswordResetCodeResponse(verification.getExpiresAt());
   }
 
