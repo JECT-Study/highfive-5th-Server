@@ -4,7 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ject.highfive.booking.service.PasswordResetService;
-import com.ject.highfive.global.security.SecurityConfig;
+import com.ject.highfive.support.WebMvcSecurityConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +15,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = PublicPasswordResetController.class)
-@Import(SecurityConfig.class)
+@Import(WebMvcSecurityConfig.class)
 class PublicPasswordResetControllerTest {
 
   private static final String URL = "/api/v1/public/ticket-pages/{slug}/password-reset";
