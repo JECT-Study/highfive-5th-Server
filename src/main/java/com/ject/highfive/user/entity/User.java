@@ -48,9 +48,6 @@ public class User extends BaseTimeEntity {
   @Column(nullable = false, length = 20)
   private UserStatus status;
 
-  @Column(name = "push_enabled", nullable = false)
-  private boolean pushEnabled;
-
   @Column(name = "push_chat_enabled", nullable = false)
   private boolean pushChatEnabled;
 
@@ -68,7 +65,6 @@ public class User extends BaseTimeEntity {
 
   private User(UserStatus status) {
     this.status = status;
-    this.pushEnabled = true;
     this.pushChatEnabled = true;
     this.pushInviteEnabled = true;
     this.pushConcertEnabled = true;
