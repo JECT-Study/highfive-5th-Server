@@ -93,6 +93,7 @@ public class MyConcertQueryService {
                 MyConcertResponse.from(
                     concert,
                     myBands.containsKey(concert.getHostBandId()),
-                    myTeams.getOrDefault(concert.getId(), List.of()))));
+                    myTeams.getOrDefault(concert.getId(), List.of()),
+                    today)));
   }
 }

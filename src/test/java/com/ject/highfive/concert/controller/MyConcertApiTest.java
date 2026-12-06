@@ -125,21 +125,47 @@ class MyConcertApiTest {
   }
 
   @Test
-  @DisplayName("지난 공연은 어제까지의 공연을 최근 순으로 준다")
+  @DisplayName("지난 공연은 어제까지의 공연을 최근 순으로 주고, 판매 중이었어도 status는 ENDED다")
   void pastOrderedByLatest() throws Exception {
     User me = newUser();
     Band myBand = bandOf(me, "노을");
-    Concert lastWeek = concert(myBand, "지난주 공연", today().minusWeeks(1));
     Concert yesterday = concert(myBand, "어제 공연", today().minusDays(1));
+    yesterday.startSelling();
+    concertRepository.save(yesterday);
     concert(myBand, "오늘 공연", today());
     concert(myBand, "미정 공연", null);
+    Concert lastWeek = concert(myBand, "지난주 공연", today().minusWeeks(1));
 
     myConcerts(me, "PAST")
         .andExpect(status().isOk())
         .andExpect(
             jsonPath("$.data.content[*].concertId")
                 .value(
-                    Matchers.contains(yesterday.getId().intValue(), lastWeek.getId().intValue())));
+                    Matchers.contains(yesterday.getId().intValue(), lastWeek.getId().intValue())))
+        .andExpect(jsonPath("$.data.content[*].status").value(Matchers.contains("ENDED", "ENDED")));
+  }
+
+  @Test
+  @DisplayName("마지막 페이지를 넘기면 빈 목록이지만 전체 개수는 그대로 준다")
+  void pageBeyondLastKeepsTotal() throws Exception {
+    User me = newUser();
+    Band myBand = bandOf(me, "끝페이지");
+    concert(myBand, "하나뿐인 공연", today().plusDays(1));
+
+    mockMvc
+        .perform(
+            get("/api/v1/users/me/concerts")
+                .param("type", "ONGOING")
+                .param("page", "2")
+                .param("size", "1")
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + jwtTokenProvider.createAccessToken(me.getId())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.content").isEmpty())
+        .andExpect(jsonPath("$.data.page").value(2))
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.hasNext").value(false));
   }
 
   @Test
@@ -162,7 +188,7 @@ class MyConcertApiTest {
   }
 
   @Test
-  @DisplayName("삭제된 공연, 빠지거나 내보내진 팀의 공연, 내가 나간 밴드의 공연은 빠진다")
+  @DisplayName("삭제된 공연, 빠지거나 내보내진 팀의 공연, 내가 나간 밴드·삭제된 밴드의 공연은 빠진다")
   void excludesDeletedLeftAndOtherConcerts() throws Exception {
     User me = newUser();
     User other = newUser();
@@ -181,6 +207,14 @@ class MyConcertApiTest {
     ConcertTeam kickedTeam = join(kicked, myBand);
     kickedTeam.kick();
     concertTeamRepository.save(kickedTeam);
+    Concert left = concert(otherBand, "스스로 빠진 공연", today().plusDays(2));
+    ConcertTeam leftTeam = join(left, myBand);
+    leftTeam.leave();
+    concertTeamRepository.save(leftTeam);
+    Band deletedBand = bandOf(me, "삭제된밴드");
+    concert(deletedBand, "삭제된 밴드 공연", today().plusDays(3));
+    deletedBand.delete(LocalDateTime.now());
+    bandRepository.save(deletedBand);
     concert(leftBand, "나간 밴드 공연", today().plusDays(3));
     concert(otherBand, "남의 공연", today().plusDays(4));
     Concert mine = concert(myBand, "내 공연", today().plusDays(5));
@@ -209,6 +243,28 @@ class MyConcertApiTest {
         .andExpect(jsonPath("$.data.size").value(100))
         .andExpect(jsonPath("$.data.totalElements").value(0))
         .andExpect(jsonPath("$.data.hasNext").value(false));
+  }
+
+  @Test
+  @DisplayName("size가 1보다 작으면 기본 10, page가 10000을 넘으면 COMMON_004")
+  void pageSizeBoundaries() throws Exception {
+    String bearer = "Bearer " + jwtTokenProvider.createAccessToken(newUser().getId());
+    mockMvc
+        .perform(
+            get("/api/v1/users/me/concerts")
+                .param("type", "ONGOING")
+                .param("size", "0")
+                .header(HttpHeaders.AUTHORIZATION, bearer))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.size").value(10));
+    mockMvc
+        .perform(
+            get("/api/v1/users/me/concerts")
+                .param("type", "ONGOING")
+                .param("page", "10001")
+                .header(HttpHeaders.AUTHORIZATION, bearer))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
   }
 
   @Test

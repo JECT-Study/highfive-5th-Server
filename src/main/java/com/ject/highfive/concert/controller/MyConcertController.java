@@ -32,6 +32,7 @@ public class MyConcertController {
               + "두 팀으로 같은 공연에 참여해도 한 번만 나오고 myBands에 둘 다 담긴다.\n\n"
               + "- type=ONGOING: 공연 날짜가 오늘 이후이거나 미정. 가까운 날짜 순, 미정은 맨 뒤\n"
               + "- type=PAST: 공연 날짜가 지난 공연(다음 날 0시부터). 최근 공연 순\n"
+              + "- status: 공연이 끝났으면(공연 날짜 다음 날부터) ENDED, 아니면 PREPARING·SELLING\n"
               + "- page는 1부터(1보다 작으면 1)·최대 10000, size 기본 10·최대 100(넘으면 100)\n\n"
               + "에러: COMMON_004(type 누락·목록에 없는 값, 10000 넘는 page, 숫자가 아닌 page·size)")
   @GetMapping("/api/v1/users/me/concerts")
