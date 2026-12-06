@@ -306,7 +306,7 @@ class UserWithdrawalApiTest {
   }
 
   @Test
-  @DisplayName("혼자인 밴드의 공연이 모두 끝났으면 탈퇴하고 밴드도 삭제되며, 다시 탈퇴하면 USER_005")
+  @DisplayName("혼자인 밴드의 공연이 모두 끝났으면 탈퇴하고 밴드도 삭제되며, 남은 토큰으로 다시 부르면 401 AUTH_004")
   void soloLeaderWithdrawsAndBandDeleted() throws Exception {
     User leader = newUser();
     Band solo = bandWith(leader);
@@ -336,9 +336,28 @@ class UserWithdrawalApiTest {
             });
 
     withdraw(leader)
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("USER_005"));
-    check(leader).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_005"));
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_004"));
+    check(leader)
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_004"));
+  }
+
+  @Test
+  @DisplayName("탈퇴 전에 받은 액세스 토큰은 만료 전이라도 로그인이 필요한 API에서 401 AUTH_004")
+  void remainingAccessTokenRejectedAfterWithdrawal() throws Exception {
+    User user = newUser();
+    String token = bearer(user);
+    mockMvc
+        .perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, token))
+        .andExpect(status().isOk());
+
+    withdraw(user).andExpect(status().isOk());
+
+    mockMvc
+        .perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, token))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_004"));
   }
 
   @Test

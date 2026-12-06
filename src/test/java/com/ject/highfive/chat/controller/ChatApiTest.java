@@ -48,7 +48,6 @@ import org.springframework.test.web.servlet.ResultActions;
 class ChatApiTest {
 
   // 어느 밴드에도 속하지 않은 사용자. 테스트가 만드는 회원 id와 겹치지 않게 가장 큰 값을 쓴다
-  private static final Long NO_BAND_USER = Long.MAX_VALUE;
 
   @Autowired MockMvc mockMvc;
   @Autowired JwtTokenProvider jwtTokenProvider;
@@ -454,7 +453,7 @@ class ChatApiTest {
   @Test
   @DisplayName("밴드가 없는 사용자의 메시지함은 비어 있다")
   void listEmptyWithoutBand() throws Exception {
-    listRooms(NO_BAND_USER)
+    listRooms(userRepository.save(User.signUp()).getId())
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.content").isEmpty())
         .andExpect(jsonPath("$.data.page").value(1))

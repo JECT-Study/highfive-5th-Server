@@ -22,7 +22,6 @@ import com.ject.highfive.feed.entity.FeedScope;
 import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
-import com.ject.highfive.global.security.SecurityConfig;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.schedule.dto.ScheduleCreateResponse;
 import com.ject.highfive.schedule.dto.ScheduleMonthResponse;
@@ -30,6 +29,7 @@ import com.ject.highfive.schedule.dto.ScheduleResponse;
 import com.ject.highfive.schedule.dto.ScheduleWriteRequest;
 import com.ject.highfive.schedule.entity.ScheduleKind;
 import com.ject.highfive.schedule.service.ScheduleService;
+import com.ject.highfive.support.WebMvcSecurityConfig;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
@@ -49,7 +49,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(controllers = ScheduleController.class)
-@Import(SecurityConfig.class)
+@Import(WebMvcSecurityConfig.class)
 class ScheduleControllerTest {
 
   private static final String CONCERT_URL = "/api/v1/concerts/12/schedules";

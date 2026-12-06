@@ -9,10 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ject.highfive.global.exception.BusinessException;
-import com.ject.highfive.global.security.SecurityConfig;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.service.RecruitPostFavoriteService;
+import com.ject.highfive.support.WebMvcSecurityConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = RecruitPostFavoriteController.class)
-@Import(SecurityConfig.class)
+@Import(WebMvcSecurityConfig.class)
 class RecruitPostFavoriteControllerTest {
 
   private static final String URL = "/api/v1/recruit-posts/5/favorite";

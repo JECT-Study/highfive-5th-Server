@@ -23,8 +23,8 @@ import com.ject.highfive.feed.service.FeedCommentService;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
-import com.ject.highfive.global.security.SecurityConfig;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.support.WebMvcSecurityConfig;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -42,7 +42,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(controllers = FeedCommentController.class)
-@Import(SecurityConfig.class)
+@Import(WebMvcSecurityConfig.class)
 class FeedCommentControllerTest {
 
   private static final String COMMENTS_URL = "/api/v1/feeds/40/comments";

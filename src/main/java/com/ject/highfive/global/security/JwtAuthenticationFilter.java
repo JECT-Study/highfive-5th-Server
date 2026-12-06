@@ -19,7 +19,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 // Authorization: Bearer {액세스 토큰}을 검증해 principal이 userId(Long)인 인증 정보를 만든다.
 // 토큰이 잘못돼도 여기서 막지 않고 오류 코드만 남긴다. 공개 API는 그대로 처리하고,
-// 로그인이 필요한 API에서만 진입점(SecurityConfig)이 그 코드로 401을 내려준다
+// 로그인이 필요한 API에서만 진입점(SecurityConfig)이 그 코드로 401을 내려준다.
+// 토큰이 맞아도 탈퇴했거나 없는 회원이면 AUTH_004(다시 로그인)로 남긴다
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
@@ -29,6 +30,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
   private static final String BEARER_PREFIX = "Bearer ";
 
   private final JwtTokenProvider jwtTokenProvider;
+  private final LoginUserChecker loginUserChecker;
 
   @Override
   protected void doFilterInternal(
@@ -38,6 +40,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     if (header != null) {
       try {
         Long userId = jwtTokenProvider.parse(extractToken(header), TokenType.ACCESS);
+        if (!loginUserChecker.canLogin(userId)) {
+          throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID);
+        }
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(
             UsernamePasswordAuthenticationToken.authenticated(userId, null, List.of()));

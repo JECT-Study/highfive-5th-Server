@@ -23,7 +23,6 @@ import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.BusinessException;
-import com.ject.highfive.global.security.SecurityConfig;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.dto.BandSearchRequest;
 import com.ject.highfive.recruit.dto.BandSummaryResponse;
@@ -37,6 +36,7 @@ import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.service.RecruitPostQueryService;
 import com.ject.highfive.recruit.service.RecruitPostService;
+import com.ject.highfive.support.WebMvcSecurityConfig;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -51,7 +51,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(controllers = RecruitPostController.class)
-@Import(SecurityConfig.class)
+@Import(WebMvcSecurityConfig.class)
 class RecruitPostControllerTest {
 
   private static final String URL = "/api/v1/concerts/12/recruit-posts";

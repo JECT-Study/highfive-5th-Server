@@ -208,12 +208,12 @@ class UserProfileApiTest {
   }
 
   @Test
-  @DisplayName("토큰의 회원이 없으면 404 USER_005")
+  @DisplayName("토큰의 회원이 없으면 401 AUTH_004")
   void unknownUserIsNotFound() throws Exception {
     mockMvc
         .perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, bearer(999_999_999L)))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("USER_005"));
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_004"));
   }
 
   // 장르 ETC만 고르고 직접 입력 값을 바꿔 가며 저장한다
@@ -328,10 +328,10 @@ class UserProfileApiTest {
   }
 
   @Test
-  @DisplayName("프로필 저장도 토큰의 회원이 없으면 404 USER_005")
+  @DisplayName("프로필 저장도 토큰의 회원이 없으면 401 AUTH_004")
   void saveProfileOfUnknownUserIsNotFound() throws Exception {
     saveProfile(999_999_999L, profileBody(uniqueNickname("없음")))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("USER_005"));
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_004"));
   }
 }

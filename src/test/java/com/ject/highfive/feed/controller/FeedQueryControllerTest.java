@@ -24,8 +24,8 @@ import com.ject.highfive.feed.service.FeedQueryService;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
-import com.ject.highfive.global.security.SecurityConfig;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.support.WebMvcSecurityConfig;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -39,7 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(controllers = FeedQueryController.class)
-@Import(SecurityConfig.class)
+@Import(WebMvcSecurityConfig.class)
 class FeedQueryControllerTest {
 
   private static final String FEEDS_URL = "/api/v1/concerts/12/feeds";

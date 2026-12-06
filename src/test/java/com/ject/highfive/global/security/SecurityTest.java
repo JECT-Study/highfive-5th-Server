@@ -23,9 +23,12 @@ import com.ject.highfive.global.security.jwt.JwtProperties;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.global.security.jwt.TokenType;
 import com.ject.highfive.user.entity.SocialProvider;
+import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,9 +53,15 @@ class SecurityTest {
   @Autowired MockMvc mockMvc;
   @Autowired JwtTokenProvider jwtTokenProvider;
   @Autowired JwtProperties jwtProperties;
+  @Autowired UserRepository userRepository;
   @MockitoBean RefreshTokenRepository refreshTokenRepository;
   // 소셜 JWKS를 부를 수 없으므로 ID 토큰 검증만 가짜로 두고, 가입·토큰 발급은 실제로 거친다
   @MockitoBean OidcTokenVerifier oidcTokenVerifier;
+
+  // 탈퇴하지 않은 회원의 토큰이어야 인증을 통과하므로 실제로 가입시킨다(가입 중 PENDING도 통과)
+  private Long newUserId() {
+    return userRepository.save(User.signUp()).getId();
+  }
 
   private static String bearer(String token) {
     return "Bearer " + token;
@@ -81,7 +90,9 @@ class SecurityTest {
     mockMvc
         .perform(
             get(PROTECTED_URL)
-                .header(HttpHeaders.AUTHORIZATION, bearer(jwtTokenProvider.createAccessToken(7L))))
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    bearer(jwtTokenProvider.createAccessToken(newUserId()))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.code").value("COMMON_000"));
   }
@@ -262,14 +273,16 @@ class SecurityTest {
   @Test
   @DisplayName("로그아웃은 로그인한 사용자의 리프레시 토큰을 지운다")
   void logoutDeletesRefreshTokenOfLoginUser() throws Exception {
+    Long userId = newUserId();
     mockMvc
         .perform(
             post("/api/v1/auth/logout")
-                .header(HttpHeaders.AUTHORIZATION, bearer(jwtTokenProvider.createAccessToken(7L))))
+                .header(
+                    HttpHeaders.AUTHORIZATION, bearer(jwtTokenProvider.createAccessToken(userId))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data").isEmpty());
 
-    verify(refreshTokenRepository).deleteByUserId(7L);
+    verify(refreshTokenRepository).deleteByUserId(userId);
   }
 
   @Test
@@ -294,7 +307,31 @@ class SecurityTest {
         .perform(
             get(PROTECTED_URL)
                 .header(
-                    HttpHeaders.AUTHORIZATION, "bearer " + jwtTokenProvider.createAccessToken(7L)))
+                    HttpHeaders.AUTHORIZATION,
+                    "bearer " + jwtTokenProvider.createAccessToken(newUserId())))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  @DisplayName("서명·만료가 맞아도 탈퇴했거나 없는 회원의 토큰은 401 AUTH_004, 공개 API는 그대로 처리한다")
+  void withdrawnOrUnknownUserIsAuth004() throws Exception {
+    User withdrawn = User.signUp();
+    withdrawn.withdraw(LocalDateTime.now());
+    String withdrawnToken =
+        bearer(jwtTokenProvider.createAccessToken(userRepository.save(withdrawn).getId()));
+
+    expectError(
+        mockMvc.perform(get(PROTECTED_URL).header(HttpHeaders.AUTHORIZATION, withdrawnToken)),
+        "AUTH_004");
+    expectError(
+        mockMvc.perform(
+            get(PROTECTED_URL)
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    bearer(jwtTokenProvider.createAccessToken(Long.MAX_VALUE)))),
+        "AUTH_004");
+    mockMvc
+        .perform(get("/v3/api-docs").header(HttpHeaders.AUTHORIZATION, withdrawnToken))
         .andExpect(status().isOk());
   }
 

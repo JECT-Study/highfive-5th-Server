@@ -157,11 +157,11 @@ class MyBandApiTest {
   }
 
   @Test
-  @DisplayName("없는 회원이면 USER_005, 토큰이 없으면 AUTH_001")
+  @DisplayName("토큰의 회원이 없으면 AUTH_004, 토큰이 없으면 AUTH_001")
   void unknownUserOrNoToken() throws Exception {
     myBands(Long.MAX_VALUE)
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("USER_005"));
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_004"));
     mockMvc
         .perform(get("/api/v1/users/me/bands"))
         .andExpect(status().isUnauthorized())

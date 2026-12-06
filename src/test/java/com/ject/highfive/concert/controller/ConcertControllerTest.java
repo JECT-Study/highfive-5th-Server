@@ -28,9 +28,9 @@ import com.ject.highfive.concert.service.ConcertQueryService;
 import com.ject.highfive.concert.service.ConcertService;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
-import com.ject.highfive.global.security.SecurityConfig;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.entity.RecruitPostStatus;
+import com.ject.highfive.support.WebMvcSecurityConfig;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -55,7 +55,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(controllers = ConcertController.class)
-@Import(SecurityConfig.class)
+@Import(WebMvcSecurityConfig.class)
 class ConcertControllerTest {
 
   private static final String URL = "/api/v1/concerts";
