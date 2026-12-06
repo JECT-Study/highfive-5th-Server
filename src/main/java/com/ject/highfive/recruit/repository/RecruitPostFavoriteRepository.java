@@ -45,16 +45,13 @@ public interface RecruitPostFavoriteRepository extends JpaRepository<RecruitPost
 
   // 내 찜 목록. 공고·공연을 함께 읽고(공고당 1개라 행이 늘지 않음), 삭제된 공고·공연은 뺀다.
   // 같은 초에 찜한 공고의 순서는 id로 고정한다
-  String MY_FAVORITE_CONDITION =
-      " where f.userId = :userId and p.deletedAt is null and c.deletedAt is null";
-
   @Query(
       value =
           "select f from RecruitPostFavorite f join fetch f.recruitPost p join fetch p.concert c"
-              + MY_FAVORITE_CONDITION
+              + " where f.userId = :userId and p.deletedAt is null and c.deletedAt is null"
               + " order by f.createdAt desc, f.id desc",
       countQuery =
           "select count(f) from RecruitPostFavorite f join f.recruitPost p join p.concert c"
-              + MY_FAVORITE_CONDITION)
+              + " where f.userId = :userId and p.deletedAt is null and c.deletedAt is null")
   Page<RecruitPostFavorite> findMyFavorites(@Param("userId") Long userId, Pageable pageable);
 }
