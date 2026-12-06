@@ -133,6 +133,41 @@ class RecruitPostQueryServiceQueryCountTest {
     assertThat(large).isEqualTo(small);
   }
 
+  private long favoriteStatementsFor(int size) {
+    Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    boolean previouslyEnabled = statistics.isStatisticsEnabled();
+    statistics.setStatisticsEnabled(true);
+    statistics.clear();
+    try {
+      PageResponse<RecruitPostSummaryResponse> result =
+          queryService.getMyFavorites(USER_ID, 1, size);
+      assertThat(result.content()).hasSize(size);
+      assertThat(result.content())
+          .allSatisfy(
+              summary -> {
+                assertThat(summary.genres()).containsExactly(Genre.ROCK, Genre.INDIE);
+                assertThat(summary.joinedTeamCount()).isEqualTo(1);
+                assertThat(summary.isFavorite()).isTrue();
+              });
+      return statistics.getPrepareStatementCount();
+    } finally {
+      statistics.setStatisticsEnabled(previouslyEnabled);
+    }
+  }
+
+  @Test
+  @DisplayName("내 찜 목록은 공고 2개를 읽을 때와 8개를 읽을 때 쿼리 수가 같고 4번이다")
+  void favoriteStatementCountDoesNotGrowWithPageSize() {
+    savePosts(10);
+
+    long small = favoriteStatementsFor(2);
+    long large = favoriteStatementsFor(8);
+
+    // 찜+공고+공연, 개수, 장르, 합류 팀 수 (결과가 size만큼 차서 개수 쿼리도 나간다)
+    assertThat(small).isEqualTo(4);
+    assertThat(large).isEqualTo(small);
+  }
+
   // 같은 컨테이너의 다른 테스트가 만든 밴드와 섞이지 않게 이름 검색어로 이 테스트의 밴드만 찾는다
   private static final String BAND_KEYWORD = "쿼리수";
 
