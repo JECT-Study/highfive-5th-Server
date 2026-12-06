@@ -139,7 +139,7 @@ class UserWithdrawalConcurrencyTest {
           .isEqualTo(UserErrorCode.WITHDRAWAL_BLOCKED);
     } finally {
       release.countDown();
-      executor.shutdownNow();
+      shutDown(executor);
     }
 
     BandMember newLeader =
@@ -191,7 +191,7 @@ class UserWithdrawalConcurrencyTest {
           .isEqualTo(BandErrorCode.INVITE_CODE_NOT_FOUND);
     } finally {
       release.countDown();
-      executor.shutdownNow();
+      shutDown(executor);
     }
 
     assertThat(bandMemberRepository.findByBandIdAndUserId(band.getId(), joiner.getId())).isEmpty();
@@ -206,5 +206,11 @@ class UserWithdrawalConcurrencyTest {
       Thread.currentThread().interrupt();
       throw new IllegalStateException(e);
     }
+  }
+
+  // 실패 경로에서도 워커 트랜잭션이 끝난 뒤 @AfterEach 정리가 돌도록 기다린다
+  private static void shutDown(ExecutorService executor) throws InterruptedException {
+    executor.shutdownNow();
+    assertThat(executor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
   }
 }
