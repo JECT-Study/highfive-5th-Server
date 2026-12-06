@@ -33,17 +33,19 @@ public class BandJoinService {
 
   @Transactional
   public BandJoinResponse join(Long userId, BandJoinRequest request) {
+    // TODO: 방 코드 무차별 대입 방어 (출시 전). 코드가 약 100만 가지이고 승인 없이 합류하므로,
+    //  회원별로 짧은 시간 안의 실패(BAND_002) 횟수를 Redis로 세어 넘으면 429로 막는다. 기준은 팀과 정한다
+    // 밴드 행을 잠가 혼자인 대표자의 탈퇴(밴드 삭제)·위임과 차례로 처리한다. 삭제된 밴드에 팀원이 생기지 않게.
+    // 락은 트랜잭션의 첫 SQL이어야 뒤의 일반 조회가 락 이후의 값을 본다 (MySQL REPEATABLE READ 스냅샷)
+    Band band =
+        bandRepository
+            .findForUpdateByInviteCode(request.normalizedInviteCode(), BandStatus.ACTIVE)
+            .orElseThrow(() -> new BusinessException(BandErrorCode.INVITE_CODE_NOT_FOUND));
     User user =
         userRepository
             .findById(userId)
             .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
     // TODO: 가입 중(PENDING, 약관·프로필 미완료)·탈퇴 회원 차단 (FE와 정책 확인 후 공통 가드로 일괄 적용)
-    // TODO: 방 코드 무차별 대입 방어 (출시 전). 코드가 약 100만 가지이고 승인 없이 합류하므로,
-    //  회원별로 짧은 시간 안의 실패(BAND_002) 횟수를 Redis로 세어 넘으면 429로 막는다. 기준은 팀과 정한다
-    Band band =
-        bandRepository
-            .findByInviteCodeAndStatus(request.normalizedInviteCode(), BandStatus.ACTIVE)
-            .orElseThrow(() -> new BusinessException(BandErrorCode.INVITE_CODE_NOT_FOUND));
     LocalDateTime now = LocalDateTime.now(clock);
     Optional<BandMember> existing =
         bandMemberRepository.findByBandIdAndUserId(band.getId(), userId);

@@ -222,9 +222,9 @@ class BandRepositoryTest {
         deleted, "status", BandStatus.DELETED);
     bandRepository.saveAndFlush(deleted);
 
-    assertThat(bandRepository.findByInviteCodeAndStatus("GGGG", BandStatus.ACTIVE)).isPresent();
-    assertThat(bandRepository.findByInviteCodeAndStatus("gggg", BandStatus.ACTIVE)).isEmpty();
-    assertThat(bandRepository.findByInviteCodeAndStatus("HHHH", BandStatus.ACTIVE)).isEmpty();
+    assertThat(bandRepository.findForUpdateByInviteCode("GGGG", BandStatus.ACTIVE)).isPresent();
+    assertThat(bandRepository.findForUpdateByInviteCode("gggg", BandStatus.ACTIVE)).isEmpty();
+    assertThat(bandRepository.findForUpdateByInviteCode("HHHH", BandStatus.ACTIVE)).isEmpty();
   }
 
   @Test

@@ -90,4 +90,17 @@ class BandMemberTest {
     assertThatThrownBy(() -> leader.removeFromBand(NOW)).isInstanceOf(IllegalStateException.class);
     assertThat(leader.isActiveLeader()).isTrue();
   }
+
+  @Test
+  @DisplayName("탈퇴로 나가면 역할과 상관없이 LEFT와 나간 시각이 남고, 이미 나간 행에는 부를 수 없다")
+  void leaveOnWithdrawal() {
+    leader.leaveOnWithdrawal(NOW);
+    member.leaveOnWithdrawal(NOW);
+
+    assertThat(leader.getStatus()).isEqualTo(BandMemberStatus.LEFT);
+    assertThat(leader.getLeftAt()).isEqualTo(NOW);
+    assertThat(member.getStatus()).isEqualTo(BandMemberStatus.LEFT);
+    assertThatThrownBy(() -> member.leaveOnWithdrawal(NOW))
+        .isInstanceOf(IllegalStateException.class);
+  }
 }
