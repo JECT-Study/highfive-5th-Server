@@ -287,6 +287,8 @@ class ConcertQueryServiceTest {
     assertThat(hostInfo.memberCount()).isEqualTo(4);
     assertThat(hostInfo.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
     assertThat(response.teams().get(1).band().genres()).isEmpty();
+    // 집계 결과에 없는 밴드는 팀원 0명
+    assertThat(response.teams().get(1).band().memberCount()).isZero();
   }
 
   @Test

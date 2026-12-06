@@ -20,7 +20,7 @@ public class BandMemberCounter {
   // 결과에 없는 밴드는 팀원이 0명이다
   @Transactional(readOnly = true)
   public Map<Long, Integer> countActiveMembers(Collection<Long> bandIds) {
-    if (bandIds.isEmpty()) {
+    if (bandIds == null || bandIds.isEmpty()) {
       return Map.of();
     }
     return bandMemberRepository.countByBandIds(bandIds, BandMemberStatus.ACTIVE).stream()

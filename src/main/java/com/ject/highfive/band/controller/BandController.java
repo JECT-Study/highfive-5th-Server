@@ -58,7 +58,7 @@ public class BandController {
               + "장르·포지션·지역·연주 기간 코드는 코드 목록 조회 API의 code를 쓴다. "
               + "장르 기타(ETC)·포지션 직접입력(CUSTOM)을 고르면 직접 입력 값을 함께 보낸다.\n\n"
               + "에러: USER_005(사용자 없음), "
-              + "COMMON_004(필드 누락·형식, 없는 코드, 직접 입력 값 누락·형식, 팀원 수 범위, 이름·소개 누락·형식)")
+              + "COMMON_004(필드 누락·형식, 없는 코드, 직접 입력 값 누락·형식, 이름·소개 누락·형식)")
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<BandCreateResponse> create(
@@ -86,10 +86,10 @@ public class BandController {
       description =
           "밴드 프로필을 요청 값으로 통째로 바꾼다(보내지 않은 SNS·사진·영상 목록은 지운다). "
               + "지금 속한 팀원이면 대표자·팀원 누구나 고칠 수 있다. 기본 정보 검증은 밴드 생성과 같고, "
-              + "SNS 링크 5개·사진 10장·영상 링크 5개까지, 링크는 http(s)만 받는다. "
+              + "SNS 링크 3개·사진 10장·영상 링크 5개까지, 링크는 http(s)만 받는다. "
               + "목록 순서가 표시 순서다. 응답은 수정된 밴드 프로필(조회와 같은 형태).\n\n"
               + "에러: BAND_004(없는 밴드·삭제된 밴드, 404), AUTH_005(이 밴드의 팀원이 아님, 403), "
-              + "COMMON_004(필드 누락·형식, 없는 코드, 직접 입력 값, 팀원 수 범위, 링크 개수·형식)")
+              + "COMMON_004(필드 누락·형식, 없는 코드, 직접 입력 값, 링크 개수·형식)")
   @PutMapping("/{bandId}")
   public ApiResponse<BandProfileResponse> updateBandProfile(
       @AuthenticationPrincipal Long userId,

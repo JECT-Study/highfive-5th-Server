@@ -284,6 +284,8 @@ class RecruitPostQueryServiceTest {
     assertThat(host.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
     assertThat(host.memberCount()).isEqualTo(4);
     assertThat(response.teams().get(1).band().genres()).isEmpty();
+    // 집계 결과에 없는 밴드는 팀원 0명
+    assertThat(response.teams().get(1).band().memberCount()).isZero();
   }
 
   @Test
@@ -442,6 +444,20 @@ class RecruitPostQueryServiceTest {
     assertThat(band.careerLevel()).isEqualTo(CareerLevel.Y1_TO_3);
     assertThat(band.region()).isEqualTo(RegionCode.SEOUL);
     assertThat(band.memberCount()).isEqualTo(4);
+  }
+
+  @Test
+  @DisplayName("팀 검색에서 팀원 수 집계 결과에 없는 밴드는 팀원 0명이다")
+  void searchBandsWithoutActiveMembersHasZeroCount() {
+    givenBandPage(List.of(band(1L, "새벽세시"), band(2L, "노을")), PageRequest.of(0, 10), 2);
+    given(bandGenreRepository.findAllByBandIdInOrderByIdAsc(List.of(1L, 2L))).willReturn(List.of());
+    given(bandMemberCounter.countActiveMembers(List.of(1L, 2L))).willReturn(Map.of(1L, 3));
+
+    PageResponse<BandSummaryResponse> response = service.searchBands(NO_BAND_CONDITION, 1, 10);
+
+    assertThat(response.content())
+        .extracting(BandSummaryResponse::memberCount)
+        .containsExactly(3, 0);
   }
 
   @Test

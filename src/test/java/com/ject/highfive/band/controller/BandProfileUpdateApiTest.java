@@ -162,6 +162,19 @@ class BandProfileUpdateApiTest {
   }
 
   @Test
+  @DisplayName("예전 앱이 보내는 memberCount는 무시하고, 응답은 지금 합류한 팀원 수다")
+  void memberCountIsIgnored() throws Exception {
+    Long leader = newUser();
+    long bandId = createBand(leader).get("bandId").asLong();
+    Map<String, Object> body = body();
+    body.put("memberCount", 99);
+
+    update(leader, bandId, body)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.memberCount").value(1));
+  }
+
+  @Test
   @DisplayName("같은 장르·순서로 다시 저장해도 UNIQUE에 걸리지 않고, 목록을 비우거나 빼면 모두 지운다")
   void resaveSameValuesAndClearLists() throws Exception {
     Long leader = newUser();
