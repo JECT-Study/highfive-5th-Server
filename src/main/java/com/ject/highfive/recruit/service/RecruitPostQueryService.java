@@ -20,6 +20,7 @@ import com.ject.highfive.recruit.dto.RecruitPostDetailResponse;
 import com.ject.highfive.recruit.dto.RecruitPostSearchRequest;
 import com.ject.highfive.recruit.dto.RecruitPostSummaryResponse;
 import com.ject.highfive.recruit.entity.RecruitPost;
+import com.ject.highfive.recruit.entity.RecruitPostFavorite;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
@@ -43,6 +44,8 @@ import org.springframework.transaction.annotation.Transactional;
 // 목록은 페이지마다 쿼리 최대 5번: 공고+공연, 개수, 장르(@BatchSize), 합류 팀 수, 찜 여부 (221 스펙 4.5)
 // 상세는 쿼리 8번: 공고+공연, 팀 유형, 공연 장르, 참여 팀, 밴드, 밴드 장르, 팀원 수, 찜 여부 (223 스펙 4.5)
 // 팀 검색은 쿼리 4번: 밴드, 개수, 밴드 장르, 팀원 수
+// 내 찜 목록은 페이지마다 최대 4번: 찜+공고+공연, 개수(페이지가 덜 차면 생략), 장르(@BatchSize),
+// 합류 팀 수
 // open-in-view가 꺼져 있어 지연 로딩이 끝나도록 응답을 트랜잭션 안에서 만든다
 @Service
 @Transactional(readOnly = true)
@@ -111,6 +114,24 @@ public class RecruitPostQueryService {
                     post,
                     joinedTeamCounts.getOrDefault(post.getConcert().getId(), 0),
                     favoritedPostIds.contains(post.getId()),
+                    today)));
+  }
+
+  // 찜 목록이라 isFavorite는 항상 true. 마감된 공고도 남기고 status로 알린다
+  public PageResponse<RecruitPostSummaryResponse> getMyFavorites(Long userId, int page, int size) {
+    LocalDate today = LocalDate.now(clock);
+    Page<RecruitPost> posts =
+        favoriteRepository
+            .findMyFavorites(userId, PageRequest.of(page - 1, size))
+            .map(RecruitPostFavorite::getRecruitPost);
+    Map<Long, Integer> joinedTeamCounts = joinedTeamCounts(posts.getContent());
+    return PageResponse.from(
+        posts.map(
+            post ->
+                RecruitPostSummaryResponse.from(
+                    post,
+                    joinedTeamCounts.getOrDefault(post.getConcert().getId(), 0),
+                    true,
                     today)));
   }
 

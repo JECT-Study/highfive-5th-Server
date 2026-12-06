@@ -4,6 +4,8 @@ import com.ject.highfive.recruit.entity.RecruitPostFavorite;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Set;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -40,4 +42,19 @@ public interface RecruitPostFavoriteRepository extends JpaRepository<RecruitPost
           + " where f.userId = :userId and f.recruitPost.id in :recruitPostIds")
   Set<Long> findRecruitPostIdsByUserId(
       @Param("userId") Long userId, @Param("recruitPostIds") Collection<Long> recruitPostIds);
+
+  // 내 찜 목록. 공고·공연을 함께 읽고(공고당 1개라 행이 늘지 않음), 삭제된 공고·공연은 뺀다.
+  // 같은 초에 찜한 공고의 순서는 id로 고정한다
+  String MY_FAVORITE_CONDITION =
+      " where f.userId = :userId and p.deletedAt is null and c.deletedAt is null";
+
+  @Query(
+      value =
+          "select f from RecruitPostFavorite f join fetch f.recruitPost p join fetch p.concert c"
+              + MY_FAVORITE_CONDITION
+              + " order by f.createdAt desc, f.id desc",
+      countQuery =
+          "select count(f) from RecruitPostFavorite f join f.recruitPost p join p.concert c"
+              + MY_FAVORITE_CONDITION)
+  Page<RecruitPostFavorite> findMyFavorites(@Param("userId") Long userId, Pageable pageable);
 }
