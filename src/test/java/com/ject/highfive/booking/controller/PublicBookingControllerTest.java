@@ -10,7 +10,7 @@ import com.ject.highfive.booking.service.BookingService;
 import com.ject.highfive.booking.service.MyTicketService;
 import com.ject.highfive.booking.service.PublicTicketPageService;
 import com.ject.highfive.global.exception.BusinessException;
-import com.ject.highfive.global.security.SecurityConfig;
+import com.ject.highfive.support.WebMvcSecurityConfig;
 import com.ject.highfive.ticket.exception.TicketErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,7 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = PublicBookingController.class)
-@Import(SecurityConfig.class)
+@Import(WebMvcSecurityConfig.class)
 class PublicBookingControllerTest {
 
   private static final String URL = "/api/v1/public/ticket-pages/{slug}";

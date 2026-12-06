@@ -9,7 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ject.highfive.global.security.SecurityConfig;
+import com.ject.highfive.support.WebMvcSecurityConfig;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,7 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = ExceptionTestController.class)
-@Import(SecurityConfig.class)
+@Import(WebMvcSecurityConfig.class)
 // 예외 처리 응답만 확인하므로 로그인(Security 필터)은 건너뛴다. 401 응답은 SecurityTest에서 확인한다
 @AutoConfigureMockMvc(addFilters = false)
 class GlobalExceptionHandlerTest {

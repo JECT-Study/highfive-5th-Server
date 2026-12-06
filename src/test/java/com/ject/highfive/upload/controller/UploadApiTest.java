@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.upload.dto.PresignedUrlRequest;
+import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.repository.UserRepository;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.hamcrest.Matchers;
@@ -29,6 +31,12 @@ class UploadApiTest {
 
   @Autowired MockMvc mockMvc;
   @Autowired JwtTokenProvider jwtTokenProvider;
+  @Autowired UserRepository userRepository;
+
+  // 탈퇴하지 않은 회원의 토큰이어야 인증을 통과하므로 실제로 가입시킨다
+  private Long newUserId() {
+    return userRepository.save(User.signUp()).getId();
+  }
 
   private ResultActions issue(Long userId, String purpose, String contentType, Object fileSize)
       throws Exception {
@@ -50,33 +58,37 @@ class UploadApiTest {
   @Test
   @DisplayName("로그인한 회원의 경로로 업로드 주소를 준다 (밴드 사진 용도 포함)")
   void issuesForLoginUser() throws Exception {
-    issue(41L, "BAND_PHOTO", "image/png", 2048)
+    Long userId = newUserId();
+    issue(userId, "BAND_PHOTO", "image/png", 2048)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.uploadUrl").isNotEmpty())
         .andExpect(
             jsonPath("$.data.fileUrl")
-                .value(Matchers.matchesRegex("https://.+/dev/bands/photos/41/[0-9a-f-]{36}\\.png")))
+                .value(
+                    Matchers.matchesRegex(
+                        "https://.+/dev/bands/photos/" + userId + "/[0-9a-f-]{36}\\.png")))
         .andExpect(jsonPath("$.data.expiresAt").isNotEmpty());
   }
 
   @Test
   @DisplayName("이미지가 아니거나 10MB를 넘거나 없는 용도면 COMMON_004, 로그인하지 않았으면 401")
   void validatesRequest() throws Exception {
-    issue(41L, "USER_PROFILE", "application/pdf", 2048)
+    Long userId = newUserId();
+    issue(userId, "USER_PROFILE", "application/pdf", 2048)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("COMMON_004"))
         .andExpect(jsonPath("$.errors[0].field").value("contentType"));
     // 빈 형식은 오류 하나만 (필수 메시지)
-    issue(41L, "USER_PROFILE", "", 2048)
+    issue(userId, "USER_PROFILE", "", 2048)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors.length()").value(1))
         .andExpect(jsonPath("$.errors[0].reason").value("파일 형식은 필수입니다."));
-    issue(41L, "USER_PROFILE", "image/jpeg", PresignedUrlRequest.MAX_FILE_SIZE + 1)
+    issue(userId, "USER_PROFILE", "image/jpeg", PresignedUrlRequest.MAX_FILE_SIZE + 1)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors[0].field").value("fileSize"));
-    issue(41L, "USER_PROFILE", "image/jpeg", PresignedUrlRequest.MAX_FILE_SIZE)
+    issue(userId, "USER_PROFILE", "image/jpeg", PresignedUrlRequest.MAX_FILE_SIZE)
         .andExpect(status().isOk());
-    issue(41L, "CONCERT_POSTER", "image/jpeg", 2048).andExpect(status().isBadRequest());
+    issue(userId, "CONCERT_POSTER", "image/jpeg", 2048).andExpect(status().isBadRequest());
     issue(null, "USER_PROFILE", "image/jpeg", 2048).andExpect(status().isUnauthorized());
   }
 }

@@ -12,8 +12,8 @@ import com.ject.highfive.feed.dto.FeedReactionResponse;
 import com.ject.highfive.feed.service.FeedReactionService;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
-import com.ject.highfive.global.security.SecurityConfig;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.support.WebMvcSecurityConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,7 +24,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = FeedReactionController.class)
-@Import(SecurityConfig.class)
+@Import(WebMvcSecurityConfig.class)
 class FeedReactionControllerTest {
 
   private static final String REACTION_URL = "/api/v1/feeds/40/reaction";

@@ -44,7 +44,7 @@ public class BandController {
               + "나갔던 밴드에 다시 합류하면 팀원으로 돌아온다(예전 역할은 이어지지 않음). "
               + "합류하면 내 정보의 nextStep이 HOME이 된다.\n\n"
               + "에러: BAND_002(없는 방 코드·삭제된 밴드, 404), BAND_003(이미 합류한 밴드, 409), "
-              + "USER_005(사용자 없음), COMMON_004(방 코드 누락·형식)")
+              + "AUTH_004(탈퇴했거나 없는 회원), COMMON_004(방 코드 누락·형식)")
   @PostMapping("/join")
   public ApiResponse<BandJoinResponse> join(
       @AuthenticationPrincipal Long userId, @RequestBody @Valid BandJoinRequest request) {
@@ -57,7 +57,7 @@ public class BandController {
           "밴드를 만들고 만든 회원을 대표자로 등록한 뒤 방 코드(영문 대문자+숫자 4자리)를 발급한다. "
               + "장르·포지션·지역·연주 기간 코드는 코드 목록 조회 API의 code를 쓴다. "
               + "장르 기타(ETC)·포지션 직접입력(CUSTOM)을 고르면 직접 입력 값을 함께 보낸다.\n\n"
-              + "에러: USER_005(사용자 없음), "
+              + "에러: AUTH_004(탈퇴했거나 없는 회원), "
               + "COMMON_004(필드 누락·형식, 없는 코드, 직접 입력 값 누락·형식, 이름·소개 누락·형식)")
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)

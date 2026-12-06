@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.repository.UserRepository;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +32,7 @@ class UploadedImageUrlApiTest {
 
   @Autowired MockMvc mockMvc;
   @Autowired JwtTokenProvider jwtTokenProvider;
+  @Autowired UserRepository userRepository;
 
   @Test
   @DisplayName("개인 프로필 저장에 업로드하지 않은 주소를 넣으면 COMMON_004")
@@ -39,12 +42,14 @@ class UploadedImageUrlApiTest {
     body.put("genreCodes", List.of("ROCK"));
     body.put("positionCodes", List.of("VOCAL"));
     body.put("profileImageUrl", "https://evil.example.com/dev/users/profile/41/a.jpg");
+    Long userId = userRepository.save(User.signUp()).getId();
 
     mockMvc
         .perform(
             put("/api/v1/users/me/profile")
                 .header(
-                    HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenProvider.createAccessToken(41L))
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + jwtTokenProvider.createAccessToken(userId))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(JSON.writeValueAsString(body)))
         .andExpect(status().isBadRequest())

@@ -11,7 +11,8 @@ public enum AuthErrorCode implements ErrorCode {
   // 앱은 이 코드일 때만 토큰 재발급을 시도한다
   TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "AUTH_002", "인증 토큰이 만료되었습니다."),
   INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH_003", "유효하지 않은 토큰입니다."),
-  // 리프레시 토큰 만료·잘못됨·로그아웃됨·이미 쓴 토큰. 앱은 로그인 화면으로 보낸다
+  // 리프레시 토큰 만료·잘못됨·로그아웃됨·이미 쓴 토큰, 그리고 탈퇴했거나 없는 회원의 액세스 토큰
+  // (인증 필터). 이름과 달리 "다시 로그인"이 필요한 경우 모두에 쓴다. 앱은 로그인 화면으로 보낸다
   REFRESH_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "AUTH_004", "다시 로그인해 주세요."),
   FORBIDDEN(HttpStatus.FORBIDDEN, "AUTH_005", "권한이 없습니다."),
   // 소셜 ID 토큰의 서명·iss·aud·만료 검증 실패

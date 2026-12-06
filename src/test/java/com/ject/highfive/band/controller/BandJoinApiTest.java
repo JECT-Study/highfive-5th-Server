@@ -168,13 +168,13 @@ class BandJoinApiTest {
   }
 
   @Test
-  @DisplayName("없는 회원이면 USER_005")
-  void unknownUserIsNotFound() throws Exception {
+  @DisplayName("토큰의 회원이 없으면 401 AUTH_004")
+  void unknownUserIsUnauthorized() throws Exception {
     String code = createBand(newUserWithProfile()).get("inviteCode").asText();
 
     join(Long.MAX_VALUE, code)
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("USER_005"));
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_004"));
   }
 
   @Test

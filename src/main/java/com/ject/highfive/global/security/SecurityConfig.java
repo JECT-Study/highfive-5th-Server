@@ -18,7 +18,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 // Security는 로그인 여부(401)만 판단한다. 밴드·공연별 역할(403 AUTH_005)은 서비스 계층에서 확인한다.
 // 컨트롤러는 @AuthenticationPrincipal Long userId로 로그인 사용자를 받는다.
-// JWT 관련 빈을 여기서 직접 만들어 @WebMvcTest에서 @Import(SecurityConfig.class)만으로 동작하게 한다
+// JWT 관련 빈을 여기서 직접 만든다. 회원 상태 확인(LoginUserChecker)은 user 도메인 빈이라
+// @WebMvcTest에서는 테스트용 WebMvcSecurityConfig가 대신 넣어 준다
 @Configuration
 @EnableConfigurationProperties(JwtProperties.class)
 public class SecurityConfig {
@@ -44,7 +45,10 @@ public class SecurityConfig {
 
   @Bean
   public SecurityFilterChain securityFilterChain(
-      HttpSecurity http, JwtTokenProvider jwtTokenProvider, JsonMapper jsonMapper)
+      HttpSecurity http,
+      JwtTokenProvider jwtTokenProvider,
+      LoginUserChecker loginUserChecker,
+      JsonMapper jsonMapper)
       throws Exception {
     SecurityErrorResponseWriter errorWriter = new SecurityErrorResponseWriter(jsonMapper);
     http.csrf(AbstractHttpConfigurer::disable)
@@ -65,12 +69,13 @@ public class SecurityConfig {
                         (request, response, e) ->
                             errorWriter.write(response, AuthErrorCode.FORBIDDEN)))
         .addFilterBefore(
-            new JwtAuthenticationFilter(jwtTokenProvider),
+            new JwtAuthenticationFilter(jwtTokenProvider, loginUserChecker),
             UsernamePasswordAuthenticationFilter.class);
     return http.build();
   }
 
-  // 필터가 남긴 오류(만료 AUTH_002, 잘못된 토큰 AUTH_003)가 없으면 토큰을 안 보낸 것(AUTH_001)
+  // 필터가 남긴 오류(만료 AUTH_002, 잘못된 토큰 AUTH_003, 탈퇴했거나 없는 회원 AUTH_004)가 없으면
+  // 토큰을 안 보낸 것(AUTH_001)
   private ErrorCode authenticationErrorOf(HttpServletRequest request) {
     Object error = request.getAttribute(JwtAuthenticationFilter.AUTH_ERROR_ATTRIBUTE);
     return error instanceof ErrorCode errorCode ? errorCode : AuthErrorCode.TOKEN_MISSING;

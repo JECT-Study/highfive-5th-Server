@@ -23,7 +23,7 @@ public class MyBandController {
           "마이페이지·홈의 밴드 카드에 쓸, 내가 지금 속한 밴드 목록을 합류한 순서로 돌려준다. "
               + "나간 밴드와 삭제된 밴드는 빠진다. 카드마다 내 역할(대표자·팀원)과 방 코드를 함께 준다. "
               + "속한 밴드가 없으면 빈 배열(앱은 밴드 만들기·방 코드로 합류하기를 보여 준다).\n\n"
-              + "에러: USER_005(사용자 없음)")
+              + "에러: AUTH_004(탈퇴했거나 없는 회원)")
   @GetMapping("/api/v1/users/me/bands")
   public ApiResponse<MyBandListResponse> getMyBands(@AuthenticationPrincipal Long userId) {
     return ApiResponse.success(myBandService.getMyBands(userId));
