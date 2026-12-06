@@ -1,12 +1,18 @@
 package com.ject.highfive.concert.repository;
 
 import com.ject.highfive.concert.entity.Concert;
+import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ConcertRepository extends JpaRepository<Concert, Long> {
 
@@ -21,4 +27,43 @@ public interface ConcertRepository extends JpaRepository<Concert, Long> {
 
   // 회원 탈퇴: 삭제될 밴드가 주최한 공연 (환불 대기 확인용)
   List<Concert> findAllByHostBandIdInAndDeletedAtIsNullOrderByIdAsc(Collection<Long> hostBandIds);
+
+  // 내 공연: 내 밴드 중 하나라도 참여(주최 포함) 중인 살아 있는 공연. 두 팀으로 참여해도 한 번만 나오도록 exists.
+  // 진행 중: 공연 날짜가 오늘 이후이거나 미정. 가까운 날짜 순, 미정은 맨 뒤
+  @Query(
+      value =
+          "select c from Concert c where c.deletedAt is null"
+              + " and exists (select t.id from ConcertTeam t where t.concert = c"
+              + " and t.status = :teamStatus and t.bandId in :bandIds)"
+              + " and (c.performDate is null or c.performDate >= :today)"
+              + " order by c.performDate asc nulls last, c.id asc",
+      countQuery =
+          "select count(c) from Concert c where c.deletedAt is null"
+              + " and exists (select t.id from ConcertTeam t where t.concert = c"
+              + " and t.status = :teamStatus and t.bandId in :bandIds)"
+              + " and (c.performDate is null or c.performDate >= :today)")
+  Page<Concert> findMyOngoing(
+      @Param("bandIds") Collection<Long> bandIds,
+      @Param("teamStatus") ConcertTeamStatus teamStatus,
+      @Param("today") LocalDate today,
+      Pageable pageable);
+
+  // 지난 공연: 공연 날짜가 오늘 전(다음 날 0시부터 지난 공연). 최근 공연 순
+  @Query(
+      value =
+          "select c from Concert c where c.deletedAt is null"
+              + " and exists (select t.id from ConcertTeam t where t.concert = c"
+              + " and t.status = :teamStatus and t.bandId in :bandIds)"
+              + " and c.performDate < :today"
+              + " order by c.performDate desc, c.id desc",
+      countQuery =
+          "select count(c) from Concert c where c.deletedAt is null"
+              + " and exists (select t.id from ConcertTeam t where t.concert = c"
+              + " and t.status = :teamStatus and t.bandId in :bandIds)"
+              + " and c.performDate < :today")
+  Page<Concert> findMyPast(
+      @Param("bandIds") Collection<Long> bandIds,
+      @Param("teamStatus") ConcertTeamStatus teamStatus,
+      @Param("today") LocalDate today,
+      Pageable pageable);
 }
