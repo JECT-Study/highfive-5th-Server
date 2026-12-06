@@ -1,6 +1,7 @@
 package com.ject.highfive.booking.repository;
 
 import com.ject.highfive.booking.entity.Booking;
+import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.entity.BookingStatus;
 import java.util.Collection;
 import java.util.List;
@@ -81,4 +82,13 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     long getAmount();
   }
+
+  // 회원 탈퇴: 이 공연들 중 취소 처리가 남은(취소 상태가 주어진 값 중 하나인) 신청이 있는 공연 id
+  @Query(
+      "select distinct p.concertId from Booking b, TicketPage p"
+          + " where b.ticketPageId = p.id and p.concertId in :concertIds"
+          + " and b.cancelState in :cancelStates")
+  List<Long> findConcertIdsWithCancelStateIn(
+      @Param("concertIds") Collection<Long> concertIds,
+      @Param("cancelStates") Collection<BookingCancelState> cancelStates);
 }

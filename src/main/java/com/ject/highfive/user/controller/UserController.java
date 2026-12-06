@@ -7,14 +7,18 @@ import com.ject.highfive.user.dto.ProfileUpdateRequest;
 import com.ject.highfive.user.dto.ProfileUpdateResponse;
 import com.ject.highfive.user.dto.TermAgreementRequest;
 import com.ject.highfive.user.dto.TermAgreementResponse;
+import com.ject.highfive.user.dto.WithdrawalCheckResponse;
 import com.ject.highfive.user.service.TermService;
 import com.ject.highfive.user.service.UserProfileService;
+import com.ject.highfive.user.service.UserWithdrawalService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -23,7 +27,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "사용자", description = "내 정보·약관 동의·개인 프로필")
+@Tag(name = "사용자", description = "내 정보·약관 동의·개인 프로필·회원 탈퇴")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/users")
@@ -31,6 +35,7 @@ public class UserController {
 
   private final UserProfileService userProfileService;
   private final TermService termService;
+  private final UserWithdrawalService userWithdrawalService;
 
   @Operation(
       summary = "내 정보 조회",
@@ -83,5 +88,34 @@ public class UserController {
   public ApiResponse<ProfileUpdateResponse> updateProfile(
       @AuthenticationPrincipal Long userId, @RequestBody @Valid ProfileUpdateRequest request) {
     return ApiResponse.success(userProfileService.updateProfile(userId, request));
+  }
+
+  @Operation(
+      summary = "탈퇴 가능 여부 조회",
+      description =
+          "탈퇴 화면에서 지금 탈퇴할 수 있는지, 무엇이 막는지(blockers), 함께 삭제될 밴드(bandsToDelete)를 돌려준다. "
+              + "막는 항목이 있어도 에러가 아니라 200 + withdrawable: false.\n\n"
+              + "막는 이유(type): LEADER_HAS_MEMBERS(다른 팀원이 있는 밴드의 대표자 → 위임 필요), "
+              + "CONCERT_NOT_ENDED(혼자인 밴드가 주최·참여 중인 공연이 끝나지 않음, 날짜 미정 포함), "
+              + "REFUND_PENDING(혼자인 밴드가 주최한 공연에 환불 필요·입금 확인 필요 취소 신청이 남음)\n\n"
+              + "에러: USER_005(사용자 없음·이미 탈퇴)")
+  @GetMapping("/me/withdrawal-check")
+  public ApiResponse<WithdrawalCheckResponse> checkWithdrawal(
+      @AuthenticationPrincipal Long userId) {
+    return ApiResponse.success(userWithdrawalService.check(userId));
+  }
+
+  @Operation(
+      summary = "회원 탈퇴",
+      description =
+          "탈퇴 가능 여부 조회와 같은 조건을 다시 확인한 뒤 탈퇴한다. 모든 밴드에서 나가고, 다른 팀원이 없는 밴드는 삭제한다. "
+              + "닉네임·사진·장르·포지션·소셜 연결·리프레시 토큰을 지운다(같은 소셜 계정으로 다시 로그인하면 새 회원). "
+              + "글·댓글·채팅·티켓 기록은 남고 작성자는 \"탈퇴한 사용자\"로 보인다. "
+              + "앱은 성공하면 저장한 토큰을 지우고 로그인 화면으로 이동한다.\n\n"
+              + "에러: USER_006(탈퇴를 막는 조건이 남음 → 탈퇴 가능 여부 조회로 확인), USER_005(사용자 없음·이미 탈퇴)")
+  @DeleteMapping("/me")
+  public ApiResponse<Map<String, Object>> withdraw(@AuthenticationPrincipal Long userId) {
+    userWithdrawalService.withdraw(userId);
+    return ApiResponse.success();
   }
 }

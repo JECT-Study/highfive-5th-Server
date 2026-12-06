@@ -4,10 +4,12 @@ import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.entity.BandMemberStatus;
 import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -62,4 +64,19 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
   // 채팅 입력·수락 권한 (JECT-82): 살아 있는 밴드의 현재(ACTIVE) 대표자인지
   boolean existsByBandIdAndUserIdAndRoleAndStatusAndBandStatus(
       Long bandId, Long userId, BandRole role, BandMemberStatus status, BandStatus bandStatus);
+
+  // 회원 탈퇴: 내 소속 행과 밴드 행에 쓰기 락을 건다. 위임·내보내기·프로필 수정(밴드 행을 먼저 잠금)과
+  // 차례로 처리되어, 탈퇴로 나가는 행을 동시에 대표자로 바꾸는 일이 없다
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      "select bm from BandMember bm join fetch bm.band b"
+          + " where bm.user.id = :userId and bm.status = :status and b.status = :bandStatus"
+          + " order by bm.joinedAt asc, bm.id asc")
+  List<BandMember> findMyBandsForUpdate(
+      @Param("userId") Long userId,
+      @Param("status") BandMemberStatus status,
+      @Param("bandStatus") BandStatus bandStatus);
+
+  // 회원 탈퇴: 대표자 외에 남은 팀원이 있는지 보려고 센다
+  long countByBandIdAndStatus(Long bandId, BandMemberStatus status);
 }

@@ -36,4 +36,12 @@ public interface ConcertTeamRepository extends JpaRepository<ConcertTeam, Long> 
 
   // 문의 수락(JECT-82). (concert_id, band_id)가 UNIQUE라 나간·내보낸 팀도 이 행으로 다시 합류한다
   Optional<ConcertTeam> findByConcertIdAndBandId(Long concertId, Long bandId);
+
+  // 회원 탈퇴: 삭제될 밴드가 참여 중인(주최 포함) 공연을 함께 읽는다. 삭제된 공연은 뺀다
+  @Query(
+      "select t from ConcertTeam t join fetch t.concert c"
+          + " where t.bandId in :bandIds and t.status = :status and c.deletedAt is null"
+          + " order by c.id asc")
+  List<ConcertTeam> findWithConcertByBandIdIn(
+      @Param("bandIds") Collection<Long> bandIds, @Param("status") ConcertTeamStatus status);
 }

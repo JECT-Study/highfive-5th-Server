@@ -5,6 +5,9 @@ import com.ject.highfive.user.entity.UserSocialAccount;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserSocialAccountRepository extends JpaRepository<UserSocialAccount, Long> {
 
@@ -12,4 +15,9 @@ public interface UserSocialAccountRepository extends JpaRepository<UserSocialAcc
   @EntityGraph(attributePaths = "user")
   Optional<UserSocialAccount> findByProviderAndProviderUserId(
       SocialProvider provider, String providerUserId);
+
+  // 회원 탈퇴: 로그인 수단을 지워 같은 소셜 계정으로 다시 로그인하면 새 회원으로 가입한다
+  @Modifying(flushAutomatically = true)
+  @Query("delete from UserSocialAccount a where a.user.id = :userId")
+  void deleteAllByUserId(@Param("userId") Long userId);
 }

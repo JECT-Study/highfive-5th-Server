@@ -88,4 +88,16 @@ public class User extends BaseTimeEntity {
       status = UserStatus.ACTIVE;
     }
   }
+
+  // 회원 탈퇴. 닉네임·사진을 지워 닉네임을 다른 회원이 다시 쓸 수 있게 한다.
+  // 피드·댓글·채팅에 남은 기록은 회원 행을 그대로 참조하고 "탈퇴한 사용자"로 보여 준다
+  public void withdraw(LocalDateTime now) {
+    if (status == UserStatus.WITHDRAWN) {
+      throw new IllegalStateException("이미 탈퇴한 회원입니다.");
+    }
+    this.status = UserStatus.WITHDRAWN;
+    this.nickname = null;
+    this.profileImageUrl = null;
+    this.withdrawnAt = now;
+  }
 }

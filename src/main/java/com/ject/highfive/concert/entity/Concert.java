@@ -186,6 +186,12 @@ public class Concert extends BaseTimeEntity {
     this.status = ConcertStatus.SELLING;
   }
 
+  // 공연 날짜가 지나면(다음 날 0시부터) 끝난 공연으로 본다. 날짜가 미정이면 끝나지 않았다.
+  // status의 ENDED는 따로 바꾸지 않으므로 날짜로 계산한다
+  public boolean hasEnded(LocalDate today) {
+    return performDate != null && today.isAfter(performDate);
+  }
+
   // 날짜나 시작 시간이 미정이면 null
   public LocalDateTime performStartAt() {
     if (performDate == null || startTime == null) {

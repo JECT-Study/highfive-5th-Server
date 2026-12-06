@@ -118,4 +118,13 @@ public class Band extends BaseTimeEntity {
     this.introduction = introduction;
     this.profileImageUrl = profileImageUrl;
   }
+
+  // 혼자 남은 대표자가 탈퇴하면 밴드도 삭제한다. 삭제된 밴드는 목록·권한 판단에서 빠진다
+  public void delete(LocalDateTime now) {
+    if (status == BandStatus.DELETED) {
+      throw new IllegalStateException("이미 삭제된 밴드입니다.");
+    }
+    this.status = BandStatus.DELETED;
+    this.deletedAt = now;
+  }
 }
