@@ -1,0 +1,15 @@
+package com.ject.highfive.booking.repository;
+
+import com.ject.highfive.booking.entity.BookingPhoneVerification;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface BookingPhoneVerificationRepository
+    extends JpaRepository<BookingPhoneVerification, Long> {
+
+  // 가장 최근에 보낸 인증번호. 다시 받으면 이전 인증번호는 쓰지 않는다
+  Optional<BookingPhoneVerification> findFirstByTicketPageIdAndPhoneOrderByIdDesc(
+      Long ticketPageId, String phone);
+
+  Optional<BookingPhoneVerification> findByResetToken(String resetToken);
+}

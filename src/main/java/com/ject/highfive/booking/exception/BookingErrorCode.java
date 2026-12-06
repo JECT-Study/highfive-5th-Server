@@ -20,7 +20,13 @@ public enum BookingErrorCode implements ErrorCode {
   NOT_PAYMENT_PENDING(HttpStatus.CONFLICT, "BOOKING_010", "입금 대기 상태인 신청만 입금 확인할 수 있어요."),
   NOT_PAID(HttpStatus.CONFLICT, "BOOKING_011", "입금 확인 상태에서만 확인 취소할 수 있어요."),
   ALREADY_ENTERED(HttpStatus.CONFLICT, "BOOKING_012", "입장한 신청은 되돌릴 수 없어요."),
-  NOT_CANCEL_PENDING(HttpStatus.CONFLICT, "BOOKING_013", "처리할 취소 건이 아니에요. 취소 완료는 되돌릴 수 없어요.");
+  NOT_CANCEL_PENDING(HttpStatus.CONFLICT, "BOOKING_013", "처리할 취소 건이 아니에요. 취소 완료는 되돌릴 수 없어요."),
+  NO_BOOKING_FOR_PHONE(HttpStatus.NOT_FOUND, "BOOKING_014", "이 번호로 신청한 내역이 없어요."),
+  VERIFICATION_EXPIRED(HttpStatus.BAD_REQUEST, "BOOKING_015", "인증번호가 만료됐어요. 다시 받아 주세요."),
+  VERIFICATION_MISMATCH(HttpStatus.BAD_REQUEST, "BOOKING_016", "인증번호가 맞지 않아요."),
+  VERIFICATION_LOCKED(
+      HttpStatus.TOO_MANY_REQUESTS, "BOOKING_017", "인증번호를 3번 틀렸어요. 잠시 후 다시 시도해 주세요."),
+  RESET_EXPIRED(HttpStatus.BAD_REQUEST, "BOOKING_018", "본인 인증이 만료됐어요. 처음부터 다시 해 주세요.");
 
   private final HttpStatus status;
   private final String code;
