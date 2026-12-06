@@ -44,4 +44,8 @@ public interface ConcertTeamRepository extends JpaRepository<ConcertTeam, Long> 
           + " order by c.id asc")
   List<ConcertTeam> findWithConcertByBandIdIn(
       @Param("bandIds") Collection<Long> bandIds, @Param("status") ConcertTeamStatus status);
+
+  // 내 공연: 페이지의 공연들에 참여 중인 내 팀(두 팀으로 참여하면 둘 다)
+  List<ConcertTeam> findByConcertIdInAndStatusAndBandIdIn(
+      Collection<Long> concertIds, ConcertTeamStatus status, Collection<Long> bandIds);
 }
