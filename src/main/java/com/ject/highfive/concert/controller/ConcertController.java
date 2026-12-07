@@ -39,7 +39,7 @@ public class ConcertController {
       summary = "합동공연 생성",
       description =
           "밴드 대표자가 합동공연을 만든다. 요청한 밴드가 주최 팀(첫 참여 팀)이 된다.\n\n"
-              + "에러: COMMON_004(필수값·길이·장르 null 원소), "
+              + "에러: COMMON_004(필수값·길이·장르 null 원소, 장르 기타(ETC)의 직접 입력 값 누락·형식), "
               + "COMMON_001(JSON을 읽지 못함: 날짜·시간 형식, 숫자 범위, 목록에 없는 코드), "
               + "CONCERT_010(시작·종료 시간 중 하나만), CONCERT_002(공연 날짜가 오늘 이전)\n\n"
               + "**요청한 bandId의 대표자만 만들 수 있다: AUTH_005(밴드 대표자가 아님)**")
@@ -58,7 +58,7 @@ public class ConcertController {
               + "라인업은 별도 API다.\n\n"
               + "에러: CONCERT_001(공연 없음), AUTH_005(참여 팀 멤버가 아님), COMMON_004(숫자가 아닌 공연 ID)\n\n"
               + "**아직 채우지 않는 값: myPermissions는 항상 false(대표자 판정 JECT-248), "
-              + "recruitment.newInquiryCount는 항상 0(문의 채팅 확정 전), customGenre는 없음(JECT-252)**")
+              + "recruitment.newInquiryCount는 항상 0(문의 채팅 확정 전)**")
   @GetMapping("/{concertId}")
   public ApiResponse<ConcertDetailResponse> get(
       @Parameter(description = "공연 ID") @PathVariable Long concertId,
@@ -86,7 +86,7 @@ public class ConcertController {
       description =
           "참여 팀 멤버가 공연 정보를 전체 교체(PUT)한다. 보내지 않은 선택 값은 미정(null)이 된다. "
               + "수정 화면을 열 때 받은 version을 함께 보낸다.\n\n"
-              + "에러: COMMON_004(필수값·길이·장르 null 원소·version 누락, 숫자가 아닌 공연 ID), "
+              + "에러: COMMON_004(필수값·길이·장르 null 원소·장르 기타(ETC)의 직접 입력 값 누락·형식·version 누락, 숫자가 아닌 공연 ID), "
               + "COMMON_001(JSON을 읽지 못함: 날짜·시간 형식, 숫자 범위, 목록에 없는 코드), "
               + "CONCERT_010(시작·종료 시간 중 하나만), CONCERT_001(공연 없음), "
               + "CONCERT_012(다른 멤버가 먼저 수정함, 다시 불러온 뒤 수정), "

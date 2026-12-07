@@ -408,7 +408,8 @@ class ConcertControllerTest {
     return new ConcertDetailResponse(
         12L,
         "겨울 합동공연",
-        List.of(Genre.ROCK, Genre.INDIE),
+        List.of(Genre.ROCK, Genre.INDIE, Genre.ETC),
+        "시티팝",
         3,
         LocalDate.of(2999, 12, 20),
         null,
@@ -438,6 +439,7 @@ class ConcertControllerTest {
         .andExpect(jsonPath("$.code").value("COMMON_000"))
         .andExpect(jsonPath("$.data.concertId").value(12))
         .andExpect(jsonPath("$.data.genres[0]").value("ROCK"))
+        .andExpect(jsonPath("$.data.genreCustomName").value("시티팝"))
         .andExpect(jsonPath("$.data.startTime").value(nullValue()))
         .andExpect(jsonPath("$.data.status").value("PREPARING"))
         .andExpect(jsonPath("$.data.myBandIds[0]").value(3))

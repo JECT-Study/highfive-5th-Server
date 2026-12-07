@@ -79,7 +79,8 @@ class ConcertQueryServiceTest {
             .title("겨울 합동공연")
             .recruitTeamCount(3)
             .performDate(LocalDate.of(2999, 12, 20))
-            .genres(List.of(Genre.INDIE, Genre.ROCK))
+            .genres(List.of(Genre.INDIE, Genre.ROCK, Genre.ETC))
+            .genreCustomName("시티팝")
             .build();
     ReflectionTestUtils.setField(concert, "id", CONCERT_ID);
     ReflectionTestUtils.setField(concert, "version", 3L);
@@ -135,7 +136,8 @@ class ConcertQueryServiceTest {
 
     assertThat(response.concertId()).isEqualTo(CONCERT_ID);
     assertThat(response.title()).isEqualTo("겨울 합동공연");
-    assertThat(response.genres()).containsExactly(Genre.ROCK, Genre.INDIE);
+    assertThat(response.genres()).containsExactly(Genre.ROCK, Genre.INDIE, Genre.ETC);
+    assertThat(response.genreCustomName()).isEqualTo("시티팝");
     assertThat(response.recruitTeamCount()).isEqualTo(3);
     assertThat(response.performDate()).isEqualTo(LocalDate.of(2999, 12, 20));
     assertThat(response.startTime()).isNull();

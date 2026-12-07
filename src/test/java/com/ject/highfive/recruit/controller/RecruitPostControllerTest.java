@@ -285,7 +285,8 @@ class RecruitPostControllerTest {
             12L,
             "겨울 합동공연",
             null,
-            List.of(Genre.ROCK, Genre.INDIE),
+            List.of(Genre.ROCK, Genre.INDIE, Genre.ETC),
+            "시티팝",
             "SEOUL",
             LocalDate.of(2999, 12, 20),
             null,
@@ -327,6 +328,7 @@ class RecruitPostControllerTest {
         .andExpect(jsonPath("$.data.hasNext").value(false))
         .andExpect(jsonPath("$.data.content[0].recruitPostId").value(5))
         .andExpect(jsonPath("$.data.content[0].genres[0]").value("ROCK"))
+        .andExpect(jsonPath("$.data.content[0].genreCustomName").value("시티팝"))
         .andExpect(jsonPath("$.data.content[0].wantedCareerLevel").value("Y1_TO_3"))
         .andExpect(jsonPath("$.data.content[0].isFavorite").value(true))
         .andExpect(jsonPath("$.data.content[0].isMine").value(false));
@@ -403,7 +405,8 @@ class RecruitPostControllerTest {
         new RecruitPostDetailResponse.ConcertInfo(
             12L,
             "겨울 합동공연",
-            List.of(Genre.ROCK, Genre.INDIE),
+            List.of(Genre.ROCK, Genre.INDIE, Genre.ETC),
+            "시티팝",
             LocalDate.of(2999, 12, 20),
             null,
             null,
@@ -448,6 +451,7 @@ class RecruitPostControllerTest {
         .andExpect(jsonPath("$.data.joinedTeamCount").value(0))
         .andExpect(jsonPath("$.data.recruitTeamCount").value(3))
         .andExpect(jsonPath("$.data.concert.genres[0]").value("ROCK"))
+        .andExpect(jsonPath("$.data.concert.genreCustomName").value("시티팝"))
         .andExpect(jsonPath("$.data.concert.startTime").value(nullValue()))
         .andExpect(jsonPath("$.data.teams[0].isHost").value(true))
         .andExpect(jsonPath("$.data.teams[0].band.bandId").value(3))
@@ -457,7 +461,6 @@ class RecruitPostControllerTest {
         .andExpect(jsonPath("$.data.isMine").value(false))
         .andExpect(jsonPath("$.data.canInquire").value(true))
         .andExpect(jsonPath("$.data", not(hasKey("inquiryChatRoomId"))))
-        .andExpect(jsonPath("$.data.concert", not(hasKey("customGenre"))))
         .andExpect(jsonPath("$.data.teams[0].band", not(hasKey("customGenre"))));
   }
 

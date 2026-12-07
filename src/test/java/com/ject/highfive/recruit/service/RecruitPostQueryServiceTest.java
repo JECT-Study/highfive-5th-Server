@@ -91,7 +91,8 @@ class RecruitPostQueryServiceTest {
             .recruitTeamCount(3)
             .performDate(LocalDate.of(2999, 12, 20))
             .region("SEOUL")
-            .genres(List.of(Genre.INDIE, Genre.ROCK))
+            .genres(List.of(Genre.INDIE, Genre.ROCK, Genre.ETC))
+            .genreCustomName("시티팝")
             .build();
     ReflectionTestUtils.setField(concert, "id", concertId);
     RecruitPost post =
@@ -146,7 +147,8 @@ class RecruitPostQueryServiceTest {
     assertThat(first.recruitPostId()).isEqualTo(5L);
     assertThat(first.concertId()).isEqualTo(12L);
     assertThat(first.title()).isEqualTo("겨울 합동공연");
-    assertThat(first.genres()).containsExactly(Genre.ROCK, Genre.INDIE); // enum 선언 순서
+    assertThat(first.genres()).containsExactly(Genre.ROCK, Genre.INDIE, Genre.ETC); // enum 선언 순서
+    assertThat(first.genreCustomName()).isEqualTo("시티팝");
     assertThat(first.region()).isEqualTo("SEOUL");
     assertThat(first.wantedCareerLevel()).isEqualTo(WantedCareerLevel.Y1_TO_3);
     assertThat(first.status()).isEqualTo(RecruitPostStatus.RECRUITING);
@@ -377,7 +379,8 @@ class RecruitPostQueryServiceTest {
     assertThat(response.description()).isEqualTo("소개");
     assertThat(response.concert().concertId()).isEqualTo(CONCERT_ID);
     assertThat(response.concert().title()).isEqualTo("겨울 합동공연");
-    assertThat(response.concert().genres()).containsExactly(Genre.ROCK, Genre.INDIE);
+    assertThat(response.concert().genres()).containsExactly(Genre.ROCK, Genre.INDIE, Genre.ETC);
+    assertThat(response.concert().genreCustomName()).isEqualTo("시티팝");
     assertThat(response.concert().region()).isEqualTo("SEOUL");
     assertThat(response.teams().get(0).setlist()).isEmpty();
     assertThat(response.isMine()).isFalse();

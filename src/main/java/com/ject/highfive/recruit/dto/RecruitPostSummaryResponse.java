@@ -16,6 +16,8 @@ public record RecruitPostSummaryResponse(
     String title,
     String posterImageUrl,
     List<Genre> genres,
+    @Schema(description = "장르 기타(ETC)의 직접 입력 값. ETC가 없거나 값이 없으면 null", nullable = true)
+        String genreCustomName,
     String region,
     LocalDate performDate,
     LocalTime startTime,
@@ -36,6 +38,7 @@ public record RecruitPostSummaryResponse(
         concert.getTitle(),
         concert.getPosterImageUrl(),
         List.copyOf(concert.getGenres()),
+        concert.getGenreCustomName(),
         concert.getRegion(),
         concert.getPerformDate(),
         concert.getStartTime(),
