@@ -118,6 +118,7 @@ class ConcertServiceConcurrencyTest {
                         concert.update(
                             "먼저 고친 제목",
                             List.of(Genre.ROCK),
+                            null,
                             3,
                             PERFORM_DATE,
                             null,

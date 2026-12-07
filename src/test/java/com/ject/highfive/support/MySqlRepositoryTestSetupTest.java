@@ -35,4 +35,28 @@ class MySqlRepositoryTestSetupTest {
             .toList();
     assertThat(applied).contains("1");
   }
+
+  @Test
+  @DisplayName("concert_genres는 id PK와 UNIQUE(concert_id, genre_code), custom_name 컬럼을 가진다")
+  @SuppressWarnings("unchecked")
+  void concertGenresHasIdPkUniqueAndCustomName() {
+    List<Object[]> columns =
+        em.getEntityManager()
+            .createNativeQuery(
+                "select column_name, column_key from information_schema.columns"
+                    + " where table_schema = database() and table_name = 'concert_genres'")
+            .getResultList();
+    assertThat(columns)
+        .extracting(c -> c[0].toString().toLowerCase() + ":" + c[1])
+        .contains("id:PRI", "custom_name:");
+    List<Object> uniques =
+        em.getEntityManager()
+            .createNativeQuery(
+                "select index_name from information_schema.statistics"
+                    + " where table_schema = database() and table_name = 'concert_genres'"
+                    + " and non_unique = 0")
+            .getResultList();
+    assertThat(uniques.stream().map(String::valueOf).toList())
+        .contains("uk_concert_genres_concert_genre");
+  }
 }

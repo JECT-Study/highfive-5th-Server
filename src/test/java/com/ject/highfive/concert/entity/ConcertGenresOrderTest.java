@@ -31,7 +31,7 @@ class ConcertGenresOrderTest {
   void orderKeptAfterChange() {
     Concert concert = concert(Genre.ROCK);
 
-    concert.changeGenres(List.of(Genre.JAZZ, Genre.INDIE, Genre.ROCK));
+    concert.changeGenres(List.of(Genre.JAZZ, Genre.INDIE, Genre.ROCK), null);
 
     assertThat(concert.getGenres()).containsExactly(Genre.ROCK, Genre.INDIE, Genre.JAZZ);
   }

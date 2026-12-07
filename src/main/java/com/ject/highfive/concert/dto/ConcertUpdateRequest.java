@@ -59,6 +59,7 @@ public record ConcertUpdateRequest(
     concert.update(
         title,
         genres,
+        null,
         recruitTeamCount,
         performDate,
         startTime,

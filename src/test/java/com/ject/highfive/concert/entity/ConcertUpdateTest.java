@@ -37,6 +37,7 @@ class ConcertUpdateTest {
     concert.update(
         "봄 합동공연",
         List.of(Genre.JAZZ, Genre.POP),
+        null,
         5,
         LocalDate.of(2999, 3, 1),
         LocalTime.of(18, 0),
@@ -68,7 +69,19 @@ class ConcertUpdateTest {
     Concert concert = concert();
 
     concert.update(
-        "겨울 합동공연", List.of(Genre.ROCK), 3, null, null, null, null, null, null, null, null, 20L);
+        "겨울 합동공연",
+        List.of(Genre.ROCK),
+        null,
+        3,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        20L);
 
     assertThat(concert.getPerformDate()).isNull();
     assertThat(concert.getStartTime()).isNull();
@@ -86,7 +99,19 @@ class ConcertUpdateTest {
     Concert concert = concert();
 
     concert.update(
-        "봄 합동공연", List.of(Genre.JAZZ), 5, null, null, null, null, null, null, null, null, 20L);
+        "봄 합동공연",
+        List.of(Genre.JAZZ),
+        null,
+        5,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        20L);
 
     assertThat(concert.getHostBandId()).isEqualTo(3L);
     assertThat(concert.getCreatedBy()).isEqualTo(1L);
@@ -103,7 +128,8 @@ class ConcertUpdateTest {
     assertThatThrownBy(
             () ->
                 concert.update(
-                    "봄 합동공연", List.of(), 5, null, null, null, null, null, null, null, null, 20L))
+                    "봄 합동공연", List.of(), null, 5, null, null, null, null, null, null, null, null,
+                    20L))
         .isInstanceOf(IllegalArgumentException.class);
     assertThat(concert.getTitle()).isEqualTo("겨울 합동공연");
     assertThat(concert.getRecruitTeamCount()).isEqualTo(3);

@@ -184,6 +184,15 @@ class RecruitPostSpecificationsTest {
   }
 
   @Test
+  @DisplayName("ETC 장르 공연은 ETC로 거를 수 있다")
+  void etcFilterMatchesEtcConcert() {
+    RecruitPost etc = post(concert("기타 공연", "SEOUL", Genre.ETC));
+    post(concert("록 공연", "SEOUL", Genre.ROCK));
+
+    assertThat(ids(null, List.of(Genre.ETC), null, null)).containsExactly(etc.getId());
+  }
+
+  @Test
   @DisplayName("연주 기간은 고른 값과 '무관(ANY)' 공고를 함께 돌려준다")
   void careerLevelFilterAlwaysIncludesAny() {
     RecruitPost under = post(concert("공연1", "SEOUL", Genre.ROCK), WantedCareerLevel.UNDER_1Y, "소개");
