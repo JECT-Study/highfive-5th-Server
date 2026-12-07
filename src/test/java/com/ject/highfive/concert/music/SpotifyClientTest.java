@@ -185,6 +185,52 @@ class SpotifyClientTest {
   }
 
   @Test
+  @DisplayName("만료 전에 검색이 401이면 토큰을 버리고 새로 받아 한 번 다시 검색한다")
+  void retriesOnceWithNewTokenWhenUnauthorized() {
+    server
+        .expect(once(), requestTo(TOKEN_URL))
+        .andRespond(withSuccess(TOKEN_JSON, MediaType.APPLICATION_JSON));
+    server
+        .expect(once(), requestTo(SEARCH_URL_PREFIX + "q=oasis&type=track&limit=10"))
+        .andExpect(header("Authorization", "Bearer token-1"))
+        .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+    server
+        .expect(once(), requestTo(TOKEN_URL))
+        .andRespond(
+            withSuccess(
+                "{\"access_token\":\"token-2\",\"expires_in\":3600}", MediaType.APPLICATION_JSON));
+    server
+        .expect(once(), requestTo(SEARCH_URL_PREFIX + "q=oasis&type=track&limit=10"))
+        .andExpect(header("Authorization", "Bearer token-2"))
+        .andRespond(withSuccess(SEARCH_JSON, MediaType.APPLICATION_JSON));
+
+    assertThat(client.searchTracks("oasis")).hasSize(2);
+    server.verify();
+  }
+
+  @Test
+  @DisplayName("다시 검색해도 401이면 더 시도하지 않고 CONCERT_013이다")
+  void failsWhenStillUnauthorizedAfterRetry() {
+    server
+        .expect(once(), requestTo(TOKEN_URL))
+        .andRespond(withSuccess(TOKEN_JSON, MediaType.APPLICATION_JSON));
+    server
+        .expect(once(), requestTo(SEARCH_URL_PREFIX + "q=oasis&type=track&limit=10"))
+        .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+    server
+        .expect(once(), requestTo(TOKEN_URL))
+        .andRespond(
+            withSuccess(
+                "{\"access_token\":\"token-2\",\"expires_in\":3600}", MediaType.APPLICATION_JSON));
+    server
+        .expect(once(), requestTo(SEARCH_URL_PREFIX + "q=oasis&type=track&limit=10"))
+        .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+    assertUnavailable("oasis");
+    server.verify();
+  }
+
+  @Test
   @DisplayName("토큰 발급이 거절되면(앱 키 오류·Premium 만료) CONCERT_013이다")
   void searchFailsWhenTokenDenied() {
     server
