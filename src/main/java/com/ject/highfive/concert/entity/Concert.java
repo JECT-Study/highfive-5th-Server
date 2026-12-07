@@ -193,10 +193,20 @@ public class Concert extends BaseTimeEntity {
     }
     Set<Genre> wanted = new HashSet<>(requested);
     genres.removeIf(row -> !wanted.contains(row.getGenreCode()));
+    List<ConcertGenre> renamed = new ArrayList<>();
     for (ConcertGenre row : genres) {
-      row.changeCustomName(genreCustomName);
+      if (row.changeCustomName(genreCustomName)) {
+        renamed.add(row);
+      }
       wanted.remove(row.getGenreCode());
     }
+    // 자식 행의 값만 바뀌면 컬렉션도 Concert도 dirty가 아니라 version이 안 오른다 (D12).
+    // 같은 행을 뺐다 다시 넣어 컬렉션을 dirty로 만든다 (inverse라 SQL은 나가지 않는다)
+    renamed.forEach(
+        row -> {
+          genres.remove(row);
+          genres.add(row);
+        });
     wanted.forEach(code -> genres.add(new ConcertGenre(this, code, genreCustomName)));
   }
 

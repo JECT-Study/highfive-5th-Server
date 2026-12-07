@@ -230,6 +230,35 @@ class ConcertTest {
   }
 
   @Test
+  @DisplayName("장르 코드는 그대로이고 직접 입력 값만 바꿔도 버전이 오른다")
+  void customNameOnlyChangeIncrementsVersion() {
+    Concert concert = concertRepository.save(newEtcConcert("시티팝"));
+    flushAndClear();
+    Concert loaded = concertRepository.findById(concert.getId()).orElseThrow();
+    Long before = loaded.getVersion();
+
+    loaded.changeGenres(List.of(Genre.ROCK, Genre.ETC), "뉴재즈");
+    concertRepository.flush();
+
+    assertThat(loaded.getVersion()).isEqualTo(before + 1);
+    assertThat(customNameRows(concert.getId())).containsExactly("뉴재즈");
+  }
+
+  @Test
+  @DisplayName("같은 값으로 다시 저장하면 버전이 오르지 않는다")
+  void sameCustomNameKeepsVersion() {
+    Concert concert = concertRepository.save(newEtcConcert("시티팝"));
+    flushAndClear();
+    Concert loaded = concertRepository.findById(concert.getId()).orElseThrow();
+    Long before = loaded.getVersion();
+
+    loaded.changeGenres(List.of(Genre.ROCK, Genre.ETC), "시티팝");
+    concertRepository.flush();
+
+    assertThat(loaded.getVersion()).isEqualTo(before);
+  }
+
+  @Test
   @DisplayName("장르만 바꿔도 버전이 오른다")
   void genreOnlyChangeIncrementsVersion() {
     Concert concert = concertRepository.saveAndFlush(newConcert(Genre.ROCK));

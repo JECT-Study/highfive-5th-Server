@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -50,7 +51,11 @@ public class ConcertGenre {
     changeCustomName(customName);
   }
 
-  void changeCustomName(String customName) {
-    this.customName = genreCode == Genre.ETC ? customName : null;
+  // 값이 실제로 바뀌었으면 true
+  boolean changeCustomName(String customName) {
+    String next = genreCode == Genre.ETC ? customName : null;
+    boolean changed = !Objects.equals(this.customName, next);
+    this.customName = next;
+    return changed;
   }
 }
