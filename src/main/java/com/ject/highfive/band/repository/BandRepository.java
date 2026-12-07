@@ -22,6 +22,9 @@ public interface BandRepository extends JpaRepository<Band, Long>, JpaSpecificat
   // 밴드 프로필: 삭제된 밴드는 없는 밴드로 본다
   Optional<Band> findByIdAndStatus(Long id, BandStatus status);
 
+  // 방 코드 합류 전 확인 조회: DB를 바꾸지 않으므로 락 없이 살아 있는 밴드만 찾는다
+  Optional<Band> findByInviteCodeAndStatus(String inviteCode, BandStatus status);
+
   // 프로필 수정: 같은 밴드를 동시에 고치면 차례대로 처리한다 (지우고 다시 저장하는 목록이 섞이지 않게)
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select b from Band b where b.id = :id and b.status = :status")
