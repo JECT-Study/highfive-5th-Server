@@ -7,13 +7,9 @@ import java.util.List;
 
 // 장르·포지션 코드와 기타(ETC)·직접입력(CUSTOM) 값을 함께 받는 요청 (개인 프로필 저장·밴드 생성).
 // @ValidCustomNames가 짝을 검사하고, 아래 기본 메서드는 검증을 통과한 뒤에만 부른다
-public interface CustomNameHolder {
-
-  List<String> genreCodes();
+public interface CustomNameHolder extends GenreCustomNameHolder {
 
   List<String> positionCodes();
-
-  String genreCustomName();
 
   String positionCustomName();
 
@@ -27,10 +23,6 @@ public interface CustomNameHolder {
   }
 
   // 직접 입력 값은 앞뒤 공백을 빼고, 해당 코드를 고르지 않았으면 null
-  default String trimmedGenreCustomName() {
-    return genres().contains(GenreCode.ETC) ? genreCustomName().trim() : null;
-  }
-
   default String trimmedPositionCustomName() {
     return positions().contains(PositionCode.CUSTOM) ? positionCustomName().trim() : null;
   }

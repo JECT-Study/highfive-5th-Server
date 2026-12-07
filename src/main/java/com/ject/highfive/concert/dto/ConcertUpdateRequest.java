@@ -14,7 +14,6 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.Objects;
 
 // API 명세 1.3. ConcertCreateRequest에서 bandId를 빼고 version을 더한 필드·검증이다.
 // 두 DTO가 어긋나지 않는지는 ConcertControllerTest가 같은 잘못된 값으로 생성·수정을 함께 확인한다
@@ -66,12 +65,9 @@ public record ConcertUpdateRequest(
         Long version)
     implements GenreCustomNameHolder {
 
-  // null·null 원소는 genres 필드 검증이 따로 막으므로 여기서는 건너뛴다
   @Override
   public List<String> genreCodes() {
-    return genres == null
-        ? List.of()
-        : genres.stream().filter(Objects::nonNull).map(Genre::name).toList();
+    return Genre.namesOf(genres);
   }
 
   public void applyTo(Concert concert, Long userId) {

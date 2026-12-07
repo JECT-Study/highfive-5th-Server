@@ -14,7 +14,6 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.Objects;
 
 // API 명세 1.1. 미정인 선택 값은 null. 시작·종료 시간 짝과 날짜는 오류 코드가 따로라 서비스에서 본다
 // 필드나 검증을 바꾸면 ConcertUpdateRequest도 같이 바꾼다
@@ -62,12 +61,9 @@ public record ConcertCreateRequest(
         String posterImageUrl)
     implements GenreCustomNameHolder {
 
-  // null·null 원소는 genres 필드 검증이 따로 막으므로 여기서는 건너뛴다
   @Override
   public List<String> genreCodes() {
-    return genres == null
-        ? List.of()
-        : genres.stream().filter(Objects::nonNull).map(Genre::name).toList();
+    return Genre.namesOf(genres);
   }
 
   // 요청 값을 그대로 옮겨 새 공연을 만든다. 주최 밴드는 bandId
