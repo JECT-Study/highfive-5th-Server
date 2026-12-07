@@ -118,6 +118,7 @@ class ConcertQueryServiceQueryCountTest {
           .allSatisfy(
               entry -> {
                 assertThat(entry.band().genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
+                assertThat(entry.band().genreCustomName()).isNull();
                 assertThat(entry.setlistPreview()).containsExactly("곡1", "곡2", "곡3");
                 assertThat(entry.setlistTotalCount()).isEqualTo(4);
               });

@@ -79,7 +79,8 @@ class ConcertQueryServiceTest {
             .title("겨울 합동공연")
             .recruitTeamCount(3)
             .performDate(LocalDate.of(2999, 12, 20))
-            .genres(List.of(Genre.INDIE, Genre.ROCK))
+            .genres(List.of(Genre.INDIE, Genre.ROCK, Genre.ETC))
+            .genreCustomName("시티팝")
             .build();
     ReflectionTestUtils.setField(concert, "id", CONCERT_ID);
     ReflectionTestUtils.setField(concert, "version", 3L);
@@ -135,7 +136,8 @@ class ConcertQueryServiceTest {
 
     assertThat(response.concertId()).isEqualTo(CONCERT_ID);
     assertThat(response.title()).isEqualTo("겨울 합동공연");
-    assertThat(response.genres()).containsExactly(Genre.ROCK, Genre.INDIE);
+    assertThat(response.genres()).containsExactly(Genre.ROCK, Genre.INDIE, Genre.ETC);
+    assertThat(response.genreCustomName()).isEqualTo("시티팝");
     assertThat(response.recruitTeamCount()).isEqualTo(3);
     assertThat(response.performDate()).isEqualTo(LocalDate.of(2999, 12, 20));
     assertThat(response.startTime()).isNull();
@@ -267,7 +269,8 @@ class ConcertQueryServiceTest {
         .willReturn(
             List.of(
                 new BandGenre(host, GenreCode.ROCK, null),
-                new BandGenre(host, GenreCode.INDIE, null)));
+                new BandGenre(host, GenreCode.INDIE, null),
+                new BandGenre(host, GenreCode.ETC, "시티팝")));
     given(bandMemberCounter.countActiveMembers(anyCollection())).willReturn(Map.of(3L, 4));
 
     LineupResponse response = service.getLineup(CONCERT_ID, USER_ID);
@@ -285,8 +288,10 @@ class ConcertQueryServiceTest {
     assertThat(hostInfo.bandId()).isEqualTo(3L);
     assertThat(hostInfo.name()).isEqualTo("새벽세시");
     assertThat(hostInfo.memberCount()).isEqualTo(4);
-    assertThat(hostInfo.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
+    assertThat(hostInfo.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE, GenreCode.ETC);
+    assertThat(hostInfo.genreCustomName()).isEqualTo("시티팝");
     assertThat(response.teams().get(1).band().genres()).isEmpty();
+    assertThat(response.teams().get(1).band().genreCustomName()).isNull();
     // 집계 결과에 없는 밴드는 팀원 0명
     assertThat(response.teams().get(1).band().memberCount()).isZero();
   }

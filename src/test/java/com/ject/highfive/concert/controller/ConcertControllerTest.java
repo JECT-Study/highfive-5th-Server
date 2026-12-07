@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ject.highfive.code.entity.GenreCode;
+import com.ject.highfive.concert.dto.ConcertCreateRequest;
 import com.ject.highfive.concert.dto.ConcertCreateResponse;
 import com.ject.highfive.concert.dto.ConcertDetailResponse;
 import com.ject.highfive.concert.dto.ConcertUpdateRequest;
@@ -74,6 +75,7 @@ class ConcertControllerTest {
     Map<String, String> fields = new LinkedHashMap<>();
     fields.put("title", "\"겨울 합동공연\"");
     fields.put("genres", "[\"ROCK\", \"INDIE\"]");
+    fields.put("genreCustomName", "null");
     fields.put("recruitTeamCount", "3");
     fields.put("performDate", "\"2999-12-20\"");
     fields.put("startTime", "\"19:00:00\"");
@@ -138,6 +140,80 @@ class ConcertControllerTest {
     verify(concertService).create(eq(7L), any());
   }
 
+  // 장르와 직접 입력 값을 함께 바꾼 본문
+  private static String createBodyWithGenres(String genres, String customName) {
+    Map<String, String> fields = commonFields();
+    fields.put("bandId", "3");
+    fields.put("genres", genres);
+    fields.put("genreCustomName", customName);
+    return toJson(fields, null, null);
+  }
+
+  private static String updateBodyWithGenres(String genres, String customName) {
+    Map<String, String> fields = commonFields();
+    fields.put("version", "3");
+    fields.put("genres", genres);
+    fields.put("genreCustomName", customName);
+    return toJson(fields, null, null);
+  }
+
+  static Stream<Arguments> invalidEtcCustomNames() {
+    return Stream.of(
+        Arguments.of("null"),
+        Arguments.of("\"   \""),
+        Arguments.of("\"" + "가".repeat(11) + "\""),
+        Arguments.of("\"시티!팝\""));
+  }
+
+  @ParameterizedTest(name = "genres=ETC, genreCustomName={0}")
+  @MethodSource("invalidEtcCustomNames")
+  @DisplayName("ETC를 골랐는데 직접 입력 값이 없거나 형식이 틀리면 COMMON_004와 genreCustomName 오류 (생성)")
+  void etcWithInvalidCustomNameRejected(String customName) throws Exception {
+    postConcert(createBodyWithGenres("[\"ROCK\", \"ETC\"]", customName))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("genreCustomName"));
+    verifyNoInteractions(concertService);
+  }
+
+  @ParameterizedTest(name = "genres=ETC, genreCustomName={0}")
+  @MethodSource("invalidEtcCustomNames")
+  @DisplayName("ETC를 골랐는데 직접 입력 값이 없거나 형식이 틀리면 COMMON_004와 genreCustomName 오류 (수정)")
+  void etcWithInvalidCustomNameRejectedOnUpdate(String customName) throws Exception {
+    putConcert("12", updateBodyWithGenres("[\"ROCK\", \"ETC\"]", customName))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("genreCustomName"));
+    verifyNoInteractions(concertService);
+  }
+
+  @Test
+  @DisplayName("ETC와 직접 입력 값을 보내면 생성 요청에 담겨 서비스로 넘어간다")
+  void createPassesGenreCustomName() throws Exception {
+    given(concertService.create(eq(7L), any())).willReturn(new ConcertCreateResponse(12L));
+
+    postConcert(createBodyWithGenres("[\"ROCK\", \"ETC\"]", "\" 시티팝 \""))
+        .andExpect(status().isCreated());
+
+    ArgumentCaptor<ConcertCreateRequest> captor =
+        ArgumentCaptor.forClass(ConcertCreateRequest.class);
+    verify(concertService).create(eq(7L), captor.capture());
+    assertThat(captor.getValue().genreCustomName()).isEqualTo(" 시티팝 ");
+    assertThat(captor.getValue().trimmedGenreCustomName()).isEqualTo("시티팝");
+  }
+
+  @Test
+  @DisplayName("ETC와 직접 입력 값을 보내면 수정 요청에 담겨 서비스로 넘어간다")
+  void updatePassesGenreCustomName() throws Exception {
+    putConcert("12", updateBodyWithGenres("[\"ROCK\", \"ETC\"]", "\"시티팝\""))
+        .andExpect(status().isOk());
+
+    ArgumentCaptor<ConcertUpdateRequest> captor =
+        ArgumentCaptor.forClass(ConcertUpdateRequest.class);
+    verify(concertService).update(eq(12L), eq(7L), captor.capture());
+    assertThat(captor.getValue().genreCustomName()).isEqualTo("시티팝");
+  }
+
   @Test
   @DisplayName("필수값이 모두 빠지면 COMMON_004와 네 필드의 오류를 돌려준다")
   void missingRequiredFieldsReturnFieldErrors() throws Exception {
@@ -157,6 +233,8 @@ class ConcertControllerTest {
         Arguments.of("title", "\"   \""),
         Arguments.of("title", "\"" + "가".repeat(31) + "\""),
         Arguments.of("genres", "[]"),
+        // 기본 본문의 genres에는 ETC가 없으므로 값이 있으면 오류
+        Arguments.of("genreCustomName", "\"시티팝\""),
         Arguments.of("recruitTeamCount", "0"),
         Arguments.of("rentalFee", "-1"),
         Arguments.of("place", "\"" + "가".repeat(101) + "\""),
@@ -330,7 +408,8 @@ class ConcertControllerTest {
     return new ConcertDetailResponse(
         12L,
         "겨울 합동공연",
-        List.of(Genre.ROCK, Genre.INDIE),
+        List.of(Genre.ROCK, Genre.INDIE, Genre.ETC),
+        "시티팝",
         3,
         LocalDate.of(2999, 12, 20),
         null,
@@ -360,6 +439,7 @@ class ConcertControllerTest {
         .andExpect(jsonPath("$.code").value("COMMON_000"))
         .andExpect(jsonPath("$.data.concertId").value(12))
         .andExpect(jsonPath("$.data.genres[0]").value("ROCK"))
+        .andExpect(jsonPath("$.data.genreCustomName").value("시티팝"))
         .andExpect(jsonPath("$.data.startTime").value(nullValue()))
         .andExpect(jsonPath("$.data.status").value("PREPARING"))
         .andExpect(jsonPath("$.data.myBandIds[0]").value(3))
@@ -415,21 +495,26 @@ class ConcertControllerTest {
                 1,
                 true,
                 new LineupResponse.BandInfo(
-                    3L, "새벽세시", "https://img/3.png", List.of(GenreCode.ROCK, GenreCode.INDIE), 4),
+                    3L,
+                    "새벽세시",
+                    "https://img/3.png",
+                    List.of(GenreCode.ROCK, GenreCode.INDIE, GenreCode.ETC),
+                    "시티팝",
+                    4),
                 List.of("Creep", "한숨", "나는 나비"),
                 5),
             new LineupResponse.TeamEntry(
                 22L,
                 null,
                 false,
-                new LineupResponse.BandInfo(4L, "토요일밤", null, List.of(), 3),
+                new LineupResponse.BandInfo(4L, "토요일밤", null, List.of(), null, 3),
                 List.of(),
                 0)),
         1);
   }
 
   @Test
-  @DisplayName("라인업 조회에 성공하면 200과 팀·밴드·셋리스트 미리보기·빈 자리 수를 돌려준다. customGenre는 없다")
+  @DisplayName("라인업 조회에 성공하면 200과 팀·밴드·셋리스트 미리보기·빈 자리 수를 돌려준다. band.genreCustomName도 내려간다")
   void getLineupReturns200() throws Exception {
     given(concertQueryService.getLineup(12L, 7L)).willReturn(lineupResponse());
 
@@ -441,7 +526,8 @@ class ConcertControllerTest {
         .andExpect(jsonPath("$.data.teams[0].isHost").value(true))
         .andExpect(jsonPath("$.data.teams[0].band.genres[1]").value("INDIE"))
         .andExpect(jsonPath("$.data.teams[0].band.memberCount").value(4))
-        .andExpect(jsonPath("$.data.teams[0].band.customGenre").doesNotExist())
+        .andExpect(jsonPath("$.data.teams[0].band.genreCustomName").value("시티팝"))
+        .andExpect(jsonPath("$.data.teams[1].band.genreCustomName").value(nullValue()))
         .andExpect(jsonPath("$.data.teams[0].setlistPreview[2]").value("나는 나비"))
         .andExpect(jsonPath("$.data.teams[0].setlistTotalCount").value(5))
         .andExpect(jsonPath("$.data.teams[1].lineupOrder").value(nullValue()))

@@ -10,12 +10,12 @@ import com.ject.highfive.band.entity.BandRegionDistrict;
 import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandSnsLink;
 import com.ject.highfive.code.entity.CareerLevel;
+import com.ject.highfive.code.entity.CustomNames;
 import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserPosition;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
-import java.util.Objects;
 
 public record BandProfileResponse(
     Long bandId,
@@ -55,9 +55,9 @@ public record BandProfileResponse(
         band.getId(),
         band.getName(),
         genres.stream().map(genre -> genre.getGenreCode().name()).toList(),
-        customNameOf(genres.stream().map(BandGenre::getCustomName).toList()),
+        CustomNames.firstOf(genres.stream().map(BandGenre::getCustomName).toList()),
         positions.stream().map(position -> position.getPositionCode().name()).toList(),
-        customNameOf(positions.stream().map(BandPosition::getCustomName).toList()),
+        CustomNames.firstOf(positions.stream().map(BandPosition::getCustomName).toList()),
         band.getCareerLevel(),
         members.size(),
         band.getRegionCode(),
@@ -71,11 +71,6 @@ public record BandProfileResponse(
         isMyBand,
         isMyBand ? myMembership.getRole() : null,
         isMyBand ? band.getInviteCode() : null);
-  }
-
-  // 직접 입력 값은 ETC·CUSTOM 행 하나에만 있다
-  private static String customNameOf(List<String> customNames) {
-    return customNames.stream().filter(Objects::nonNull).findFirst().orElse(null);
   }
 
   private static List<String> urlsOf(List<BandMedia> media, BandMediaType type) {
@@ -103,7 +98,7 @@ public record BandProfileResponse(
           user.getProfileImageUrl(),
           membership.getRole(),
           positions.stream().map(position -> position.getPositionCode().name()).toList(),
-          customNameOf(positions.stream().map(UserPosition::getCustomName).toList()));
+          CustomNames.firstOf(positions.stream().map(UserPosition::getCustomName).toList()));
     }
   }
 }

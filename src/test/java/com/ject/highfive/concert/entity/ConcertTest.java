@@ -60,6 +60,56 @@ class ConcertTest {
     em.clear();
   }
 
+  @SuppressWarnings("unchecked")
+  private List<String> customNameRows(Long concertId) {
+    return em.getEntityManager()
+        .createNativeQuery(
+            "select custom_name from concert_genres"
+                + " where concert_id = ? and genre_code = 'ETC'")
+        .setParameter(1, concertId)
+        .getResultList();
+  }
+
+  private Concert newEtcConcert(String customName) {
+    return Concert.builder()
+        .hostBandId(hostBandId)
+        .createdBy(1L)
+        .title("겨울 합동공연")
+        .recruitTeamCount(3)
+        .genres(List.of(Genre.ROCK, Genre.ETC))
+        .genreCustomName(customName)
+        .build();
+  }
+
+  @Test
+  @DisplayName("ETC와 직접 입력 값을 저장하고 다시 읽으면 값이 그대로 나온다")
+  void customGenreNameIsPersisted() {
+    Concert concert = concertRepository.save(newEtcConcert("시티팝"));
+    flushAndClear();
+
+    Concert found = concertRepository.findById(concert.getId()).orElseThrow();
+
+    assertThat(found.getGenreCustomName()).isEqualTo("시티팝");
+    assertThat(customNameRows(concert.getId())).containsExactly("시티팝");
+  }
+
+  @Test
+  @DisplayName("수정에서 ETC 값을 바꾸면 같은 행이 갱신되고, ETC를 빼면 행이 지워진다")
+  void updatingAndRemovingEtc() {
+    Concert concert = concertRepository.save(newEtcConcert("시티팝"));
+    flushAndClear();
+
+    Concert loaded = concertRepository.findById(concert.getId()).orElseThrow();
+    loaded.changeGenres(List.of(Genre.ROCK, Genre.ETC), "뉴재즈");
+    flushAndClear();
+    assertThat(customNameRows(concert.getId())).containsExactly("뉴재즈");
+
+    Concert again = concertRepository.findById(concert.getId()).orElseThrow();
+    again.changeGenres(List.of(Genre.ROCK), null);
+    flushAndClear();
+    assertThat(genreRows(concert.getId())).containsExactly("ROCK");
+  }
+
   @Test
   @DisplayName("공연을 저장하면 PREPARING 상태, 생성·수정 시각, 장르 행이 생긴다")
   void saveConcert() {
@@ -82,7 +132,7 @@ class ConcertTest {
     Concert concert = concertRepository.saveAndFlush(newConcert(Genre.ROCK, Genre.INDIE));
     Long concertId = concert.getId();
 
-    concert.changeGenres(List.of(Genre.ROCK, Genre.METAL));
+    concert.changeGenres(List.of(Genre.ROCK, Genre.METAL), null);
     flushAndClear();
 
     assertThat(genreRows(concertId)).containsExactly("METAL", "ROCK");
@@ -129,9 +179,9 @@ class ConcertTest {
     assertThatThrownBy(() -> newConcert()).isInstanceOf(IllegalArgumentException.class);
 
     Concert concert = newConcert(Genre.ROCK);
-    assertThatThrownBy(() -> concert.changeGenres(List.of()))
+    assertThatThrownBy(() -> concert.changeGenres(List.of(), null))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> concert.changeGenres(null))
+    assertThatThrownBy(() -> concert.changeGenres(null, null))
         .isInstanceOf(IllegalArgumentException.class);
     assertThat(concert.getGenres()).containsExactly(Genre.ROCK);
   }
@@ -141,7 +191,7 @@ class ConcertTest {
   void nullElementInGenresRejected() {
     Concert concert = newConcert(Genre.ROCK);
 
-    assertThatThrownBy(() -> concert.changeGenres(Collections.singletonList(null)))
+    assertThatThrownBy(() -> concert.changeGenres(Collections.singletonList(null), null))
         .isInstanceOf(IllegalArgumentException.class);
     assertThat(concert.getGenres()).containsExactly(Genre.ROCK);
     assertThatThrownBy(
@@ -173,10 +223,39 @@ class ConcertTest {
     assertThat(concert.getVersion()).isZero();
 
     concert.update(
-        "봄 합동공연", List.of(Genre.ROCK), 3, null, null, null, null, null, null, null, null, 2L);
+        "봄 합동공연", List.of(Genre.ROCK), null, 3, null, null, null, null, null, null, null, null, 2L);
     concertRepository.flush();
 
     assertThat(concert.getVersion()).isEqualTo(1L);
+  }
+
+  @Test
+  @DisplayName("장르 코드는 그대로이고 직접 입력 값만 바꿔도 버전이 오른다")
+  void customNameOnlyChangeIncrementsVersion() {
+    Concert concert = concertRepository.save(newEtcConcert("시티팝"));
+    flushAndClear();
+    Concert loaded = concertRepository.findById(concert.getId()).orElseThrow();
+    Long before = loaded.getVersion();
+
+    loaded.changeGenres(List.of(Genre.ROCK, Genre.ETC), "뉴재즈");
+    concertRepository.flush();
+
+    assertThat(loaded.getVersion()).isEqualTo(before + 1);
+    assertThat(customNameRows(concert.getId())).containsExactly("뉴재즈");
+  }
+
+  @Test
+  @DisplayName("같은 값으로 다시 저장하면 버전이 오르지 않는다")
+  void sameCustomNameKeepsVersion() {
+    Concert concert = concertRepository.save(newEtcConcert("시티팝"));
+    flushAndClear();
+    Concert loaded = concertRepository.findById(concert.getId()).orElseThrow();
+    Long before = loaded.getVersion();
+
+    loaded.changeGenres(List.of(Genre.ROCK, Genre.ETC), "시티팝");
+    concertRepository.flush();
+
+    assertThat(loaded.getVersion()).isEqualTo(before);
   }
 
   @Test
@@ -184,7 +263,7 @@ class ConcertTest {
   void genreOnlyChangeIncrementsVersion() {
     Concert concert = concertRepository.saveAndFlush(newConcert(Genre.ROCK));
 
-    concert.changeGenres(List.of(Genre.JAZZ));
+    concert.changeGenres(List.of(Genre.JAZZ), null);
     concertRepository.flush();
 
     assertThat(concert.getVersion()).isEqualTo(1L);

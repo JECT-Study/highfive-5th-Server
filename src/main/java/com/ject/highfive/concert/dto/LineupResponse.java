@@ -1,6 +1,7 @@
 package com.ject.highfive.concert.dto;
 
 import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
@@ -20,7 +21,7 @@ public record LineupResponse(
       Concert concert,
       List<ConcertTeam> teams,
       Map<Long, Band> bands,
-      Map<Long, List<GenreCode>> genres,
+      Map<Long, List<BandGenre>> genres,
       Map<Long, Integer> memberCounts,
       Map<Long, List<SetlistItem>> setlists) {
     Long hostBandId = concert.getHostBandId();
@@ -56,7 +57,7 @@ public record LineupResponse(
     static TeamEntry from(
         ConcertTeam team,
         Band band,
-        List<GenreCode> genres,
+        List<BandGenre> genres,
         int memberCount,
         List<SetlistItem> setlist,
         boolean host) {
@@ -75,11 +76,18 @@ public record LineupResponse(
       String name,
       String profileImageUrl,
       List<GenreCode> genres,
+      @Schema(description = "밴드 장르 기타(ETC)의 직접 입력 값. 없으면 null", nullable = true)
+          String genreCustomName,
       @Schema(description = "지금 합류한(ACTIVE) 팀원 수") int memberCount) {
 
-    static BandInfo from(Band band, List<GenreCode> genres, int memberCount) {
+    static BandInfo from(Band band, List<BandGenre> genres, int memberCount) {
       return new BandInfo(
-          band.getId(), band.getName(), band.getProfileImageUrl(), genres, memberCount);
+          band.getId(),
+          band.getName(),
+          band.getProfileImageUrl(),
+          BandGenre.codesOf(genres),
+          BandGenre.customNameOf(genres),
+          memberCount);
     }
   }
 }

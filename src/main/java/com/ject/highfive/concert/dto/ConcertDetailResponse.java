@@ -15,6 +15,8 @@ public record ConcertDetailResponse(
     Long concertId,
     String title,
     List<Genre> genres,
+    @Schema(description = "장르 기타(ETC)의 직접 입력 값. ETC가 없거나 값이 없으면 null", nullable = true)
+        String genreCustomName,
     int recruitTeamCount,
     LocalDate performDate,
     LocalTime startTime,
@@ -43,6 +45,7 @@ public record ConcertDetailResponse(
         concert.getId(),
         concert.getTitle(),
         List.copyOf(concert.getGenres()),
+        concert.getGenreCustomName(),
         concert.getRecruitTeamCount(),
         concert.getPerformDate(),
         concert.getStartTime(),

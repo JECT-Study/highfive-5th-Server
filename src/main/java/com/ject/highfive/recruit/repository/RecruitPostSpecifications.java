@@ -1,6 +1,7 @@
 package com.ject.highfive.recruit.repository;
 
 import com.ject.highfive.concert.entity.Concert;
+import com.ject.highfive.concert.entity.ConcertGenre;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.entity.RecruitPostStatus;
@@ -61,9 +62,11 @@ public final class RecruitPostSpecifications {
     return (root, query, cb) -> {
       Subquery<Long> sub = query.subquery(Long.class);
       Root<Concert> concert = sub.from(Concert.class);
-      Join<Concert, Genre> genre = concert.join("genres");
+      Join<Concert, ConcertGenre> genre = concert.join("genres");
       sub.select(concert.get("id"))
-          .where(cb.equal(concert.get("id"), root.get("concert").get("id")), genre.in(genres));
+          .where(
+              cb.equal(concert.get("id"), root.get("concert").get("id")),
+              genre.get("genreCode").in(genres));
       return cb.exists(sub);
     };
   }

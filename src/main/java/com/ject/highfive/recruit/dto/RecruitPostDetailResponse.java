@@ -1,6 +1,7 @@
 package com.ject.highfive.recruit.dto;
 
 import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
@@ -36,7 +37,7 @@ public record RecruitPostDetailResponse(
       RecruitPost post,
       List<ConcertTeam> teams,
       Map<Long, Band> bands,
-      Map<Long, List<GenreCode>> bandGenres,
+      Map<Long, List<BandGenre>> bandGenres,
       Map<Long, Integer> memberCounts,
       boolean favorite,
       LocalDate today) {
@@ -78,6 +79,8 @@ public record RecruitPostDetailResponse(
       Long concertId,
       String title,
       List<Genre> genres,
+      @Schema(description = "장르 기타(ETC)의 직접 입력 값. ETC가 없거나 값이 없으면 null", nullable = true)
+          String genreCustomName,
       LocalDate performDate,
       LocalTime startTime,
       LocalTime endTime,
@@ -92,6 +95,7 @@ public record RecruitPostDetailResponse(
           concert.getId(),
           concert.getTitle(),
           List.copyOf(concert.getGenres()),
+          concert.getGenreCustomName(),
           concert.getPerformDate(),
           concert.getStartTime(),
           concert.getEndTime(),
@@ -108,7 +112,7 @@ public record RecruitPostDetailResponse(
       BandInfo band,
       @Schema(description = "셋리스트. 셋리스트 기능(JECT-234) 전까지 항상 빈 목록") List<SetlistSong> setlist) {
 
-    static TeamInfo from(Band band, List<GenreCode> genres, int memberCount, boolean host) {
+    static TeamInfo from(Band band, List<BandGenre> genres, int memberCount, boolean host) {
       return new TeamInfo(host, BandInfo.from(band, genres, memberCount), List.of());
     }
   }
@@ -118,11 +122,18 @@ public record RecruitPostDetailResponse(
       String name,
       String profileImageUrl,
       List<GenreCode> genres,
+      @Schema(description = "밴드 장르 기타(ETC)의 직접 입력 값. 없으면 null", nullable = true)
+          String genreCustomName,
       @Schema(description = "지금 합류한(ACTIVE) 팀원 수") int memberCount) {
 
-    static BandInfo from(Band band, List<GenreCode> genres, int memberCount) {
+    static BandInfo from(Band band, List<BandGenre> genres, int memberCount) {
       return new BandInfo(
-          band.getId(), band.getName(), band.getProfileImageUrl(), genres, memberCount);
+          band.getId(),
+          band.getName(),
+          band.getProfileImageUrl(),
+          BandGenre.codesOf(genres),
+          BandGenre.customNameOf(genres),
+          memberCount);
     }
   }
 

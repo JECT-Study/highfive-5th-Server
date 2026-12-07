@@ -78,6 +78,7 @@ class ConcertServiceTest {
         BAND_ID,
         "겨울 합동공연",
         List.of(Genre.ROCK, Genre.INDIE),
+        null,
         3,
         performDate,
         start,
@@ -128,6 +129,7 @@ class ConcertServiceTest {
     return new ConcertUpdateRequest(
         "봄 합동공연",
         List.of(Genre.JAZZ),
+        null,
         recruitTeamCount,
         performDate,
         start,
@@ -319,6 +321,7 @@ class ConcertServiceTest {
             BAND_ID,
             "겨울 합동공연",
             List.of(Genre.ROCK, Genre.INDIE, Genre.ROCK),
+            null,
             3,
             FUTURE,
             START,
@@ -345,6 +348,7 @@ class ConcertServiceTest {
             BAND_ID,
             "겨울 합동공연",
             List.of(Genre.ROCK),
+            null,
             3,
             null,
             null,
@@ -356,6 +360,33 @@ class ConcertServiceTest {
             null);
 
     assertThat(service.create(USER_ID, request).concertId()).isEqualTo(12L);
+  }
+
+  @Test
+  @DisplayName("생성에서 ETC와 직접 입력 값을 보내면 앞뒤 공백을 뺀 값으로 저장한다")
+  void createStoresGenreCustomName() {
+    givenSaveAssignsId(12L);
+    ConcertCreateRequest request =
+        new ConcertCreateRequest(
+            BAND_ID,
+            "겨울 합동공연",
+            List.of(Genre.ROCK, Genre.ETC),
+            " 시티팝 ",
+            3,
+            FUTURE,
+            START,
+            END,
+            null,
+            null,
+            null,
+            null,
+            null);
+
+    service.create(USER_ID, request);
+
+    ArgumentCaptor<Concert> concertCaptor = ArgumentCaptor.forClass(Concert.class);
+    verify(concertRepository).save(concertCaptor.capture());
+    assertThat(concertCaptor.getValue().getGenreCustomName()).isEqualTo("시티팝");
   }
 
   @Test
@@ -426,6 +457,32 @@ class ConcertServiceTest {
     assertThat(concert.getPerformDate()).isEqualTo(LocalDate.of(2999, 11, 1));
     assertThat(concert.getUpdatedBy()).isEqualTo(USER_ID);
     assertThat(concert.getCreatedBy()).isEqualTo(1L);
+  }
+
+  @Test
+  @DisplayName("수정에서 ETC와 직접 입력 값을 보내면 앞뒤 공백을 뺀 값으로 바뀐다")
+  void updateChangesGenreCustomName() {
+    Concert concert = existingConcert(FUTURE);
+    ConcertUpdateRequest request =
+        new ConcertUpdateRequest(
+            "봄 합동공연",
+            List.of(Genre.ROCK, Genre.ETC),
+            " 시티팝 ",
+            3,
+            FUTURE,
+            START,
+            END,
+            null,
+            null,
+            null,
+            null,
+            null,
+            VERSION);
+
+    service.update(CONCERT_ID, USER_ID, request);
+
+    assertThat(concert.getGenres()).containsExactly(Genre.ROCK, Genre.ETC);
+    assertThat(concert.getGenreCustomName()).isEqualTo("시티팝");
   }
 
   @Test

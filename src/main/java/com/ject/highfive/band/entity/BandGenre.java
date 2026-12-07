@@ -1,5 +1,6 @@
 package com.ject.highfive.band.entity;
 
+import com.ject.highfive.code.entity.CustomNames;
 import com.ject.highfive.code.entity.GenreCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,6 +14,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -48,5 +50,14 @@ public class BandGenre {
     this.band = band;
     this.genreCode = genreCode;
     this.customName = genreCode.requiresCustomName() ? customName : null;
+  }
+
+  public static List<GenreCode> codesOf(List<BandGenre> rows) {
+    return rows.stream().map(BandGenre::getGenreCode).toList();
+  }
+
+  // ETC 행에만 값이 있어 값이 있는 첫 행의 것을 돌려준다
+  public static String customNameOf(List<BandGenre> rows) {
+    return CustomNames.firstOf(rows.stream().map(BandGenre::getCustomName).toList());
   }
 }
