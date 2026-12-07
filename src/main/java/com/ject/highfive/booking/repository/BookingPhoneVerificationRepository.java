@@ -1,6 +1,7 @@
 package com.ject.highfive.booking.repository;
 
 import com.ject.highfive.booking.entity.BookingPhoneVerification;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -12,4 +13,8 @@ public interface BookingPhoneVerificationRepository
       Long ticketPageId, String phone);
 
   Optional<BookingPhoneVerification> findByResetToken(String resetToken);
+
+  // 하루 발송 횟수 (#39). expiresAt이 기준값보다 뒤면 기준 시각 이후에 보낸 것이다
+  long countByTicketPageIdAndPhoneAndExpiresAtAfter(
+      Long ticketPageId, String phone, LocalDateTime expiresAt);
 }

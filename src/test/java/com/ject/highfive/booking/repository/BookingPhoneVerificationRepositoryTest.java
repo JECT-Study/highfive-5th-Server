@@ -63,4 +63,22 @@ class BookingPhoneVerificationRepositoryTest {
     assertThat(verificationRepository.findByResetToken(token)).isPresent();
     assertThat(verificationRepository.findByResetToken("unknown")).isEmpty();
   }
+
+  @Test
+  @DisplayName("기준 시각 이후에 보낸 인증번호 수를 센다")
+  void countsIssuedSince() {
+    verificationRepository.saveAndFlush(
+        BookingPhoneVerification.issue(ticketPageId, "01012345678", "111111", NOW.minusHours(25)));
+    verificationRepository.saveAndFlush(
+        BookingPhoneVerification.issue(ticketPageId, "01012345678", "222222", NOW.minusHours(1)));
+    verificationRepository.saveAndFlush(
+        BookingPhoneVerification.issue(ticketPageId, "01099998888", "333333", NOW));
+
+    assertThat(
+            verificationRepository.countByTicketPageIdAndPhoneAndExpiresAtAfter(
+                ticketPageId,
+                "01012345678",
+                BookingPhoneVerification.expiresAtOf(NOW.minusHours(24))))
+        .isEqualTo(1);
+  }
 }
