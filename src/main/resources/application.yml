@@ -76,6 +76,11 @@ spotify:
   token-url: https://accounts.spotify.com/api/token
   search-url: https://api.spotify.com/v1/search
 
+# 푸시 발송 (FCM, JECT-294). Firebase 서비스 계정 키 JSON을 Base64로 인코딩한 값
+# 비어 있으면 푸시를 보내지 않고 알림 페이지에만 쌓는다 (로컬·키를 넣기 전 dev)
+fcm:
+  credentials-base64: ${FCM_CREDENTIALS_BASE64:}
+
 # 이미지 업로드 (S3 presigned URL + CloudFront, JECT-247). 자격 증명은 액세스 키 없이 EC2 인스턴스 역할로 받는다
 # IMAGE_BUCKET이 비어 있으면 S3 없이 가짜 업로드 주소를 준다 (로컬·저장소를 만들기 전)
 # IMAGE_PUBLIC_BASE_URL(CloudFront 주소)이 있으면 프로필·밴드 사진 주소는 이 주소로 시작해야 한다

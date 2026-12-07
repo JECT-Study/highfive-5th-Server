@@ -62,6 +62,13 @@ dependencies {
 		exclude group: 'software.amazon.awssdk', module: 'apache5-client'
 	}
 	implementation 'software.amazon.awssdk:url-connection-client'
+
+	// 푸시 발송 (FCM, JECT-294). Boot BOM에 없어 버전을 직접 적는다.
+	// 메시징만 쓰므로 Cloud Storage·Firestore 클라이언트(gRPC 포함)는 뺀다
+	implementation('com.google.firebase:firebase-admin:9.9.0') {
+		exclude group: 'com.google.cloud', module: 'google-cloud-storage'
+		exclude group: 'com.google.cloud', module: 'google-cloud-firestore'
+	}
 }
 
 tasks.named('test') {
