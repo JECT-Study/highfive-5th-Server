@@ -218,4 +218,34 @@ class PasswordResetServiceTest {
         .extracting("errorCode")
         .isEqualTo(BookingErrorCode.SMS_SEND_FAILED);
   }
+
+  @Test
+  @DisplayName("1분 안에 다시 받으면 BOOKING_020")
+  void resendTooSoon() {
+    given(bookingRepository.findFirstByTicketPageIdAndPhoneOrderByIdDesc(1L, PHONE))
+        .willReturn(Optional.of(BookingFixture.booking(1L, PHONE)));
+    givenLatestVerification(
+        BookingPhoneVerification.issue(1L, PHONE, "123456", now.minusSeconds(30)));
+
+    assertThatThrownBy(() -> service.sendCode(SLUG, new PasswordResetCodeRequest("010-1234-5678")))
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.RESEND_TOO_SOON);
+    verify(smsSender, never()).send(any(), any());
+  }
+
+  @Test
+  @DisplayName("하루 5번을 다 받았으면 BOOKING_021")
+  void dailyLimitExceeded() {
+    given(bookingRepository.findFirstByTicketPageIdAndPhoneOrderByIdDesc(1L, PHONE))
+        .willReturn(Optional.of(BookingFixture.booking(1L, PHONE)));
+    givenLatestVerification(
+        BookingPhoneVerification.issue(1L, PHONE, "123456", now.minusMinutes(5)));
+    given(verificationRepository.countByTicketPageIdAndPhoneAndExpiresAtAfter(any(), any(), any()))
+        .willReturn(5L);
+
+    assertThatThrownBy(() -> service.sendCode(SLUG, new PasswordResetCodeRequest("010-1234-5678")))
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.DAILY_LIMIT_EXCEEDED);
+    verify(smsSender, never()).send(any(), any());
+  }
 }

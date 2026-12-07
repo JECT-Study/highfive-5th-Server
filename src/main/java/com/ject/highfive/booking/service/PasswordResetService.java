@@ -19,6 +19,7 @@ import com.ject.highfive.ticket.repository.TicketPageRepository;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PasswordResetService {
 
   private static final SecureRandom RANDOM = new SecureRandom();
+  private static final int DAILY_LIMIT = 5;
 
   private final TicketPageRepository ticketPageRepository;
   private final BookingRepository bookingRepository;
@@ -40,6 +42,7 @@ public class PasswordResetService {
   private final PasswordEncoder passwordEncoder;
   private final Clock clock;
 
+  // 검사 순서: 신청 내역 없음(404) → 3번 실패 잠금(429) → 1분 안 재발송(429) → 하루 5번 초과(429)
   public PasswordResetCodeResponse sendCode(String slug, PasswordResetCodeRequest request) {
     TicketPage page = page(slug);
     String phone = request.normalizedPhone();
@@ -49,24 +52,31 @@ public class PasswordResetService {
       throw new BusinessException(BookingErrorCode.NO_BOOKING_FOR_PHONE);
     }
     LocalDateTime now = LocalDateTime.now(clock);
+    Optional<BookingPhoneVerification> latest =
+        verificationRepository.findFirstByTicketPageIdAndPhoneOrderByIdDesc(page.getId(), phone);
     // 3번 틀려 잠긴 동안은 새 인증번호도 주지 않는다
-    boolean locked =
-        verificationRepository
-            .findFirstByTicketPageIdAndPhoneOrderByIdDesc(page.getId(), phone)
-            .map(verification -> verification.isLocked(now))
-            .orElse(false);
-    if (locked) {
+    if (latest.filter(verification -> verification.isLocked(now)).isPresent()) {
       throw new BusinessException(BookingErrorCode.VERIFICATION_LOCKED);
+    }
+    // 문자는 건마다 요금이 들고 받는 사람에게는 스팸이 되므로 같은 번호는 1분에 1번, 하루 5번까지만
+    if (latest.filter(verification -> verification.isRecentlyIssued(now)).isPresent()) {
+      throw new BusinessException(BookingErrorCode.RESEND_TOO_SOON);
+    }
+    long sentToday =
+        verificationRepository.countByTicketPageIdAndPhoneAndExpiresAtAfter(
+            page.getId(), phone, BookingPhoneVerification.expiresAtOf(now.minusHours(24)));
+    if (sentToday >= DAILY_LIMIT) {
+      throw new BusinessException(BookingErrorCode.DAILY_LIMIT_EXCEEDED);
     }
 
     String code = String.format("%06d", RANDOM.nextInt(1_000_000));
     BookingPhoneVerification verification =
         verificationRepository.save(BookingPhoneVerification.issue(page.getId(), phone, code, now));
-    String message = "[highfive] 비밀번호 재설정 인증번호는 " + code + "예요. 3분 안에 입력해 주세요.";
+    String message = "[하이파이브] 비밀번호 재설정 인증번호는 " + code + "예요. 3분 안에 입력해 주세요.";
     try {
       smsSender.send(phone, message);
     } catch (SmsSendException e) {
-      // 롤백되어 방금 저장한 인증번호도 남지 않는다
+      // 롤백되어 방금 저장한 인증번호도 남지 않고, 발송 횟수에도 들어가지 않는다
       throw new BusinessException(BookingErrorCode.SMS_SEND_FAILED);
     }
     return new PasswordResetCodeResponse(verification.getExpiresAt());

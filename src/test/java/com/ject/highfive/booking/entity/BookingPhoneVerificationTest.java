@@ -60,4 +60,19 @@ class BookingPhoneVerificationTest {
     verification.use(NOW.plusMinutes(1));
     assertThat(verification.canReset(NOW.plusMinutes(2))).isFalse();
   }
+
+  @Test
+  @DisplayName("보낸 지 1분이 지나야 다시 보낼 수 있다")
+  void resendAfterOneMinute() {
+    BookingPhoneVerification verification = issue();
+
+    assertThat(verification.isRecentlyIssued(NOW.plusSeconds(59))).isTrue();
+    assertThat(verification.isRecentlyIssued(NOW.plusSeconds(60))).isFalse();
+  }
+
+  @Test
+  @DisplayName("보낸 시각 기준값은 만료 시각과 같은 계산이다")
+  void expiresAtOfIssuedAt() {
+    assertThat(BookingPhoneVerification.expiresAtOf(NOW)).isEqualTo(issue().getExpiresAt());
+  }
 }

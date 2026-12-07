@@ -32,10 +32,11 @@ public class PublicPasswordResetController {
   @Operation(
       summary = "인증번호 받기",
       description =
-          "신청한 휴대폰 번호로 6자리 인증번호를 보낸다. 3분 동안 유효하고, 다시 받으면 이전 인증번호는 못 쓴다. "
-              + "SMS 업체 연동 전이라 지금은 실제로 보내지 않고 서버 로그에만 남는다.\n\n"
+          "신청한 휴대폰 번호로 6자리 인증번호를 문자로 보낸다. 3분 동안 유효하고, 다시 받으면 이전 인증번호는 못 쓴다. "
+              + "같은 번호로는 1분에 1번, 하루 5번까지 받을 수 있다.\n\n"
               + "에러: COMMON_004(번호 형식), TICKET_001, BOOKING_014(이 번호로 신청한 내역 없음), "
-              + "BOOKING_017(3번 틀려 잠김)")
+              + "BOOKING_017(3번 틀려 잠김), BOOKING_020(1분 안 재요청), BOOKING_021(하루 5번 초과), "
+              + "BOOKING_019(문자 발송 실패)")
   @PostMapping("/code")
   public ApiResponse<PasswordResetCodeResponse> sendCode(
       @Parameter(description = "신청 링크의 slug") @PathVariable String slug,
