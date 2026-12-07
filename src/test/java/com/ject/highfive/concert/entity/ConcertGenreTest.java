@@ -31,6 +31,15 @@ class ConcertGenreTest {
   }
 
   @Test
+  @DisplayName("값 없이 저장된 기존 ETC 공연은 NPE 없이 null을 돌려준다")
+  void etcWithoutCustomNameReturnsNull() {
+    Concert concert = concert(List.of(Genre.ROCK, Genre.ETC), null);
+
+    assertThat(concert.getGenres()).containsExactly(Genre.ROCK, Genre.ETC);
+    assertThat(concert.getGenreCustomName()).isNull();
+  }
+
+  @Test
   @DisplayName("ETC가 없으면 값을 보내도 보관하지 않는다")
   void customNameIgnoredWithoutEtc() {
     Concert concert = concert(List.of(Genre.ROCK), "시티팝");

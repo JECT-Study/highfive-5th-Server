@@ -150,8 +150,8 @@ public class Concert extends BaseTimeEntity {
   public String getGenreCustomName() {
     return genres.stream()
         .filter(row -> row.getGenreCode() == Genre.ETC)
-        .map(ConcertGenre::getCustomName)
         .findFirst()
+        .map(ConcertGenre::getCustomName)
         .orElse(null);
   }
 

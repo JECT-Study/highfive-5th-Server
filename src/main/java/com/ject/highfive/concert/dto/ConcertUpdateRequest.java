@@ -1,5 +1,7 @@
 package com.ject.highfive.concert.dto;
 
+import com.ject.highfive.code.validation.GenreCustomNameHolder;
+import com.ject.highfive.code.validation.ValidGenreCustomName;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.Genre;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,9 +14,11 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Objects;
 
 // API 명세 1.3. ConcertCreateRequest에서 bandId를 빼고 version을 더한 필드·검증이다.
 // 두 DTO가 어긋나지 않는지는 ConcertControllerTest가 같은 잘못된 값으로 생성·수정을 함께 확인한다
+@ValidGenreCustomName
 public record ConcertUpdateRequest(
     @Schema(description = "공연 제목", example = "겨울 합동공연")
         @NotBlank(message = "공연 제목은 필수입니다.")
@@ -23,6 +27,12 @@ public record ConcertUpdateRequest(
     @Schema(description = "연주 장르 코드 (중복은 하나로 합침)", example = "[\"ROCK\", \"INDIE\"]")
         @NotEmpty(message = "연주 장르를 하나 이상 골라 주세요.")
         List<@NotNull(message = "연주 장르가 비어 있습니다.") Genre> genres,
+    @Schema(
+            description =
+                "장르 \"기타\"(ETC) 직접 입력 값 (최대 10자, 한글·영문·숫자). genres에 ETC가 있을 때만 보내고 없으면 null",
+            example = "시티팝",
+            nullable = true)
+        String genreCustomName,
     @Schema(description = "모집할 팀 수 (주최 팀 제외)", example = "3")
         @NotNull(message = "모집 팀 수는 필수입니다.")
         @Min(value = 1, message = "모집 팀 수는 1 이상이어야 합니다.")
@@ -53,13 +63,22 @@ public record ConcertUpdateRequest(
         String posterImageUrl,
     @Schema(description = "수정 화면을 열 때 공연 조회(1.2)로 받은 version", example = "3")
         @NotNull(message = "version은 필수입니다.")
-        Long version) {
+        Long version)
+    implements GenreCustomNameHolder {
+
+  // null·null 원소는 genres 필드 검증이 따로 막으므로 여기서는 건너뛴다
+  @Override
+  public List<String> genreCodes() {
+    return genres == null
+        ? List.of()
+        : genres.stream().filter(Objects::nonNull).map(Genre::name).toList();
+  }
 
   public void applyTo(Concert concert, Long userId) {
     concert.update(
         title,
         genres,
-        null,
+        trimmedGenreCustomName(),
         recruitTeamCount,
         performDate,
         startTime,

@@ -79,6 +79,7 @@ class ConcertServiceConcurrencyTest {
     return new ConcertUpdateRequest(
         title,
         List.of(Genre.ROCK),
+        null,
         3,
         PERFORM_DATE,
         null,
