@@ -418,7 +418,8 @@ class RecruitPostControllerTest {
     RecruitPostDetailResponse.TeamInfo host =
         new RecruitPostDetailResponse.TeamInfo(
             true,
-            new RecruitPostDetailResponse.BandInfo(3L, "소음공장", null, List.of(GenreCode.ROCK), 4),
+            new RecruitPostDetailResponse.BandInfo(
+                3L, "소음공장", null, List.of(GenreCode.ROCK, GenreCode.ETC), "시티팝", 4),
             List.of());
     return new RecruitPostDetailResponse(
         5L,
@@ -461,7 +462,7 @@ class RecruitPostControllerTest {
         .andExpect(jsonPath("$.data.isMine").value(false))
         .andExpect(jsonPath("$.data.canInquire").value(true))
         .andExpect(jsonPath("$.data", not(hasKey("inquiryChatRoomId"))))
-        .andExpect(jsonPath("$.data.teams[0].band", not(hasKey("customGenre"))));
+        .andExpect(jsonPath("$.data.teams[0].band.genreCustomName").value("시티팝"));
   }
 
   @Test
@@ -510,7 +511,8 @@ class RecruitPostControllerTest {
             1L,
             "새벽세시",
             null,
-            List.of(GenreCode.ROCK, GenreCode.INDIE),
+            List.of(GenreCode.ROCK, GenreCode.INDIE, GenreCode.ETC),
+            "시티팝",
             CareerLevel.Y1_TO_3,
             RegionCode.SEOUL,
             4);
@@ -542,7 +544,7 @@ class RecruitPostControllerTest {
         .andExpect(jsonPath("$.data.content[0].careerLevel").value("Y1_TO_3"))
         .andExpect(jsonPath("$.data.content[0].region").value("SEOUL"))
         .andExpect(jsonPath("$.data.content[0].memberCount").value(4))
-        .andExpect(jsonPath("$.data.content[0]", not(hasKey("customGenre"))));
+        .andExpect(jsonPath("$.data.content[0].genreCustomName").value("시티팝"));
   }
 
   @Test

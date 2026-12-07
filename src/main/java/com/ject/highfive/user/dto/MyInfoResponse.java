@@ -1,12 +1,12 @@
 package com.ject.highfive.user.dto;
 
+import com.ject.highfive.code.entity.CustomNames;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserGenre;
 import com.ject.highfive.user.entity.UserPosition;
 import com.ject.highfive.user.entity.UserStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
-import java.util.Objects;
 
 public record MyInfoResponse(
     Long id,
@@ -35,14 +35,9 @@ public record MyInfoResponse(
         user.getProfileImageUrl(),
         genres.stream().map(genre -> genre.getGenreCode().name()).toList(),
         positions.stream().map(position -> position.getPositionCode().name()).toList(),
-        customNameOf(genres.stream().map(UserGenre::getCustomName).toList()),
-        customNameOf(positions.stream().map(UserPosition::getCustomName).toList()),
+        CustomNames.firstOf(genres.stream().map(UserGenre::getCustomName).toList()),
+        CustomNames.firstOf(positions.stream().map(UserPosition::getCustomName).toList()),
         hasBand,
         nextStep);
-  }
-
-  // 직접 입력 값은 ETC·CUSTOM 행 하나에만 있다
-  private static String customNameOf(List<String> customNames) {
-    return customNames.stream().filter(Objects::nonNull).findFirst().orElse(null);
   }
 }

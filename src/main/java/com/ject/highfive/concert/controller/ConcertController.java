@@ -73,7 +73,7 @@ public class ConcertController {
               + "셋리스트 미리보기(앞 3곡)·전체 곡 수를 주고, 아직 모집 중인 자리 수를 준다. "
               + "곡 전체는 셋리스트 조회 API가 따로 준다.\n\n"
               + "에러: CONCERT_001(공연 없음), AUTH_005(참여 팀 멤버가 아님), COMMON_004(숫자가 아닌 공연 ID)\n\n"
-              + "**아직 채우지 않는 값: band.customGenre는 없음(JECT-252)**")
+              + "밴드 장르 \"기타\"(ETC)의 직접 입력 값은 band.genreCustomName으로 준다(없으면 null).")
   @GetMapping("/{concertId}/lineup")
   public ApiResponse<LineupResponse> getLineup(
       @Parameter(description = "공연 ID") @PathVariable Long concertId,

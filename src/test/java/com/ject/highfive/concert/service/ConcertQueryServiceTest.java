@@ -269,7 +269,8 @@ class ConcertQueryServiceTest {
         .willReturn(
             List.of(
                 new BandGenre(host, GenreCode.ROCK, null),
-                new BandGenre(host, GenreCode.INDIE, null)));
+                new BandGenre(host, GenreCode.INDIE, null),
+                new BandGenre(host, GenreCode.ETC, "시티팝")));
     given(bandMemberCounter.countActiveMembers(anyCollection())).willReturn(Map.of(3L, 4));
 
     LineupResponse response = service.getLineup(CONCERT_ID, USER_ID);
@@ -287,8 +288,10 @@ class ConcertQueryServiceTest {
     assertThat(hostInfo.bandId()).isEqualTo(3L);
     assertThat(hostInfo.name()).isEqualTo("새벽세시");
     assertThat(hostInfo.memberCount()).isEqualTo(4);
-    assertThat(hostInfo.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
+    assertThat(hostInfo.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE, GenreCode.ETC);
+    assertThat(hostInfo.genreCustomName()).isEqualTo("시티팝");
     assertThat(response.teams().get(1).band().genres()).isEmpty();
+    assertThat(response.teams().get(1).band().genreCustomName()).isNull();
     // 집계 결과에 없는 밴드는 팀원 0명
     assertThat(response.teams().get(1).band().memberCount()).isZero();
   }

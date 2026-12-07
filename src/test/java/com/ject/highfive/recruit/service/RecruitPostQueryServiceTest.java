@@ -235,7 +235,7 @@ class RecruitPostQueryServiceTest {
     Band band = BandFixture.band(name);
     ReflectionTestUtils.setField(band, "id", id);
     for (GenreCode genre : genres) {
-      bandGenres.add(new BandGenre(band, genre, null));
+      bandGenres.add(new BandGenre(band, genre, genre == GenreCode.ETC ? "시티팝" : null));
     }
     return band;
   }
@@ -274,7 +274,7 @@ class RecruitPostQueryServiceTest {
                 team(23L, concert, 2L, null)),
             band(1L, "새벽세시"),
             band(2L, "노을"),
-            band(3L, "소음공장", GenreCode.ROCK, GenreCode.INDIE),
+            band(3L, "소음공장", GenreCode.ROCK, GenreCode.INDIE, GenreCode.ETC),
             band(4L, "블루노트"));
 
     assertThat(response.teams()).extracting(t -> t.band().bandId()).containsExactly(3L, 4L, 1L, 2L);
@@ -283,9 +283,11 @@ class RecruitPostQueryServiceTest {
         .containsExactly(true, false, false, false);
     RecruitPostDetailResponse.BandInfo host = response.teams().get(0).band();
     assertThat(host.name()).isEqualTo("소음공장");
-    assertThat(host.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
+    assertThat(host.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE, GenreCode.ETC);
+    assertThat(host.genreCustomName()).isEqualTo("시티팝");
     assertThat(host.memberCount()).isEqualTo(4);
     assertThat(response.teams().get(1).band().genres()).isEmpty();
+    assertThat(response.teams().get(1).band().genreCustomName()).isNull();
     // 집계 결과에 없는 밴드는 팀원 0명
     assertThat(response.teams().get(1).band().memberCount()).isZero();
   }
@@ -428,7 +430,7 @@ class RecruitPostQueryServiceTest {
   @Test
   @DisplayName("팀 검색은 밴드와 장르를 묶어 1부터 세는 페이지 응답과 팀 카드로 바꾼다")
   void searchBandsMapsToPageResponse() {
-    Band dawn = band(1L, "새벽세시", GenreCode.ROCK, GenreCode.INDIE);
+    Band dawn = band(1L, "새벽세시", GenreCode.ROCK, GenreCode.INDIE, GenreCode.ETC);
     givenBandPage(List.of(dawn), PageRequest.of(1, 2), 3);
     given(bandGenreRepository.findAllByBandIdInOrderByIdAsc(List.of(1L))).willReturn(bandGenres);
     given(bandMemberCounter.countActiveMembers(List.of(1L))).willReturn(Map.of(1L, 4));
@@ -443,7 +445,8 @@ class RecruitPostQueryServiceTest {
     assertThat(response.hasNext()).isFalse();
     BandSummaryResponse band = response.content().get(0);
     assertThat(band.name()).isEqualTo("새벽세시");
-    assertThat(band.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
+    assertThat(band.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE, GenreCode.ETC);
+    assertThat(band.genreCustomName()).isEqualTo("시티팝");
     assertThat(band.careerLevel()).isEqualTo(CareerLevel.Y1_TO_3);
     assertThat(band.region()).isEqualTo(RegionCode.SEOUL);
     assertThat(band.memberCount()).isEqualTo(4);

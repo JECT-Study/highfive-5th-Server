@@ -6,7 +6,6 @@ import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.service.BandMemberCounter;
-import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.dto.ConcertDetailResponse;
 import com.ject.highfive.concert.dto.LineupResponse;
 import com.ject.highfive.concert.entity.Concert;
@@ -100,11 +99,8 @@ public class ConcertQueryService {
   }
 
   // 장르는 고른 순서(id)대로. RecruitPostQueryService와 같은 방식이고, 빈 목록이어도 건너뛰지 않는다
-  private Map<Long, List<GenreCode>> genresByBandId(Collection<Long> bandIds) {
+  private Map<Long, List<BandGenre>> genresByBandId(Collection<Long> bandIds) {
     return bandGenreRepository.findAllByBandIdInOrderByIdAsc(bandIds).stream()
-        .collect(
-            Collectors.groupingBy(
-                genre -> genre.getBand().getId(),
-                Collectors.mapping(BandGenre::getGenreCode, Collectors.toList())));
+        .collect(Collectors.groupingBy(genre -> genre.getBand().getId()));
   }
 }

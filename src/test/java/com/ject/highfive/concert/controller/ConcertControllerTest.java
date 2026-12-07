@@ -495,21 +495,26 @@ class ConcertControllerTest {
                 1,
                 true,
                 new LineupResponse.BandInfo(
-                    3L, "새벽세시", "https://img/3.png", List.of(GenreCode.ROCK, GenreCode.INDIE), 4),
+                    3L,
+                    "새벽세시",
+                    "https://img/3.png",
+                    List.of(GenreCode.ROCK, GenreCode.INDIE, GenreCode.ETC),
+                    "시티팝",
+                    4),
                 List.of("Creep", "한숨", "나는 나비"),
                 5),
             new LineupResponse.TeamEntry(
                 22L,
                 null,
                 false,
-                new LineupResponse.BandInfo(4L, "토요일밤", null, List.of(), 3),
+                new LineupResponse.BandInfo(4L, "토요일밤", null, List.of(), null, 3),
                 List.of(),
                 0)),
         1);
   }
 
   @Test
-  @DisplayName("라인업 조회에 성공하면 200과 팀·밴드·셋리스트 미리보기·빈 자리 수를 돌려준다. customGenre는 없다")
+  @DisplayName("라인업 조회에 성공하면 200과 팀·밴드·셋리스트 미리보기·빈 자리 수를 돌려준다. band.genreCustomName도 내려간다")
   void getLineupReturns200() throws Exception {
     given(concertQueryService.getLineup(12L, 7L)).willReturn(lineupResponse());
 
@@ -521,7 +526,8 @@ class ConcertControllerTest {
         .andExpect(jsonPath("$.data.teams[0].isHost").value(true))
         .andExpect(jsonPath("$.data.teams[0].band.genres[1]").value("INDIE"))
         .andExpect(jsonPath("$.data.teams[0].band.memberCount").value(4))
-        .andExpect(jsonPath("$.data.teams[0].band.customGenre").doesNotExist())
+        .andExpect(jsonPath("$.data.teams[0].band.genreCustomName").value("시티팝"))
+        .andExpect(jsonPath("$.data.teams[1].band.genreCustomName").value(nullValue()))
         .andExpect(jsonPath("$.data.teams[0].setlistPreview[2]").value("나는 나비"))
         .andExpect(jsonPath("$.data.teams[0].setlistTotalCount").value(5))
         .andExpect(jsonPath("$.data.teams[1].lineupOrder").value(nullValue()))

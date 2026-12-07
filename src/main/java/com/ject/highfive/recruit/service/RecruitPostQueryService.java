@@ -7,7 +7,6 @@ import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.repository.BandSpecifications;
 import com.ject.highfive.band.service.BandMemberCounter;
-import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
@@ -147,7 +146,7 @@ public class RecruitPostQueryService {
                 request.careerLevels()),
             PageRequest.of(page - 1, size, LATEST));
     List<Long> bandIds = bands.getContent().stream().map(Band::getId).toList();
-    Map<Long, List<GenreCode>> genres = genresByBandId(bandIds);
+    Map<Long, List<BandGenre>> genres = genresByBandId(bandIds);
     Map<Long, Integer> memberCounts = bandMemberCounter.countActiveMembers(bandIds);
     return PageResponse.from(
         bands.map(
@@ -159,15 +158,12 @@ public class RecruitPostQueryService {
   }
 
   // 장르는 고른 순서(id)대로
-  private Map<Long, List<GenreCode>> genresByBandId(Collection<Long> bandIds) {
+  private Map<Long, List<BandGenre>> genresByBandId(Collection<Long> bandIds) {
     if (bandIds.isEmpty()) {
       return Map.of();
     }
     return bandGenreRepository.findAllByBandIdInOrderByIdAsc(bandIds).stream()
-        .collect(
-            Collectors.groupingBy(
-                genre -> genre.getBand().getId(),
-                Collectors.mapping(BandGenre::getGenreCode, Collectors.toList())));
+        .collect(Collectors.groupingBy(genre -> genre.getBand().getId()));
   }
 
   private Map<Long, Integer> joinedTeamCounts(List<RecruitPost> posts) {
