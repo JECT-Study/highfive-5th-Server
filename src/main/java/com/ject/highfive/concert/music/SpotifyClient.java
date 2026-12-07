@@ -15,6 +15,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -60,19 +61,36 @@ public class SpotifyClient {
       throw new BusinessException(ConcertErrorCode.MUSIC_SEARCH_UNAVAILABLE);
     }
     try {
-      SearchResponse response =
-          restClient
-              .get()
-              .uri(properties.searchUrl() + SEARCH_QUERY, keyword, SEARCH_LIMIT)
-              .headers(headers -> headers.setBearerAuth(accessToken()))
-              .retrieve()
-              .body(SearchResponse.class);
-      return toTracks(response);
+      return toTracks(searchRetryingOnUnauthorized(keyword));
     } catch (RestClientException e) {
       // 키·토큰은 로그에 남기지 않는다. 예외 메시지에는 요청 헤더가 들어가지 않는다
       log.warn("Spotify 곡 검색 실패: {}", e.getMessage());
       throw new BusinessException(ConcertErrorCode.MUSIC_SEARCH_UNAVAILABLE);
     }
+  }
+
+  // 만료 시각 전에 Spotify가 토큰을 거절하면(401) 보관한 토큰을 버리고 새로 받아 한 번만 다시 부른다
+  private SearchResponse searchRetryingOnUnauthorized(String keyword) {
+    try {
+      return search(keyword);
+    } catch (HttpClientErrorException.Unauthorized e) {
+      discardAccessToken();
+      return search(keyword);
+    }
+  }
+
+  private SearchResponse search(String keyword) {
+    return restClient
+        .get()
+        .uri(properties.searchUrl() + SEARCH_QUERY, keyword, SEARCH_LIMIT)
+        .headers(headers -> headers.setBearerAuth(accessToken()))
+        .retrieve()
+        .body(SearchResponse.class);
+  }
+
+  private synchronized void discardAccessToken() {
+    accessToken = null;
+    accessTokenExpiresAt = Instant.MIN;
   }
 
   // 토큰은 1시간 유효하다. 메모리에 두고 만료 직전에만 새로 받는다 (동시 요청이 겹쳐도 한 번만 받음)
