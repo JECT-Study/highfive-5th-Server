@@ -222,6 +222,38 @@ class BandRepositoryTest {
     assertThat(bandRepository.findForUpdateByInviteCode("GGGG", BandStatus.ACTIVE)).isPresent();
     assertThat(bandRepository.findForUpdateByInviteCode("gggg", BandStatus.ACTIVE)).isEmpty();
     assertThat(bandRepository.findForUpdateByInviteCode("HHHH", BandStatus.ACTIVE)).isEmpty();
+    assertThat(bandRepository.findByInviteCodeAndStatus("GGGG", BandStatus.ACTIVE)).isPresent();
+    assertThat(bandRepository.findByInviteCodeAndStatus("gggg", BandStatus.ACTIVE)).isEmpty();
+    assertThat(bandRepository.findByInviteCodeAndStatus("HHHH", BandStatus.ACTIVE)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("현재 대표자 조회: ACTIVE LEADER만 회원을 함께 읽고 팀원·나간 대표자는 제외한다")
+  void findActiveLeaderWithUser() {
+    User leader = User.signUp();
+    leader.updateProfile("리더닉네임", null);
+    userRepository.saveAndFlush(leader);
+    User member = userRepository.saveAndFlush(User.signUp());
+    Band alive = bandRepository.saveAndFlush(BandFixture.band());
+    Band leftOnly = bandRepository.saveAndFlush(BandFixture.band());
+    LocalDateTime now = LocalDateTime.now();
+    bandMemberRepository.saveAndFlush(BandMember.leader(alive, leader, now));
+    bandMemberRepository.saveAndFlush(BandMember.member(alive, member, now));
+    bandMemberRepository.saveAndFlush(BandMember.leader(leftOnly, member, now));
+    nativeUpdate("update band_members set status = 'LEFT' where band_id = :id", leftOnly.getId());
+    entityManager.clear();
+
+    var found =
+        bandMemberRepository.findByBandIdAndRoleAndStatusWithUser(
+            alive.getId(), BandRole.LEADER, BandMemberStatus.ACTIVE);
+
+    assertThat(found).isPresent();
+    assertThat(Hibernate.isInitialized(found.get().getUser())).isTrue();
+    assertThat(found.get().getUser().getNickname()).isEqualTo("리더닉네임");
+    assertThat(
+            bandMemberRepository.findByBandIdAndRoleAndStatusWithUser(
+                leftOnly.getId(), BandRole.LEADER, BandMemberStatus.ACTIVE))
+        .isEmpty();
   }
 
   @Test

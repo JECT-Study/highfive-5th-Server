@@ -4,16 +4,22 @@ import com.ject.highfive.band.dto.BandCreateRequest;
 import com.ject.highfive.band.dto.BandCreateResponse;
 import com.ject.highfive.band.dto.BandJoinRequest;
 import com.ject.highfive.band.dto.BandJoinResponse;
+import com.ject.highfive.band.dto.BandPreviewResponse;
 import com.ject.highfive.band.dto.BandProfileResponse;
 import com.ject.highfive.band.dto.BandUpdateRequest;
+import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.service.BandJoinService;
 import com.ject.highfive.band.service.BandProfileService;
 import com.ject.highfive.band.service.BandProfileUpdateService;
 import com.ject.highfive.band.service.BandService;
 import com.ject.highfive.global.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,6 +29,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -36,6 +43,25 @@ public class BandController {
   private final BandJoinService bandJoinService;
   private final BandProfileService bandProfileService;
   private final BandProfileUpdateService bandProfileUpdateService;
+
+  @Operation(
+      summary = "방 코드로 합류 전 밴드 확인 조회",
+      description =
+          "방 코드(영문+숫자 4자리)에 해당하는 밴드 정보를 합류 전에 확인한다. "
+              + "소문자·앞뒤 공백을 허용하며, 조회만 하고 합류 처리는 하지 않는다.\n\n"
+              + "에러: BAND_002(없는 방 코드·삭제된 밴드, 404), BAND_003(이미 합류한 밴드, 409), "
+              + "AUTH_004(탈퇴했거나 없는 회원), COMMON_004(방 코드 누락·형식)")
+  @GetMapping("/preview")
+  public ApiResponse<BandPreviewResponse> preview(
+      @AuthenticationPrincipal Long userId,
+      @Parameter(description = "방 코드 (영문+숫자 4자리). 소문자·앞뒤 공백 허용", example = "K7QX")
+          @RequestParam
+          @NotBlank(message = "방 코드는 필수입니다.")
+          @Size(max = Band.INVITE_CODE_INPUT_MAX_LENGTH, message = Band.INVITE_CODE_FORMAT_MESSAGE)
+          @Pattern(regexp = Band.INVITE_CODE_PATTERN, message = Band.INVITE_CODE_FORMAT_MESSAGE)
+          String inviteCode) {
+    return ApiResponse.success(bandJoinService.preview(userId, inviteCode));
+  }
 
   @Operation(
       summary = "방 코드로 밴드 합류",

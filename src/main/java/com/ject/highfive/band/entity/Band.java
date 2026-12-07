@@ -13,6 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -36,6 +37,10 @@ public class Band extends BaseTimeEntity {
   public static final int INTRODUCTION_MAX_LENGTH = 200;
   public static final int URL_MAX_LENGTH = 500;
   public static final int INVITE_CODE_LENGTH = 4;
+  // 복사해 붙인 앞뒤 공백·탭·줄바꿈을 허용하되 지나치게 긴 입력은 막는다
+  public static final int INVITE_CODE_INPUT_MAX_LENGTH = 20;
+  public static final String INVITE_CODE_PATTERN = "^\\s*[A-Za-z0-9]{4}\\s*$";
+  public static final String INVITE_CODE_FORMAT_MESSAGE = "방 코드는 영문·숫자 4자리여야 합니다.";
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -106,6 +111,11 @@ public class Band extends BaseTimeEntity {
     this.regionCode = regionCode;
     this.introduction = introduction;
     this.profileImageUrl = profileImageUrl;
+  }
+
+  // 방 코드 검증을 통과한 뒤 앞뒤 공백을 빼고 대문자로 맞춘다 (발급 코드는 항상 대문자)
+  public static String normalizeInviteCode(String inviteCode) {
+    return inviteCode.trim().toUpperCase(Locale.ROOT);
   }
 
   // 혼자 남은 대표자가 탈퇴하면 밴드도 삭제한다. 삭제된 밴드는 목록·권한 판단에서 빠진다
