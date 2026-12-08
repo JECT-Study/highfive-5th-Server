@@ -19,14 +19,13 @@ public class SocialSignUpService {
   // 회원(PENDING)과 로그인 수단을 한 트랜잭션으로 만든다.
   // 같은 소셜 계정이 이미 있으면 UNIQUE 위반(DataIntegrityViolationException)으로 전체가 롤백된다
   @Transactional
-  public User signUp(SocialProvider provider, String providerUserId, String email) {
+  public User signUp(SocialProvider provider, String providerUserId) {
     User user = userRepository.save(User.signUp());
     userSocialAccountRepository.saveAndFlush(
         UserSocialAccount.builder()
             .user(user)
             .provider(provider)
             .providerUserId(providerUserId)
-            .email(email)
             .build());
     return user;
   }

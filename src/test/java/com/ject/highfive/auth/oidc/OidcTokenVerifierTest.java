@@ -79,8 +79,7 @@ class OidcTokenVerifierTest {
             .audience(List.of(KAKAO_APP_KEY))
             .subject("kakao-user-1")
             .issuedAt(now)
-            .expiresAt(now.plus(Duration.ofHours(1)))
-            .claim("email", "user@example.com");
+            .expiresAt(now.plus(Duration.ofHours(1)));
     customizer.accept(claims);
     return NimbusJwtEncoder.withKeyPair(
             (RSAPublicKey) key.getPublic(), (RSAPrivateKey) key.getPrivate())
@@ -99,20 +98,21 @@ class OidcTokenVerifierTest {
   }
 
   @Test
-  @DisplayName("올바른 ID 토큰이면 소셜 고유 ID(sub)와 이메일을 꺼낸다")
-  void validTokenReturnsSubjectAndEmail() {
+  @DisplayName("올바른 ID 토큰이면 소셜 고유 ID(sub)를 꺼낸다")
+  void validTokenReturnsSubject() {
     SocialUserInfo info = verifier.verify(SocialProvider.KAKAO, kakaoToken(socialKey, c -> {}));
 
     assertThat(info.providerUserId()).isEqualTo("kakao-user-1");
-    assertThat(info.email()).isEqualTo("user@example.com");
   }
 
   @Test
-  @DisplayName("이메일이 없는 토큰도 통과하고 email은 null")
-  void emailIsOptional() {
-    String token = kakaoToken(socialKey, c -> c.claims(claims -> claims.remove("email")));
+  @DisplayName("ID 토큰에 email 클레임이 있어도 무시하고 소셜 고유 ID(sub)만 꺼낸다")
+  void emailClaimIsIgnored() {
+    String token = kakaoToken(socialKey, c -> c.claim("email", "user@example.com"));
 
-    assertThat(verifier.verify(SocialProvider.KAKAO, token).email()).isNull();
+    SocialUserInfo info = verifier.verify(SocialProvider.KAKAO, token);
+
+    assertThat(info).isEqualTo(new SocialUserInfo("kakao-user-1"));
   }
 
   @Test
@@ -206,14 +206,6 @@ class OidcTokenVerifierTest {
     assertRejected(SocialProvider.KAKAO, unsigned);
     assertRejected(SocialProvider.KAKAO, null);
     assertRejected(SocialProvider.KAKAO, " ");
-  }
-
-  @Test
-  @DisplayName("이메일이 빈 문자열이면 null로 바꾼다")
-  void blankEmailBecomesNull() {
-    String token = kakaoToken(socialKey, c -> c.claim("email", ""));
-
-    assertThat(verifier.verify(SocialProvider.KAKAO, token).email()).isNull();
   }
 
   @Test

@@ -131,7 +131,7 @@ class SecurityTest {
   @DisplayName("로그인은 토큰 없이, 잘못된 토큰을 함께 보내도 부를 수 있다")
   void loginIsPublic() throws Exception {
     given(oidcTokenVerifier.verify(SocialProvider.KAKAO, "social-id-token"))
-        .willReturn(new SocialUserInfo("security-test-kakao-1", null));
+        .willReturn(new SocialUserInfo("security-test-kakao-1"));
 
     mockMvc
         .perform(
@@ -151,7 +151,7 @@ class SecurityTest {
   @DisplayName("같은 소셜 계정으로 다시 로그인하면 같은 회원이고, 발급한 토큰으로 API를 부를 수 있다")
   void secondLoginReturnsSameUser() throws Exception {
     given(oidcTokenVerifier.verify(SocialProvider.GOOGLE, "google-id-token"))
-        .willReturn(new SocialUserInfo("security-test-google-1", "user@example.com"));
+        .willReturn(new SocialUserInfo("security-test-google-1"));
 
     Number firstId = JsonPath.read(login("google", "google-id-token"), "$.data.user.id");
     String second = login("google", "google-id-token");
@@ -189,15 +189,15 @@ class SecurityTest {
   }
 
   @Test
-  @DisplayName("같은 이메일이어도 소셜이 다르면 다른 회원으로 가입한다")
-  void sameEmailWithDifferentProviderIsAnotherUser() throws Exception {
-    given(oidcTokenVerifier.verify(SocialProvider.KAKAO, "kakao-same-email"))
-        .willReturn(new SocialUserInfo("security-test-kakao-same-email", "same@example.com"));
-    given(oidcTokenVerifier.verify(SocialProvider.GOOGLE, "google-same-email"))
-        .willReturn(new SocialUserInfo("security-test-google-same-email", "same@example.com"));
+  @DisplayName("같은 사람이어도 소셜이 다르면 다른 회원으로 가입한다")
+  void differentProviderIsAnotherUser() throws Exception {
+    given(oidcTokenVerifier.verify(SocialProvider.KAKAO, "kakao-same-person"))
+        .willReturn(new SocialUserInfo("security-test-same-person"));
+    given(oidcTokenVerifier.verify(SocialProvider.GOOGLE, "google-same-person"))
+        .willReturn(new SocialUserInfo("security-test-same-person"));
 
-    Number kakaoUserId = JsonPath.read(login("kakao", "kakao-same-email"), "$.data.user.id");
-    Number googleUserId = JsonPath.read(login("google", "google-same-email"), "$.data.user.id");
+    Number kakaoUserId = JsonPath.read(login("kakao", "kakao-same-person"), "$.data.user.id");
+    Number googleUserId = JsonPath.read(login("google", "google-same-person"), "$.data.user.id");
 
     assertThat(googleUserId.longValue()).isNotEqualTo(kakaoUserId.longValue());
   }
