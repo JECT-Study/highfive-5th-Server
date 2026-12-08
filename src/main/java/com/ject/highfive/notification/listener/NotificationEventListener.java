@@ -2,12 +2,20 @@ package com.ject.highfive.notification.listener;
 
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.service.BandLeaderDelegatedEvent;
+import com.ject.highfive.booking.service.BookingCanceledEvent;
+import com.ject.highfive.feed.service.FeedCommentCreatedEvent;
+import com.ject.highfive.feed.service.FeedNoticePostedEvent;
 import com.ject.highfive.notification.config.NotificationAsyncConfig;
 import com.ject.highfive.notification.entity.NotificationTargetType;
 import com.ject.highfive.notification.entity.NotificationType;
 import com.ject.highfive.notification.service.NotificationCommand;
+import com.ject.highfive.notification.service.NotificationCommandFactory;
 import com.ject.highfive.notification.service.NotificationDispatcher;
+import com.ject.highfive.schedule.service.ScheduleCreatedEvent;
+import com.ject.highfive.ticket.service.AccountOwnerChangedEvent;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -25,6 +33,7 @@ public class NotificationEventListener {
 
   private final NotificationDispatcher notificationDispatcher;
   private final BandRepository bandRepository;
+  private final NotificationCommandFactory commandFactory;
 
   // 새 대표자에게 "{밴드명} 대표자 권한을 위임받았어요". 누르면 밴드 화면으로 간다
   @Async(NotificationAsyncConfig.EXECUTOR)
@@ -49,6 +58,45 @@ public class NotificationEventListener {
           event.bandId(),
           event.newLeaderUserId(),
           e);
+    }
+  }
+
+  @Async(NotificationAsyncConfig.EXECUTOR)
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onAccountOwnerChanged(AccountOwnerChangedEvent event) {
+    send(event, () -> commandFactory.accountOwnerAssigned(event));
+  }
+
+  @Async(NotificationAsyncConfig.EXECUTOR)
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onNoticePosted(FeedNoticePostedEvent event) {
+    send(event, () -> commandFactory.noticePosted(event));
+  }
+
+  @Async(NotificationAsyncConfig.EXECUTOR)
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onCommentCreated(FeedCommentCreatedEvent event) {
+    send(event, () -> commandFactory.commentPosted(event));
+  }
+
+  @Async(NotificationAsyncConfig.EXECUTOR)
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onScheduleCreated(ScheduleCreatedEvent event) {
+    send(event, () -> commandFactory.scheduleCreated(event));
+  }
+
+  @Async(NotificationAsyncConfig.EXECUTOR)
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onBookingCanceled(BookingCanceledEvent event) {
+    send(event, () -> commandFactory.bookingCanceled(event));
+  }
+
+  // 이벤트 값은 id·상태·공개 범위·글 제목뿐이라 로그에 남겨도 된다(관객 이름·전화번호 없음)
+  private void send(Object event, Supplier<Optional<NotificationCommand>> command) {
+    try {
+      command.get().ifPresent(notificationDispatcher::dispatch);
+    } catch (RuntimeException e) {
+      log.error("알림을 보내지 못했습니다. event={}", event, e);
     }
   }
 }

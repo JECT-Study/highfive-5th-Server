@@ -152,7 +152,8 @@ public class AccountOwnerReader {
         bandNamesByUser.get(user.getId()).stream().filter(name -> !name.equals(bandName)).toList());
   }
 
-  private Long hostLeaderUserId(Long hostBandId) {
+  // 주최 대표자. 대표자가 없으면 null (알림 받는 사람에도 쓴다)
+  public Long hostLeaderUserId(Long hostBandId) {
     return bandMemberRepository.findMembersWithUser(hostBandId, BandMemberStatus.ACTIVE).stream()
         .filter(BandMember::isActiveLeader)
         .map(member -> member.getUser().getId())

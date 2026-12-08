@@ -93,6 +93,15 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
   // 회원 탈퇴: 대표자 외에 남은 팀원이 있는지 보려고 센다
   long countByBandIdAndStatus(Long bandId, BandMemberStatus status);
 
+  // 알림 받는 사람: 여러 밴드의 현재 멤버 id. 삭제된 밴드는 뺀다. 두 밴드에 속한 사람은 한 번만
+  @Query(
+      "select distinct m.user.id from BandMember m"
+          + " where m.band.id in :bandIds and m.status = :status and m.band.status = :bandStatus")
+  Set<Long> findUserIdsByBandIdIn(
+      @Param("bandIds") Collection<Long> bandIds,
+      @Param("status") BandMemberStatus status,
+      @Param("bandStatus") BandStatus bandStatus);
+
   // 여러 밴드의 팀원 수를 한 번에 센다. 팀원이 없는 밴드는 결과에 없다
   @Query(
       "select m.band.id as bandId, count(m) as memberCount from BandMember m"

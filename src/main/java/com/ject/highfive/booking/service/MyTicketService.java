@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +36,7 @@ public class MyTicketService {
   private final ConcertSnapshotMapper concertSnapshotMapper;
   private final PasswordEncoder passwordEncoder;
   private final Clock clock;
+  private final ApplicationEventPublisher eventPublisher;
 
   public MyTicketResponse get(String slug, MyTicketRequest request) {
     TicketPage page =
@@ -82,7 +84,8 @@ public class MyTicketService {
 
     // 상태가 취소가 되면 QR은 응답에서 빠지고, 남은 수량은 취소 제외 합이라 자동으로 돌아온다
     booking.cancel(now);
-    // TODO: 주최 대표자와 계좌 주인에게 푸시 알림. 알림 인프라가 생기면 연결 (JECT-114)
+    eventPublisher.publishEvent(
+        new BookingCanceledEvent(booking.getId(), page.getId(), booking.getCancelState()));
     log.info("티켓 취소: bookingId={}, cancelState={}", booking.getId(), booking.getCancelState());
     return MyTicketResponse.of(
         booking, page, concertSnapshotMapper.read(page.getConcertSnapshot()), tickets, now);

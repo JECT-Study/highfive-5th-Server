@@ -33,6 +33,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -49,6 +50,7 @@ class FeedCommentServiceTest {
   @Mock FeedAccessChecker accessChecker;
   @Mock FeedCommentRepository commentRepository;
   @Mock UserRepository userRepository;
+  @Mock ApplicationEventPublisher eventPublisher;
   @InjectMocks FeedCommentService service;
 
   private FeedPost feed() {
@@ -162,6 +164,9 @@ class FeedCommentServiceTest {
     assertThat(captor.getValue().getPostId()).isEqualTo(FEED_ID);
     assertThat(captor.getValue().getAuthorUserId()).isEqualTo(ME);
     assertThat(captor.getValue().getBody()).isEqualTo("확인했습니다!");
+    verify(eventPublisher)
+        .publishEvent(
+            new FeedCommentCreatedEvent(12L, FEED_ID, 7L, ME, FeedVisibility.ALL, Set.of(3L)));
   }
 
   @Test
@@ -173,6 +178,7 @@ class FeedCommentServiceTest {
     assertThatThrownBy(() -> service.create(FEED_ID, ME, new FeedCommentCreateRequest("본문")))
         .isInstanceOf(BusinessException.class);
     verify(commentRepository, never()).save(any());
+    verify(eventPublisher, never()).publishEvent(any());
   }
 
   // ---- 삭제 ----
