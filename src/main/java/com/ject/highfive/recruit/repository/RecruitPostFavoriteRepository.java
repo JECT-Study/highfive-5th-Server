@@ -54,4 +54,9 @@ public interface RecruitPostFavoriteRepository extends JpaRepository<RecruitPost
           "select count(f) from RecruitPostFavorite f join f.recruitPost p join p.concert c"
               + " where f.userId = :userId and p.deletedAt is null and c.deletedAt is null")
   Page<RecruitPostFavorite> findMyFavorites(@Param("userId") Long userId, Pageable pageable);
+
+  // 회원 탈퇴: 탈퇴한 회원의 모집 공고 찜을 한 문장으로 모두 삭제한다
+  @Modifying(flushAutomatically = true)
+  @Query("delete from RecruitPostFavorite f where f.userId = :userId")
+  void deleteAllByUserId(@Param("userId") Long userId);
 }
