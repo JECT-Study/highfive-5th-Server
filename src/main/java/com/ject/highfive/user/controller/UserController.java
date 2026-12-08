@@ -3,12 +3,15 @@ package com.ject.highfive.user.controller;
 import com.ject.highfive.global.common.response.ApiResponse;
 import com.ject.highfive.user.dto.MyInfoResponse;
 import com.ject.highfive.user.dto.NicknameAvailabilityResponse;
+import com.ject.highfive.user.dto.NotificationSettingRequest;
+import com.ject.highfive.user.dto.NotificationSettingResponse;
 import com.ject.highfive.user.dto.ProfileUpdateRequest;
 import com.ject.highfive.user.dto.ProfileUpdateResponse;
 import com.ject.highfive.user.dto.TermAgreementRequest;
 import com.ject.highfive.user.dto.TermAgreementResponse;
 import com.ject.highfive.user.dto.WithdrawalCheckResponse;
 import com.ject.highfive.user.service.TermService;
+import com.ject.highfive.user.service.UserNotificationSettingService;
 import com.ject.highfive.user.service.UserProfileService;
 import com.ject.highfive.user.service.UserWithdrawalService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,7 +30,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "사용자", description = "내 정보·약관 동의·개인 프로필·회원 탈퇴")
+@Tag(name = "사용자", description = "내 정보·약관 동의·개인 프로필·푸시 알림 설정·회원 탈퇴")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/users")
@@ -36,6 +39,7 @@ public class UserController {
   private final UserProfileService userProfileService;
   private final TermService termService;
   private final UserWithdrawalService userWithdrawalService;
+  private final UserNotificationSettingService userNotificationSettingService;
 
   @Operation(
       summary = "내 정보 조회",
@@ -89,6 +93,34 @@ public class UserController {
   public ApiResponse<ProfileUpdateResponse> updateProfile(
       @AuthenticationPrincipal Long userId, @RequestBody @Valid ProfileUpdateRequest request) {
     return ApiResponse.success(userProfileService.updateProfile(userId, request));
+  }
+
+  @Operation(
+      summary = "푸시 알림 설정 조회",
+      description =
+          "계정 설정의 푸시 알림 항목별 설정 4개를 돌려준다. 가입하면 모두 true.\n\n"
+              + "chatEnabled(채팅 메시지·문의), inviteEnabled(초대와 합류·대표자 위임·계좌 주인 지정), "
+              + "concertEnabled(공연 소식), ticketEnabled(티켓 취소·환불). "
+              + "\"푸시 알림 받기\"는 서버에 따로 없고, 앱이 4개가 모두 false인지로 보여 준다.\n\n"
+              + "에러: AUTH_004(탈퇴했거나 없는 회원)")
+  @GetMapping("/me/notification-settings")
+  public ApiResponse<NotificationSettingResponse> getNotificationSettings(
+      @AuthenticationPrincipal Long userId) {
+    return ApiResponse.success(userNotificationSettingService.get(userId));
+  }
+
+  @Operation(
+      summary = "푸시 알림 설정 저장",
+      description =
+          "푸시 알림 항목별 설정 4개를 한 번에 저장하고 저장된 값을 돌려준다. "
+              + "\"푸시 알림 받기\"를 끄면 앱이 4개를 모두 false로 보낸다. "
+              + "설정은 푸시 발송만 막고, 알림 페이지에는 그대로 쌓인다.\n\n"
+              + "에러: COMMON_004(4개 중 빠진 값), AUTH_004(탈퇴했거나 없는 회원)")
+  @PutMapping("/me/notification-settings")
+  public ApiResponse<NotificationSettingResponse> updateNotificationSettings(
+      @AuthenticationPrincipal Long userId,
+      @RequestBody @Valid NotificationSettingRequest request) {
+    return ApiResponse.success(userNotificationSettingService.update(userId, request));
   }
 
   @Operation(

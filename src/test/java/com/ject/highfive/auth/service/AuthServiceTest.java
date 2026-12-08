@@ -27,6 +27,7 @@ import java.util.Base64;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -44,8 +45,9 @@ class AuthServiceTest {
   private final JwtTokenProvider jwtTokenProvider =
       new JwtTokenProvider(PROPERTIES, Clock.systemUTC());
   private final RefreshTokenRepository refreshTokenRepository = mock(RefreshTokenRepository.class);
+  private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
   private final AuthService authService =
-      new AuthService(jwtTokenProvider, PROPERTIES, refreshTokenRepository);
+      new AuthService(jwtTokenProvider, PROPERTIES, refreshTokenRepository, eventPublisher);
 
   private static void assertRefreshRejected(Runnable action, AuthErrorCode expected) {
     assertThatThrownBy(action::run)
@@ -165,10 +167,11 @@ class AuthServiceTest {
   }
 
   @Test
-  @DisplayName("로그아웃하면 저장된 리프레시 토큰을 지운다")
+  @DisplayName("로그아웃하면 저장된 리프레시 토큰을 지우고 기기 토큰 삭제를 알린다")
   void logoutDeletesRefreshToken() {
     authService.logout(7L);
 
     verify(refreshTokenRepository).deleteByUserId(7L);
+    verify(eventPublisher).publishEvent(new UserLoggedOutEvent(7L));
   }
 }

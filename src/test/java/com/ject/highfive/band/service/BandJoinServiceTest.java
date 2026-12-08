@@ -17,6 +17,7 @@ import com.ject.highfive.band.entity.BandMemberStatus;
 import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.exception.BandErrorCode;
+import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.code.entity.CareerLevel;
@@ -44,11 +45,13 @@ class BandJoinServiceTest {
 
   private final BandRepository bandRepository = mock(BandRepository.class);
   private final BandMemberRepository bandMemberRepository = mock(BandMemberRepository.class);
+  private final BandGenreRepository bandGenreRepository = mock(BandGenreRepository.class);
   private final UserRepository userRepository = mock(UserRepository.class);
   private final BandJoinService service =
       new BandJoinService(
           bandRepository,
           bandMemberRepository,
+          bandGenreRepository,
           userRepository,
           Clock.fixed(NOW.atZone(ClockConfig.SERVER_ZONE).toInstant(), ClockConfig.SERVER_ZONE));
 
@@ -158,5 +161,30 @@ class BandJoinServiceTest {
         .isInstanceOf(BusinessException.class)
         .extracting(e -> ((BusinessException) e).getErrorCode())
         .isEqualTo(BandErrorCode.INVITE_CODE_NOT_FOUND);
+  }
+
+  @Test
+  @DisplayName("합류 전 확인 조회는 락이나 저장 없이 밴드 정보만 읽는다")
+  void previewReadsWithoutLockOrWrite() {
+    User leader = User.signUp();
+    leader.updateProfile("리더", null);
+    given(bandRepository.findByInviteCodeAndStatus("K7QX", BandStatus.ACTIVE))
+        .willReturn(Optional.of(band));
+    given(
+            bandMemberRepository.existsByBandIdAndUserIdAndStatus(
+                BAND_ID, USER_ID, BandMemberStatus.ACTIVE))
+        .willReturn(false);
+    given(
+            bandMemberRepository.findByBandIdAndRoleAndStatusWithUser(
+                BAND_ID, BandRole.LEADER, BandMemberStatus.ACTIVE))
+        .willReturn(Optional.of(BandMember.leader(band, leader, NOW)));
+    given(bandGenreRepository.findAllByBandIdOrderByIdAsc(BAND_ID)).willReturn(java.util.List.of());
+
+    var response = service.preview(USER_ID, " k7qx ");
+
+    assertThat(response.bandId()).isEqualTo(BAND_ID);
+    assertThat(response.leaderNickname()).isEqualTo("리더");
+    verify(bandRepository, never()).findForUpdateByInviteCode(any(), any());
+    verify(bandMemberRepository, never()).saveAndFlush(any());
   }
 }
