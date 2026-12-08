@@ -455,6 +455,68 @@ class BandRepositoryTest {
         .isFalse();
   }
 
+  @Test
+  @DisplayName("살아 있는 밴드의 ACTIVE 멤버만 참이고, 나간 팀원·삭제된 밴드·남의 밴드는 거짓이다")
+  void existsActiveMemberQuery() {
+    User member = userRepository.saveAndFlush(User.signUp());
+    User leftMember = userRepository.saveAndFlush(User.signUp());
+    User deletedMember = userRepository.saveAndFlush(User.signUp());
+    Band alive = bandRepository.saveAndFlush(BandFixture.band());
+    Band deleted = bandRepository.saveAndFlush(BandFixture.band());
+    LocalDateTime now = LocalDateTime.now();
+    bandMemberRepository.saveAndFlush(BandMember.member(alive, member, now));
+    bandMemberRepository.saveAndFlush(BandMember.member(alive, leftMember, now));
+    bandMemberRepository.saveAndFlush(BandMember.member(deleted, deletedMember, now));
+    nativeUpdate("update band_members set status = 'LEFT' where user_id = :id", leftMember.getId());
+    nativeUpdate("update bands set status = 'DELETED' where id = :id", deleted.getId());
+
+    assertThat(isActiveMember(member, alive)).isTrue();
+    assertThat(isActiveMember(leftMember, alive)).isFalse();
+    assertThat(isActiveMember(deletedMember, deleted)).isFalse();
+    assertThat(isActiveMember(member, deleted)).isFalse();
+  }
+
+  private boolean isActiveMember(User user, Band band) {
+    return bandMemberRepository.existsByBandIdAndUserIdAndStatusAndBandStatus(
+        band.getId(), user.getId(), BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
+  }
+
+  @Test
+  @DisplayName("내가 대표자인 밴드 id는 후보 중 ACTIVE 밴드의 ACTIVE LEADER인 것만 돌려준다")
+  void findLeaderBandIdsQuery() {
+    User me = userRepository.saveAndFlush(User.signUp());
+    User other = userRepository.saveAndFlush(User.signUp());
+    Band mine = bandRepository.saveAndFlush(BandFixture.band());
+    Band asMember = bandRepository.saveAndFlush(BandFixture.band());
+    Band left = bandRepository.saveAndFlush(BandFixture.band());
+    Band deleted = bandRepository.saveAndFlush(BandFixture.band());
+    Band othersBand = bandRepository.saveAndFlush(BandFixture.band());
+    Band notCandidate = bandRepository.saveAndFlush(BandFixture.band());
+    LocalDateTime now = LocalDateTime.now();
+    bandMemberRepository.saveAndFlush(BandMember.leader(mine, me, now));
+    bandMemberRepository.saveAndFlush(BandMember.member(asMember, me, now));
+    bandMemberRepository.saveAndFlush(BandMember.leader(left, me, now));
+    bandMemberRepository.saveAndFlush(BandMember.leader(deleted, me, now));
+    bandMemberRepository.saveAndFlush(BandMember.leader(othersBand, other, now));
+    bandMemberRepository.saveAndFlush(BandMember.leader(notCandidate, me, now));
+    nativeUpdate("update band_members set status = 'LEFT' where band_id = :id", left.getId());
+    nativeUpdate("update bands set status = 'DELETED' where id = :id", deleted.getId());
+
+    assertThat(
+            bandMemberRepository.findLeaderBandIds(
+                me.getId(),
+                List.of(
+                    mine.getId(),
+                    asMember.getId(),
+                    left.getId(),
+                    deleted.getId(),
+                    othersBand.getId()),
+                BandRole.LEADER,
+                BandMemberStatus.ACTIVE,
+                BandStatus.ACTIVE))
+        .containsExactly(mine.getId());
+  }
+
   private boolean isLeader(User user, Band band) {
     return bandMemberRepository.existsByUserIdAndBandIdAndRoleAndStatusAndBandStatus(
         user.getId(), band.getId(), BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE);

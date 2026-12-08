@@ -121,15 +121,15 @@ class RecruitPostQueryServiceQueryCountTest {
   }
 
   @Test
-  @DisplayName("공고 2개를 읽을 때와 8개를 읽을 때 쿼리 수가 같고 5번이다")
+  @DisplayName("공고 2개를 읽을 때와 8개를 읽을 때 쿼리 수가 같고 6번이다")
   void statementCountDoesNotGrowWithPageSize() {
     savePosts(10);
 
     long small = statementsFor(2);
     long large = statementsFor(8);
 
-    // 공고+공연, 개수, 장르, 합류 팀 수, 찜 (결과가 size만큼 차서 개수 쿼리도 나간다)
-    assertThat(small).isEqualTo(5);
+    // 공고+공연, 개수, 장르, 합류 팀 수, 찜, 내가 대표자인 밴드 (결과가 size만큼 차서 개수 쿼리도 나간다)
+    assertThat(small).isEqualTo(6);
     assertThat(large).isEqualTo(small);
   }
 
@@ -156,16 +156,35 @@ class RecruitPostQueryServiceQueryCountTest {
   }
 
   @Test
-  @DisplayName("내 찜 목록은 공고 2개를 읽을 때와 8개를 읽을 때 쿼리 수가 같고 4번이다")
+  @DisplayName("내 찜 목록은 공고 2개를 읽을 때와 8개를 읽을 때 쿼리 수가 같고 5번이다")
   void favoriteStatementCountDoesNotGrowWithPageSize() {
     savePosts(10);
 
     long small = favoriteStatementsFor(2);
     long large = favoriteStatementsFor(8);
 
-    // 찜+공고+공연, 개수, 장르, 합류 팀 수 (결과가 size만큼 차서 개수 쿼리도 나간다)
-    assertThat(small).isEqualTo(4);
+    // 찜+공고+공연, 개수, 장르, 합류 팀 수, 내가 대표자인 밴드 (결과가 size만큼 차서 개수 쿼리도 나간다)
+    assertThat(small).isEqualTo(5);
     assertThat(large).isEqualTo(small);
+  }
+
+  @Test
+  @DisplayName("상세는 로그인한 비멤버 기준 쿼리 11번이다: 주최 대표자·팀원 확인 2번 포함 (JECT-302)")
+  void detailStatementCount() {
+    savePosts(1);
+    Long postId = recruitPostRepository.findAll().get(0).getId();
+    Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    boolean previouslyEnabled = statistics.isStatisticsEnabled();
+    statistics.setStatisticsEnabled(true);
+    statistics.clear();
+    try {
+      queryService.getDetail(postId, USER_ID);
+      // 공고+공연, 팀 유형, 공연 장르, 참여 팀, 밴드, 밴드 장르, 팀원 수, 셋리스트, 찜,
+      // 주최 대표자 확인, 주최 팀원 확인
+      assertThat(statistics.getPrepareStatementCount()).isEqualTo(11);
+    } finally {
+      statistics.setStatisticsEnabled(previouslyEnabled);
+    }
   }
 
   // 같은 컨테이너의 다른 테스트가 만든 밴드와 섞이지 않게 이름 검색어로 이 테스트의 밴드만 찾는다

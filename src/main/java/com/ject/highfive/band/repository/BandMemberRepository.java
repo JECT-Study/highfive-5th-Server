@@ -75,6 +75,29 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
       @Param("status") BandMemberStatus status,
       @Param("bandStatus") BandStatus bandStatus);
 
+  // 살아 있는 밴드에 현재 소속(ACTIVE)인지. 공고 상세의 canInquire가 주최 밴드 팀원을 가린다 (JECT-302)
+  @Query(
+      "select count(m) > 0 from BandMember m"
+          + " where m.user.id = :userId and m.band.id = :bandId"
+          + " and m.status = :status and m.band.status = :bandStatus")
+  boolean existsByBandIdAndUserIdAndStatusAndBandStatus(
+      @Param("bandId") Long bandId,
+      @Param("userId") Long userId,
+      @Param("status") BandMemberStatus status,
+      @Param("bandStatus") BandStatus bandStatus);
+
+  // 내가 현재 대표자인 살아 있는 밴드 id. 공고 목록의 isMine을 페이지당 한 번에 판정한다 (JECT-302)
+  @Query(
+      "select m.band.id from BandMember m"
+          + " where m.user.id = :userId and m.band.id in :bandIds and m.role = :role"
+          + " and m.status = :status and m.band.status = :bandStatus")
+  Set<Long> findLeaderBandIds(
+      @Param("userId") Long userId,
+      @Param("bandIds") Collection<Long> bandIds,
+      @Param("role") BandRole role,
+      @Param("status") BandMemberStatus status,
+      @Param("bandStatus") BandStatus bandStatus);
+
   // 채팅 입력·수락 권한 (JECT-82): 살아 있는 밴드의 현재(ACTIVE) 대표자인지
   boolean existsByBandIdAndUserIdAndRoleAndStatusAndBandStatus(
       Long bandId, Long userId, BandRole role, BandMemberStatus status, BandStatus bandStatus);
