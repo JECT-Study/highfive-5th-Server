@@ -1,6 +1,7 @@
 package com.ject.highfive.user.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -418,5 +419,34 @@ class UserWithdrawalApiTest {
 
     assertThat(userRepository.findById(pending.getId()).orElseThrow().getStatus())
         .isEqualTo(UserStatus.WITHDRAWN);
+  }
+
+  @Test
+  @DisplayName("탈퇴 이벤트 발행 뒤 트랜잭션이 롤백되면 소속·찜 삭제가 원복되고 S3 프로필 사진 삭제는 실행되지 않는다")
+  void rollbackAfterEventRestoresDataAndSkipsS3Cleanup() throws Exception {
+    User leader = newUser();
+    User member = newUser();
+    Band band = bandWith(leader, member);
+    RecruitPost post =
+        recruitPostRepository.save(
+            RecruitPostFixture.recruitPost(concertHostedBy(band, FUTURE_DATE)));
+    recruitPostFavoriteRepository.save(
+        RecruitPostFavorite.builder().userId(member.getId()).recruitPost(post).build());
+    willThrow(new RuntimeException("redis failure"))
+        .given(refreshTokenRepository)
+        .deleteByUserId(member.getId());
+
+    withdraw(member)
+        .andExpect(status().isInternalServerError())
+        .andExpect(jsonPath("$.code").value("COMMON_005"));
+
+    assertThat(userRepository.findById(member.getId()).orElseThrow().getStatus())
+        .isEqualTo(UserStatus.ACTIVE);
+    assertThat(membershipOf(band, member)).isEqualTo(BandMemberStatus.ACTIVE);
+    assertThat(
+            recruitPostFavoriteRepository.findRecruitPostIdsByUserId(
+                member.getId(), List.of(post.getId())))
+        .containsExactly(post.getId());
+    verify(userProfileImageCleaner, never()).deleteAllOf(member.getId());
   }
 }

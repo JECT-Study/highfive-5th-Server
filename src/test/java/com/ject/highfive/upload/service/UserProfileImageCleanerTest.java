@@ -98,6 +98,26 @@ class UserProfileImageCleanerTest {
   }
 
   @Test
+  @DisplayName("isTruncated가 null이어도 예외 없이 조회된 파일을 삭제하고 종료한다")
+  void handlesNullIsTruncatedSafely() {
+    S3Client s3Client = mock(S3Client.class);
+    UserProfileImageCleaner cleaner =
+        new UserProfileImageCleaner(properties("highfive-bucket", "dev"), s3Client);
+    given(s3Client.listObjectsV2(any(ListObjectsV2Request.class)))
+        .willReturn(
+            ListObjectsV2Response.builder()
+                .contents(S3Object.builder().key("dev/users/profile/8/only.jpg").build())
+                .build());
+    given(s3Client.deleteObjects(any(DeleteObjectsRequest.class)))
+        .willReturn(DeleteObjectsResponse.builder().build());
+
+    assertThatCode(() -> cleaner.deleteAllOf(8L)).doesNotThrowAnyException();
+
+    verify(s3Client, times(1)).listObjectsV2(any(ListObjectsV2Request.class));
+    verify(s3Client, times(1)).deleteObjects(any(DeleteObjectsRequest.class));
+  }
+
+  @Test
   @DisplayName("지울 파일이 없으면 삭제 요청을 보내지 않는다")
   void doesNotCallDeleteWhenNoObjectsFound() {
     S3Client s3Client = mock(S3Client.class);

@@ -72,7 +72,8 @@ public class UserProfileImageCleaner {
                 deleted.errors().size());
           }
         }
-        continuationToken = listed.isTruncated() ? listed.nextContinuationToken() : null;
+        continuationToken =
+            Boolean.TRUE.equals(listed.isTruncated()) ? listed.nextContinuationToken() : null;
       } while (continuationToken != null);
     } catch (RuntimeException e) {
       log.warn("탈퇴 회원 프로필 사진을 S3에서 지우지 못했습니다. userId={}", userId, e);
