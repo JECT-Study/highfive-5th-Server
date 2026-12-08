@@ -10,6 +10,7 @@ import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.global.security.jwt.RefreshTokenClaims;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -19,6 +20,7 @@ public class AuthService {
   private final JwtTokenProvider jwtTokenProvider;
   private final JwtProperties jwtProperties;
   private final RefreshTokenRepository refreshTokenRepository;
+  private final ApplicationEventPublisher eventPublisher;
 
   // 로그인 성공 시 새 세션으로 토큰을 발급한다. 기존 리프레시 토큰을 덮어써 다른 기기는 로그아웃된다
   public TokenResponse issueTokens(Long userId) {
@@ -53,8 +55,10 @@ public class AuthService {
     };
   }
 
+  // 리프레시 토큰을 지우고, 이 기기로 푸시가 가지 않도록 기기 토큰 삭제를 알린다(알림 쪽 리스너)
   public void logout(Long userId) {
     refreshTokenRepository.deleteByUserId(userId);
+    eventPublisher.publishEvent(new UserLoggedOutEvent(userId));
   }
 
   private TokenResponse createTokens(Long userId, String sessionId) {
