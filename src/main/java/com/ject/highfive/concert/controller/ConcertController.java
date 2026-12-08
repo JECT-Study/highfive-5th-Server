@@ -57,8 +57,9 @@ public class ConcertController {
           "참여 팀 멤버가 합동공연 페이지에 들어올 때 부른다. 상단 정보, 내 밴드, 모집 현황 카드를 한 번에 준다. "
               + "라인업은 별도 API다.\n\n"
               + "에러: CONCERT_001(공연 없음), AUTH_005(참여 팀 멤버가 아님), COMMON_004(숫자가 아닌 공연 ID)\n\n"
-              + "**아직 채우지 않는 값: myPermissions는 항상 false(대표자 판정 JECT-248), "
-              + "recruitment.newInquiryCount는 항상 0(문의 채팅 확정 전)**")
+              + "myPermissions: isHostLeader는 주최 밴드의 대표자인지, isTeamLeader는 myBandIds 중 한 곳이라도 "
+              + "대표자인지다(어느 밴드인지는 주지 않는다). 주최 대표자는 둘 다 true이고, 공연이 끝나도 역할대로 준다.\n\n"
+              + "**아직 채우지 않는 값: recruitment.newInquiryCount는 항상 0(문의 채팅 확정 전)**")
   @GetMapping("/{concertId}")
   public ApiResponse<ConcertDetailResponse> get(
       @Parameter(description = "공연 ID") @PathVariable Long concertId,

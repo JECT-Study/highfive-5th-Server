@@ -60,8 +60,14 @@ public class ConcertQueryService {
         (int)
             concertTeamRepository.countByConcertIdAndStatusAndBandIdNot(
                 concertId, ConcertTeamStatus.JOINED, concert.getHostBandId());
+    // 주최 밴드도 참여 팀이라 주최 대표자는 isTeamLeader도 true다. 공연이 끝나도 역할대로 준다
+    ConcertDetailResponse.MyPermissions myPermissions =
+        new ConcertDetailResponse.MyPermissions(
+            concertPermissionChecker.isLeader(userId, concert.getHostBandId()),
+            myBandIds.stream()
+                .anyMatch(bandId -> concertPermissionChecker.isLeader(userId, bandId)));
     return ConcertDetailResponse.from(
-        concert, myBandIds, post, joinedTeamCount, LocalDate.now(clock));
+        concert, myBandIds, myPermissions, post, joinedTeamCount, LocalDate.now(clock));
   }
 
   // 쿼리는 정상 경로에서 8번 고정이다(공연 1, 멤버 확인 2, 팀 1, 밴드 1, 장르 1, 팀원 수 1, 곡 1).

@@ -38,6 +38,7 @@ public record ConcertDetailResponse(
   public static ConcertDetailResponse from(
       Concert concert,
       List<Long> myBandIds,
+      MyPermissions myPermissions,
       RecruitPost recruitPost,
       int joinedTeamCount,
       LocalDate today) {
@@ -58,8 +59,7 @@ public record ConcertDetailResponse(
         concert.getStatus(),
         concert.getHostBandId(),
         myBandIds,
-        // TODO: JECT-248 #58 머지 후 이 공연의 주최 대표자·내 팀 대표자인지 판정한다
-        new MyPermissions(false, false),
+        myPermissions,
         recruitPost == null
             ? null
             : Recruitment.from(recruitPost, concert.getRecruitTeamCount(), joinedTeamCount, today),
@@ -67,8 +67,11 @@ public record ConcertDetailResponse(
         concert.getUpdatedAt());
   }
 
-  @Schema(description = "대표자 판정이 없어 지금은 둘 다 항상 false")
-  public record MyPermissions(boolean isHostLeader, boolean isTeamLeader) {}
+  @Schema(description = "내 역할. 공연이 끝났는지와 상관없이 지금 밴드의 대표자인지만 본다")
+  public record MyPermissions(
+      @Schema(description = "주최 밴드의 대표자인가") boolean isHostLeader,
+      @Schema(description = "이 공연에 참여 중인 내 밴드 중 한 곳이라도 대표자인가. 주최 대표자도 true")
+          boolean isTeamLeader) {}
 
   public record Recruitment(
       Long recruitPostId,
