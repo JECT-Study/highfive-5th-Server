@@ -166,7 +166,7 @@ class FeedCommentServiceTest {
     assertThat(captor.getValue().getBody()).isEqualTo("확인했습니다!");
     verify(eventPublisher)
         .publishEvent(
-            new FeedCommentCreatedEvent(12L, FEED_ID, 7L, ME, FeedVisibility.ALL, Set.of(3L)));
+            new FeedCommentCreatedEvent(12L, FEED_ID, 7L, ME, FeedVisibility.ALL, Set.of()));
   }
 
   @Test

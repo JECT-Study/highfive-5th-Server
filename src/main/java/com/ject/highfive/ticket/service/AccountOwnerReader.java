@@ -45,11 +45,17 @@ public class AccountOwnerReader {
 
   // 지금 유효한 계좌 주인. 주최 밴드에 대표자가 없으면 null
   public Long resolveOwnerUserId(TicketPage page, Long hostBandId) {
-    Long stored = page.getAccountOwnerUserId();
-    if (!concertPermissionChecker.participantBandIds(page.getConcertId(), stored).isEmpty()) {
-      return stored;
+    if (isStoredOwnerValid(page)) {
+      return page.getAccountOwnerUserId();
     }
     return hostLeaderUserId(hostBandId);
+  }
+
+  // 저장된 계좌 주인이 지금도 참여 팀 멤버인지. 아니면 주최 대표자가 계좌 주인이다
+  public boolean isStoredOwnerValid(TicketPage page) {
+    return !concertPermissionChecker
+        .participantBandIds(page.getConcertId(), page.getAccountOwnerUserId())
+        .isEmpty();
   }
 
   // 상단 바: 이름과 소속 밴드 (#44). 계좌 주인이 없으면 null

@@ -1,6 +1,9 @@
 package com.ject.highfive.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandMember;
@@ -15,9 +18,12 @@ import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.service.FeedCommentCreatedEvent;
 import com.ject.highfive.feed.service.FeedNoticePostedEvent;
+import com.ject.highfive.notification.entity.DevicePlatform;
+import com.ject.highfive.notification.entity.DeviceToken;
 import com.ject.highfive.notification.entity.Notification;
 import com.ject.highfive.notification.entity.NotificationTargetType;
 import com.ject.highfive.notification.entity.NotificationType;
+import com.ject.highfive.notification.repository.DeviceTokenRepository;
 import com.ject.highfive.notification.repository.NotificationRepository;
 import com.ject.highfive.schedule.service.ScheduleCreatedEvent;
 import com.ject.highfive.support.BandFixture;
@@ -31,6 +37,7 @@ import com.ject.highfive.user.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,6 +71,7 @@ class NotificationTriggerTest {
   @Autowired ConcertTeamRepository concertTeamRepository;
   @Autowired TicketPageRepository ticketPageRepository;
   @Autowired NotificationRepository notificationRepository;
+  @Autowired DeviceTokenRepository deviceTokenRepository;
   @MockitoBean PushSender pushSender;
 
   User hostLeader;
@@ -148,6 +156,25 @@ class NotificationTriggerTest {
   }
 
   @Test
+  @DisplayName("두 참여 팀에 모두 속한 사람도 공지 알림은 한 건만 받는다")
+  void memberOfTwoTeamsGetsOneNotice() {
+    User both = newUser();
+    bandMemberRepository.save(BandMember.member(hostBand, both, JOINED_AT));
+    bandMemberRepository.save(BandMember.member(guestBand, both, JOINED_AT));
+
+    publish(
+        new FeedNoticePostedEvent(
+            concert.getId(),
+            1L,
+            hostLeader.getId(),
+            "공지",
+            FeedVisibility.ALL,
+            Set.of(hostBand.getId())));
+
+    assertThat(notificationsOf(both)).hasSize(1);
+  }
+
+  @Test
   @DisplayName("팀 공개 일정은 고른 밴드의 멤버에게만, 등록한 사람은 빼고 보낸다")
   void scheduleToChosenBandOnly() {
     publish(
@@ -191,6 +218,13 @@ class NotificationTriggerTest {
   @Test
   @DisplayName("댓글이 달리면 글 작성자에게 댓글 단 사람 닉네임으로 보낸다. 내 글에 단 내 댓글은 보내지 않는다")
   void commentToPostAuthor() {
+    deviceTokenRepository.save(
+        DeviceToken.builder()
+            .userId(hostLeader.getId())
+            .platform(DevicePlatform.ANDROID)
+            .token("fcm-" + UUID.randomUUID())
+            .lastUsedAt(JOINED_AT)
+            .build());
     publish(
         new FeedCommentCreatedEvent(
             concert.getId(),
@@ -215,6 +249,25 @@ class NotificationTriggerTest {
         .isEqualTo(guestMember.getNickname() + "님이 내 글에 댓글을 남겼어요");
     assertThat(notifications.get(0).getBody()).isEqualTo(CONCERT_TITLE);
     assertThat(notificationsOf(guestMember)).isEmpty();
+    // 기기 토큰이 있어도 댓글 알림은 푸시하지 않는다
+    verify(pushSender, never()).send(any());
+  }
+
+  @Test
+  @DisplayName("댓글 단 사람의 닉네임이 없으면 \"멤버\"로 표시한다")
+  void commenterWithoutNicknameShownAsMember() {
+    User noNickname = userRepository.save(User.signUp());
+
+    publish(
+        new FeedCommentCreatedEvent(
+            concert.getId(),
+            1L,
+            hostLeader.getId(),
+            noNickname.getId(),
+            FeedVisibility.ALL,
+            Set.of()));
+
+    assertThat(notificationsOf(hostLeader).get(0).getTitle()).isEqualTo("멤버님이 내 글에 댓글을 남겼어요");
   }
 
   @Test

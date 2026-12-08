@@ -6,6 +6,7 @@ import com.ject.highfive.feed.dto.FeedCommentCreateResponse;
 import com.ject.highfive.feed.dto.FeedCommentResponse;
 import com.ject.highfive.feed.entity.FeedComment;
 import com.ject.highfive.feed.entity.FeedPost;
+import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.repository.FeedCommentRepository;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.AuthErrorCode;
@@ -13,6 +14,7 @@ import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -60,7 +62,8 @@ public class FeedCommentService {
             feed.getAuthorUserId(),
             userId,
             feed.getVisibility(),
-            feed.getBandIds()));
+            // 전체 공개 글은 받는 사람을 고를 때 공개 밴드를 보지 않으므로 읽지 않는다(지연 로딩 SELECT 절약)
+            feed.getVisibility() == FeedVisibility.TEAM ? feed.getBandIds() : Set.of()));
     return FeedCommentCreateResponse.from(comment);
   }
 

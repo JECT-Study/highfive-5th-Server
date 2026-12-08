@@ -54,11 +54,14 @@ class NotificationRecipientFinder {
     return visibility != FeedVisibility.TEAM || !Collections.disjoint(myBandIds, bandIds);
   }
 
-  // 티켓 관리자: 주최 대표자와 지금 유효한 계좌 주인. 같은 사람이면 한 명
+  // 티켓 관리자: 주최 대표자와 지금 유효한 계좌 주인. 같은 사람이면 한 명.
+  // 저장된 계좌 주인이 유효하지 않으면 계좌 주인은 주최 대표자이므로 주최 대표자만 남는다
   Set<Long> ticketManagers(TicketPage page, Long hostBandId) {
     Set<Long> managers = new LinkedHashSet<>();
     managers.add(accountOwnerReader.hostLeaderUserId(hostBandId));
-    managers.add(accountOwnerReader.resolveOwnerUserId(page, hostBandId));
+    if (accountOwnerReader.isStoredOwnerValid(page)) {
+      managers.add(page.getAccountOwnerUserId());
+    }
     managers.remove(null);
     return managers;
   }
