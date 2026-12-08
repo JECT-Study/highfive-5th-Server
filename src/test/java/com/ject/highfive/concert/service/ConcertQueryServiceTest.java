@@ -24,6 +24,7 @@ import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.entity.SetlistItem;
+import com.ject.highfive.concert.entity.SetlistSongType;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
@@ -244,7 +245,12 @@ class ConcertQueryServiceTest {
   }
 
   private SetlistItem song(Long teamId, String title, int order) {
-    return SetlistItem.builder().concertTeamId(teamId).songTitle(title).playOrder(order).build();
+    return SetlistItem.builder()
+        .concertTeamId(teamId)
+        .songType(SetlistSongType.ORIGINAL)
+        .songTitle(title)
+        .playOrder(order)
+        .build();
   }
 
   private void givenLineup(ConcertTeam... teams) {
