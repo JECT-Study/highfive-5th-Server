@@ -150,17 +150,86 @@ class ConcertQueryServiceTest {
   }
 
   @Test
-  @DisplayName("myBandIds는 오름차순이고 myPermissions는 둘 다 false다")
-  void myBandIdsSortedAndPermissionsFixed() {
+  @DisplayName("myBandIds는 오름차순이다")
+  void myBandIdsSorted() {
     givenConcert();
     givenParticipating(4L, 3L);
     givenNoPost();
 
-    ConcertDetailResponse response = service.getDetail(CONCERT_ID, USER_ID);
+    assertThat(service.getDetail(CONCERT_ID, USER_ID).myBandIds()).containsExactly(3L, 4L);
+  }
 
-    assertThat(response.myBandIds()).containsExactly(3L, 4L);
-    assertThat(response.myPermissions().isHostLeader()).isFalse();
-    assertThat(response.myPermissions().isTeamLeader()).isFalse();
+  @Test
+  @DisplayName("주최 밴드의 대표자는 isHostLeader와 isTeamLeader가 둘 다 true다")
+  void hostLeaderIsAlsoTeamLeader() {
+    givenConcert();
+    givenParticipating(HOST_BAND_ID);
+    givenNoPost();
+    given(concertPermissionChecker.isLeader(USER_ID, HOST_BAND_ID)).willReturn(true);
+
+    ConcertDetailResponse.MyPermissions permissions =
+        service.getDetail(CONCERT_ID, USER_ID).myPermissions();
+
+    assertThat(permissions.isHostLeader()).isTrue();
+    assertThat(permissions.isTeamLeader()).isTrue();
+  }
+
+  @Test
+  @DisplayName("주최 밴드의 팀원은 둘 다 false다")
+  void hostMemberHasNoPermissions() {
+    givenConcert();
+    givenParticipating(HOST_BAND_ID);
+    givenNoPost();
+
+    ConcertDetailResponse.MyPermissions permissions =
+        service.getDetail(CONCERT_ID, USER_ID).myPermissions();
+
+    assertThat(permissions.isHostLeader()).isFalse();
+    assertThat(permissions.isTeamLeader()).isFalse();
+  }
+
+  @Test
+  @DisplayName("참여 팀(주최 아님)의 대표자는 isTeamLeader만 true다")
+  void guestTeamLeader() {
+    givenConcert();
+    givenParticipating(4L);
+    givenNoPost();
+    given(concertPermissionChecker.isLeader(USER_ID, HOST_BAND_ID)).willReturn(false);
+    given(concertPermissionChecker.isLeader(USER_ID, 4L)).willReturn(true);
+
+    ConcertDetailResponse.MyPermissions permissions =
+        service.getDetail(CONCERT_ID, USER_ID).myPermissions();
+
+    assertThat(permissions.isHostLeader()).isFalse();
+    assertThat(permissions.isTeamLeader()).isTrue();
+  }
+
+  @Test
+  @DisplayName("두 팀에 속해 한 곳만 대표자여도 isTeamLeader는 true다")
+  void leaderOfOneOfTwoTeams() {
+    givenConcert();
+    givenParticipating(HOST_BAND_ID, 4L);
+    givenNoPost();
+    given(concertPermissionChecker.isLeader(USER_ID, HOST_BAND_ID)).willReturn(false);
+    given(concertPermissionChecker.isLeader(USER_ID, 4L)).willReturn(true);
+
+    assertThat(service.getDetail(CONCERT_ID, USER_ID).myPermissions().isTeamLeader()).isTrue();
+  }
+
+  @Test
+  @DisplayName("끝난 공연이어도 역할대로 내려온다")
+  void endedConcertKeepsRole() {
+    Concert concert = givenConcert();
+    ReflectionTestUtils.setField(concert, "performDate", TODAY.minusDays(1));
+    givenParticipating(HOST_BAND_ID);
+    givenNoPost();
+    given(concertPermissionChecker.isLeader(USER_ID, HOST_BAND_ID)).willReturn(true);
+
+    ConcertDetailResponse.MyPermissions permissions =
+        service.getDetail(CONCERT_ID, USER_ID).myPermissions();
+
+    assertThat(permissions.isHostLeader()).isTrue();
+    assertThat(permissions.isTeamLeader()).isTrue();
   }
 
   @Test
