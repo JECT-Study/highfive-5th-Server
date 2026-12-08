@@ -15,4 +15,21 @@ public record UserWithdrawnEvent(
     List<Long> leftBandIds,
     List<Long> deletedBandIds,
     LocalDateTime withdrawnAt,
-    String encryptedAppleRefreshToken) {}
+    String encryptedAppleRefreshToken) {
+
+  // 향후 리스너 로깅 시 암호화 토큰이 그대로 출력되지 않도록 마스킹한다
+  @Override
+  public String toString() {
+    return "UserWithdrawnEvent[userId="
+        + userId
+        + ", leftBandIds="
+        + leftBandIds
+        + ", deletedBandIds="
+        + deletedBandIds
+        + ", withdrawnAt="
+        + withdrawnAt
+        + ", encryptedAppleRefreshToken="
+        + (encryptedAppleRefreshToken == null ? "null" : "[PROTECTED]")
+        + "]";
+  }
+}

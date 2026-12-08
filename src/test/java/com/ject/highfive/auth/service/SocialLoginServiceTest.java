@@ -219,4 +219,35 @@ class SocialLoginServiceTest {
     assertThat(response.user().id()).isEqualTo(22L);
     verify(signUpService).signUp(SocialProvider.APPLE, "apple-sub-3", null);
   }
+
+  @Test
+  @DisplayName("애플 동시 첫 로그인 폴백 시에도 암호화한 refresh token을 갱신한다")
+  void appleConcurrentSignUpFallbackUpdatesEncryptedRefreshToken() {
+    User existing = userWithId(23L);
+    given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
+        .willReturn(new SocialUserInfo("apple-sub-4"));
+    given(appleTokenClient.exchangeRefreshToken("apple-auth-code-4"))
+        .willReturn(Optional.of("plain-apple-rt-4"));
+    given(appleTokenEncryptor.encrypt("plain-apple-rt-4")).willReturn("enc-apple-rt-4");
+    given(accountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-sub-4"))
+        .willReturn(Optional.empty())
+        .willReturn(
+            Optional.of(
+                UserSocialAccount.builder()
+                    .user(existing)
+                    .provider(SocialProvider.APPLE)
+                    .providerUserId("apple-sub-4")
+                    .build()));
+    willThrow(new DataIntegrityViolationException("duplicate"))
+        .given(signUpService)
+        .signUp(SocialProvider.APPLE, "apple-sub-4", "enc-apple-rt-4");
+    given(authService.issueTokens(23L)).willReturn(new TokenResponse("access", "refresh"));
+
+    LoginResponse response =
+        socialLoginService.login("apple", "apple-id-token", "apple-auth-code-4");
+
+    assertThat(response.user().id()).isEqualTo(23L);
+    verify(signUpService)
+        .updateAppleRefreshToken(SocialProvider.APPLE, "apple-sub-4", "enc-apple-rt-4");
+  }
 }

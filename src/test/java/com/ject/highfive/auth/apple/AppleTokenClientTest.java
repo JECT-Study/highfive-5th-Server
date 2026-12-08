@@ -41,6 +41,7 @@ class AppleTokenClientTest {
 
   private static KeyPair ecKeyPair;
   private static String pemBase64;
+  private static String wrappedPemBase64;
   private static String derBase64;
 
   @BeforeAll
@@ -54,7 +55,10 @@ class AppleTokenClientTest {
         "-----BEGIN PRIVATE KEY-----\n"
             + Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.UTF_8)).encodeToString(pkcs8)
             + "\n-----END PRIVATE KEY-----\n";
-    pemBase64 = Base64.getEncoder().encodeToString(pem.getBytes(StandardCharsets.UTF_8));
+    byte[] pemBytes = pem.getBytes(StandardCharsets.UTF_8);
+    pemBase64 = Base64.getEncoder().encodeToString(pemBytes);
+    wrappedPemBase64 =
+        Base64.getMimeEncoder(76, "\n".getBytes(StandardCharsets.UTF_8)).encodeToString(pemBytes);
   }
 
   private static AppleOauthProperties enabledProperties(String privateKeyBase64) {
@@ -69,9 +73,9 @@ class AppleTokenClientTest {
   }
 
   @Test
-  @DisplayName("PEM Base64와 DER Base64 개인키 모두 ES256 client_secret JWT를 정상 서명한다")
+  @DisplayName("PEM Base64·줄바꿈 포함 Base64·DER Base64 개인키 모두 ES256 client_secret JWT를 정상 서명한다")
   void createClientSecretSignsValidEs256JwtForPemAndDer() throws Exception {
-    for (String key : new String[] {pemBase64, derBase64}) {
+    for (String key : new String[] {pemBase64, wrappedPemBase64, derBase64}) {
       AppleTokenClient client =
           new AppleTokenClient(enabledProperties(key), FIXED_CLOCK, RestClient.builder());
 
@@ -192,8 +196,8 @@ class AppleTokenClientTest {
   }
 
   @Test
-  @DisplayName("애플 API 키를 모두 넣었는데 암호화 키가 없거나 개인키 형식이 잘못되면 기동 시 예외를 던진다")
-  void missingEncryptionKeyOrInvalidPrivateKeyFailsFast() {
+  @DisplayName("애플 API 키를 모두 넣었는데 암호화 키가 없거나 개인키 형식·곡선이 잘못되면 기동 시 예외를 던진다")
+  void missingEncryptionKeyOrInvalidPrivateKeyFailsFast() throws Exception {
     AppleOauthProperties noEncKey =
         new AppleOauthProperties(
             "com.highfive.app", "TEAM123456", "KEY1234567", pemBase64, "", null, null);
@@ -202,6 +206,15 @@ class AppleTokenClientTest {
 
     AppleOauthProperties badKey = enabledProperties("not-a-valid-key!!!");
     assertThatThrownBy(() -> new AppleTokenClient(badKey, FIXED_CLOCK, RestClient.builder()))
+        .isInstanceOf(IllegalStateException.class);
+
+    KeyPairGenerator p384Generator = KeyPairGenerator.getInstance("EC");
+    p384Generator.initialize(new ECGenParameterSpec("secp384r1"));
+    String p384DerBase64 =
+        Base64.getEncoder()
+            .encodeToString(p384Generator.generateKeyPair().getPrivate().getEncoded());
+    AppleOauthProperties p384Key = enabledProperties(p384DerBase64);
+    assertThatThrownBy(() -> new AppleTokenClient(p384Key, FIXED_CLOCK, RestClient.builder()))
         .isInstanceOf(IllegalStateException.class);
   }
 }

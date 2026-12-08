@@ -164,7 +164,8 @@ public class AppleTokenClient {
   // PEM 파일 전체를 Base64로 인코딩한 값과 PKCS#8 DER 바이트를 Base64로 인코딩한 값 모두 허용한다
   private static ECPrivateKey parseEcPrivateKey(String base64Value) {
     try {
-      byte[] decoded = Base64.getDecoder().decode(base64Value.strip());
+      // base64 명령 기본 출력처럼 줄바꿈이 섞여도 읽는다
+      byte[] decoded = Base64.getMimeDecoder().decode(base64Value);
       String asText = new String(decoded, StandardCharsets.UTF_8);
       byte[] pkcs8Bytes =
           asText.contains("BEGIN PRIVATE KEY") ? stripPemHeaderAndDecode(asText) : decoded;
@@ -173,8 +174,13 @@ public class AppleTokenClient {
       if (!(key instanceof ECPrivateKey ecPrivateKey)) {
         throw new IllegalStateException("APPLE_PRIVATE_KEY_BASE64는 EC(.p8) 개인키여야 합니다.");
       }
+      // P-384 등 비 P-256 키가 첫 서명 시점이 아닌 기동 시점에 바로 실패하도록 ES256 호환성을 확인한다
+      ECDSASigner signer = new ECDSASigner(ecPrivateKey);
+      if (!signer.supportedJWSAlgorithms().contains(JWSAlgorithm.ES256)) {
+        throw new IllegalStateException("APPLE_PRIVATE_KEY_BASE64는 P-256(ES256) EC 개인키여야 합니다.");
+      }
       return ecPrivateKey;
-    } catch (GeneralSecurityException | IllegalArgumentException e) {
+    } catch (GeneralSecurityException | JOSEException | IllegalArgumentException e) {
       throw new IllegalStateException("APPLE_PRIVATE_KEY_BASE64를 EC 개인키로 읽을 수 없습니다.", e);
     }
   }

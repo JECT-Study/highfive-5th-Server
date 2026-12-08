@@ -455,6 +455,9 @@ class UserWithdrawalApiTest {
             event -> {
               assertThat(event.userId()).isEqualTo(appleUser.getId());
               assertThat(event.encryptedAppleRefreshToken()).isEqualTo("enc-apple-rt");
+              assertThat(event.toString())
+                  .doesNotContain("enc-apple-rt")
+                  .contains("encryptedAppleRefreshToken=[PROTECTED]");
             });
   }
 
