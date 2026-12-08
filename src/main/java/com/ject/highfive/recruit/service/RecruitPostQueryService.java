@@ -9,8 +9,10 @@ import com.ject.highfive.band.repository.BandSpecifications;
 import com.ject.highfive.band.service.BandMemberCounter;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
+import com.ject.highfive.concert.entity.SetlistItem;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.concert.repository.JoinedTeamCount;
+import com.ject.highfive.concert.repository.SetlistItemRepository;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.dto.BandSearchRequest;
@@ -41,7 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 // 공고 목록(2.5), 상세(2.7), 팀 검색(2.6).
 // 목록은 페이지마다 쿼리 최대 5번: 공고+공연, 개수, 장르(@BatchSize), 합류 팀 수, 찜 여부 (221 스펙 4.5)
-// 상세는 쿼리 8번: 공고+공연, 팀 유형, 공연 장르, 참여 팀, 밴드, 밴드 장르, 팀원 수, 찜 여부 (223 스펙 4.5)
+// 상세는 쿼리 9번: 공고+공연, 팀 유형, 공연 장르, 참여 팀, 밴드, 밴드 장르, 팀원 수, 셋리스트, 찜 여부 (223 스펙 4.5, JECT-234)
 // 팀 검색은 쿼리 4번: 밴드, 개수, 밴드 장르, 팀원 수
 // 내 찜 목록은 페이지마다 최대 4번: 찜+공고+공연, 개수(페이지가 덜 차면 생략), 장르(@BatchSize),
 // 합류 팀 수
@@ -60,6 +62,7 @@ public class RecruitPostQueryService {
   private final BandRepository bandRepository;
   private final BandGenreRepository bandGenreRepository;
   private final BandMemberCounter bandMemberCounter;
+  private final SetlistItemRepository setlistItemRepository;
   private final Clock clock;
 
   public RecruitPostDetailResponse getDetail(Long recruitPostId, Long userId) {
@@ -75,6 +78,16 @@ public class RecruitPostQueryService {
                 teams.stream().map(ConcertTeam::getBandId).toList(), BandStatus.ACTIVE)
             .stream()
             .collect(Collectors.toMap(Band::getId, Function.identity()));
+    List<Long> shownTeamIds =
+        teams.stream()
+            .filter(team -> bands.containsKey(team.getBandId()))
+            .map(ConcertTeam::getId)
+            .toList();
+    Map<Long, List<SetlistItem>> setlists =
+        setlistItemRepository
+            .findByConcertTeamIdInOrderByConcertTeamIdAscPlayOrderAsc(shownTeamIds)
+            .stream()
+            .collect(Collectors.groupingBy(SetlistItem::getConcertTeamId));
     boolean favorite =
         favoriteRepository
             .findRecruitPostIdsByUserId(userId, List.of(recruitPostId))
@@ -85,6 +98,7 @@ public class RecruitPostQueryService {
         bands,
         genresByBandId(bands.keySet()),
         bandMemberCounter.countActiveMembers(bands.keySet()),
+        setlists,
         favorite,
         LocalDate.now(clock));
   }
