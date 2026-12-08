@@ -106,6 +106,16 @@ class OidcTokenVerifierTest {
   }
 
   @Test
+  @DisplayName("ID 토큰에 email 클레임이 있어도 무시하고 소셜 고유 ID(sub)만 꺼낸다")
+  void emailClaimIsIgnored() {
+    String token = kakaoToken(socialKey, c -> c.claim("email", "user@example.com"));
+
+    SocialUserInfo info = verifier.verify(SocialProvider.KAKAO, token);
+
+    assertThat(info).isEqualTo(new SocialUserInfo("kakao-user-1"));
+  }
+
+  @Test
   @DisplayName("다른 키로 서명·다른 발급자·다른 앱용·만료된 토큰은 AUTH_006")
   void invalidTokensAreRejected() {
     assertRejected(SocialProvider.KAKAO, kakaoToken(otherKey, c -> {}));
