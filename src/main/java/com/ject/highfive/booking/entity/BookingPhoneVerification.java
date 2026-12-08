@@ -16,6 +16,7 @@ import lombok.NoArgsConstructor;
 
 // 비밀번호 분실(#39) 문자 인증. 인증번호 6자리는 3분 동안 유효하고, 3번 틀리면 5분 동안 잠근다.
 // 인증에 성공하면 재설정 토큰을 주고, 10분 안에 한 번만 새 비밀번호를 정할 수 있다
+// 같은 번호로는 1분에 1번, 하루 5번까지만 보낸다
 @Getter
 @Entity
 @Table(name = "booking_phone_verifications")
@@ -26,6 +27,7 @@ public class BookingPhoneVerification extends BaseTimeEntity {
   private static final Duration CODE_TTL = Duration.ofMinutes(3);
   private static final Duration LOCK_DURATION = Duration.ofMinutes(5);
   private static final Duration RESET_TTL = Duration.ofMinutes(10);
+  private static final Duration RESEND_INTERVAL = Duration.ofSeconds(60);
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -74,6 +76,17 @@ public class BookingPhoneVerification extends BaseTimeEntity {
   // 3번 틀린 뒤 5분 동안은 확인도, 새 인증번호 받기도 막는다
   public boolean isLocked(LocalDateTime now) {
     return lockedUntil != null && now.isBefore(lockedUntil);
+  }
+
+  // 보낸 지 1분이 안 됐는지. 보낸 시각은 만료 시각 - 3분으로 계산한다
+  // (created_at은 서버 시스템 시간으로 채워져 Clock 기준 비교와 어긋날 수 있다)
+  public boolean isRecentlyIssued(LocalDateTime now) {
+    return now.isBefore(expiresAt.minus(CODE_TTL).plus(RESEND_INTERVAL));
+  }
+
+  // issuedAt 이후에 보낸 인증번호는 만료 시각이 이 값보다 뒤다 (하루 발송 횟수 세기에 쓴다)
+  public static LocalDateTime expiresAtOf(LocalDateTime issuedAt) {
+    return issuedAt.plus(CODE_TTL);
   }
 
   // 만료됐거나 이미 인증에 쓴 인증번호는 다시 쓸 수 없다

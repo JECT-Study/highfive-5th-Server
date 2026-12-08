@@ -1,13 +1,10 @@
 package com.ject.highfive.global.sms;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 
-// SMS 업체 연동 전 임시 구현. 실제로 보내지 않고 로그로 남긴다.
-// 개인정보라 번호는 뒷자리만 남긴다
-// TODO: SMS 업체가 정해지면 실제 발송 구현으로 바꾼다 (JECT-113)
+// 문자 키가 없을 때 쓰는 구현 (로컬·테스트·CI). 실제로 보내지 않고 로그로 남긴다.
+// 개발 중 인증번호를 확인하려고 메시지는 남기고, 번호는 뒷자리만 남긴다
 @Slf4j
-@Component
 public class LoggingSmsSender implements SmsSender {
 
   @Override

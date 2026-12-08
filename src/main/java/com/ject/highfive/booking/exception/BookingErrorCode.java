@@ -26,7 +26,12 @@ public enum BookingErrorCode implements ErrorCode {
   VERIFICATION_MISMATCH(HttpStatus.BAD_REQUEST, "BOOKING_016", "인증번호가 맞지 않아요."),
   VERIFICATION_LOCKED(
       HttpStatus.TOO_MANY_REQUESTS, "BOOKING_017", "인증번호를 3번 틀렸어요. 잠시 후 다시 시도해 주세요."),
-  RESET_EXPIRED(HttpStatus.BAD_REQUEST, "BOOKING_018", "본인 인증이 만료됐어요. 처음부터 다시 해 주세요.");
+  RESET_EXPIRED(HttpStatus.BAD_REQUEST, "BOOKING_018", "본인 인증이 만료됐어요. 처음부터 다시 해 주세요."),
+  SMS_SEND_FAILED(
+      HttpStatus.SERVICE_UNAVAILABLE, "BOOKING_019", "인증번호를 보내지 못했어요. 잠시 후 다시 시도해 주세요."),
+  RESEND_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "BOOKING_020", "인증번호는 1분 뒤에 다시 받을 수 있어요."),
+  DAILY_LIMIT_EXCEEDED(
+      HttpStatus.TOO_MANY_REQUESTS, "BOOKING_021", "오늘은 인증번호를 더 받을 수 없어요. 내일 다시 시도해 주세요.");
 
   private final HttpStatus status;
   private final String code;

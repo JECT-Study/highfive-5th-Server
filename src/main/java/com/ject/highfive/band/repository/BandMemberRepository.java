@@ -23,6 +23,18 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
   // 나간 행(LEFT)도 찾는다: 다시 합류할 때 같은 행을 되돌리려고 (UNIQUE(band_id, user_id))
   Optional<BandMember> findByBandIdAndUserId(Long bandId, Long userId);
 
+  // 방 코드 합류 전 확인 조회: 지금 소속(ACTIVE)인지 확인한다 (나간 회원은 다시 합류할 수 있어 제외)
+  boolean existsByBandIdAndUserIdAndStatus(Long bandId, Long userId, BandMemberStatus status);
+
+  // 방 코드 합류 전 확인 조회: 현재 대표자 닉네임을 한 번의 조인으로 읽는다
+  @Query(
+      "select bm from BandMember bm join fetch bm.user"
+          + " where bm.band.id = :bandId and bm.role = :role and bm.status = :status")
+  Optional<BandMember> findByBandIdAndRoleAndStatusWithUser(
+      @Param("bandId") Long bandId,
+      @Param("role") BandRole role,
+      @Param("status") BandMemberStatus status);
+
   // 내 밴드 목록: 밴드를 한 번의 조인으로 함께 읽어 카드마다 다시 조회하지 않는다. 합류한 순서(같으면 행 순서).
   // @EntityGraph + 파생 쿼리는 조건용·fetch용으로 bands를 두 번 조인해서 join fetch로 쓴다
   @Query(

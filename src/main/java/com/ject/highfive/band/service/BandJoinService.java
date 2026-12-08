@@ -2,10 +2,15 @@ package com.ject.highfive.band.service;
 
 import com.ject.highfive.band.dto.BandJoinRequest;
 import com.ject.highfive.band.dto.BandJoinResponse;
+import com.ject.highfive.band.dto.BandPreviewResponse;
 import com.ject.highfive.band.entity.Band;
+import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.band.entity.BandMember;
+import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.exception.BandErrorCode;
+import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.global.exception.BusinessException;
@@ -15,6 +20,7 @@ import com.ject.highfive.user.exception.UserErrorCode;
 import com.ject.highfive.user.repository.UserRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,8 +34,31 @@ public class BandJoinService {
 
   private final BandRepository bandRepository;
   private final BandMemberRepository bandMemberRepository;
+  private final BandGenreRepository bandGenreRepository;
   private final UserRepository userRepository;
   private final Clock clock;
+
+  // 방 코드 합류 전 확인 조회: 합류 전에 "이 밴드가 맞나요?" 바텀시트에 보여 줄 정보만 읽는다
+  @Transactional(readOnly = true)
+  public BandPreviewResponse preview(Long userId, String inviteCode) {
+    // TODO: 방 코드 무차별 대입 방어 (출시 전) — join과 함께 회원별 실패(BAND_002) 횟수를 제한한다
+    Band band =
+        bandRepository
+            .findByInviteCodeAndStatus(Band.normalizeInviteCode(inviteCode), BandStatus.ACTIVE)
+            .orElseThrow(() -> new BusinessException(BandErrorCode.INVITE_CODE_NOT_FOUND));
+    if (bandMemberRepository.existsByBandIdAndUserIdAndStatus(
+        band.getId(), userId, BandMemberStatus.ACTIVE)) {
+      throw new BusinessException(BandErrorCode.ALREADY_JOINED);
+    }
+    String leaderNickname =
+        bandMemberRepository
+            .findByBandIdAndRoleAndStatusWithUser(
+                band.getId(), BandRole.LEADER, BandMemberStatus.ACTIVE)
+            .map(member -> member.getUser().getNickname())
+            .orElse(null);
+    List<BandGenre> genres = bandGenreRepository.findAllByBandIdOrderByIdAsc(band.getId());
+    return BandPreviewResponse.of(band, leaderNickname, genres);
+  }
 
   @Transactional
   public BandJoinResponse join(Long userId, BandJoinRequest request) {
