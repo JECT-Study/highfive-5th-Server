@@ -15,6 +15,7 @@ import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.service.BandJoinService;
 import com.ject.highfive.band.service.BandTeamService;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.notification.repository.NotificationRepository;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.MySqlIntegrationTest;
 import com.ject.highfive.user.entity.User;
@@ -52,6 +53,7 @@ class UserWithdrawalConcurrencyTest {
   @Autowired UserRepository userRepository;
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
+  @Autowired NotificationRepository notificationRepository;
   @Autowired TransactionTemplate transactionTemplate;
 
   private final List<User> users = new ArrayList<>();
@@ -68,6 +70,10 @@ class UserWithdrawalConcurrencyTest {
       }
     }
     bandRepository.deleteAll(bands);
+    // 위임하면 새 대표자에게 알림이 쌓여 회원보다 먼저 지운다
+    transactionTemplate.executeWithoutResult(
+        status ->
+            users.forEach(user -> notificationRepository.deleteAllByReceiverUserId(user.getId())));
     userRepository.deleteAll(users);
   }
 

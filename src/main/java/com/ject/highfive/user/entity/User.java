@@ -85,6 +85,16 @@ public class User extends BaseTimeEntity {
     }
   }
 
+  // 계정 설정의 푸시 알림 토글 4개를 한 번에 저장한다. 앱의 "푸시 알림 받기"는 4개를 모두 끄고 켜는 것이다.
+  // 토글은 푸시 발송만 막고 알림 페이지에는 그대로 쌓인다
+  public void updateNotificationSettings(
+      boolean chatEnabled, boolean inviteEnabled, boolean concertEnabled, boolean ticketEnabled) {
+    this.pushChatEnabled = chatEnabled;
+    this.pushInviteEnabled = inviteEnabled;
+    this.pushConcertEnabled = concertEnabled;
+    this.pushTicketEnabled = ticketEnabled;
+  }
+
   // 회원 탈퇴. 닉네임·사진을 지워 닉네임을 다른 회원이 다시 쓸 수 있게 한다.
   // 피드·댓글·채팅에 남은 기록은 회원 행을 그대로 참조하고 "탈퇴한 사용자"로 보여 준다
   public void withdraw(LocalDateTime now) {

@@ -53,7 +53,8 @@ class AuthServiceRedisTest {
         new AuthService(
             new JwtTokenProvider(PROPERTIES, Clock.systemUTC()),
             PROPERTIES,
-            refreshTokenRepository);
+            refreshTokenRepository,
+            event -> {});
   }
 
   private void assertRejected(String refreshToken, AuthErrorCode expected) {
