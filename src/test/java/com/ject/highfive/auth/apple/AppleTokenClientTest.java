@@ -1,0 +1,207 @@
+package com.ject.highfive.auth.apple;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.crypto.ECDSAVerifier;
+import com.nimbusds.jwt.SignedJWT;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.ECPublicKey;
+import java.security.spec.ECGenParameterSpec;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Base64;
+import java.util.Date;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+class AppleTokenClientTest {
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-06-01T12:00:00Z"), ZoneOffset.UTC);
+  private static final String ENCRYPTION_KEY =
+      Base64.getEncoder()
+          .encodeToString("0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.UTF_8));
+
+  private static KeyPair ecKeyPair;
+  private static String pemBase64;
+  private static String derBase64;
+
+  @BeforeAll
+  static void generateKeyPair() throws Exception {
+    KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+    generator.initialize(new ECGenParameterSpec("secp256r1"));
+    ecKeyPair = generator.generateKeyPair();
+    byte[] pkcs8 = ecKeyPair.getPrivate().getEncoded();
+    derBase64 = Base64.getEncoder().encodeToString(pkcs8);
+    String pem =
+        "-----BEGIN PRIVATE KEY-----\n"
+            + Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.UTF_8)).encodeToString(pkcs8)
+            + "\n-----END PRIVATE KEY-----\n";
+    pemBase64 = Base64.getEncoder().encodeToString(pem.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static AppleOauthProperties enabledProperties(String privateKeyBase64) {
+    return new AppleOauthProperties(
+        "com.highfive.app",
+        "TEAM123456",
+        "KEY1234567",
+        privateKeyBase64,
+        ENCRYPTION_KEY,
+        null,
+        null);
+  }
+
+  @Test
+  @DisplayName("PEM Base64와 DER Base64 개인키 모두 ES256 client_secret JWT를 정상 서명한다")
+  void createClientSecretSignsValidEs256JwtForPemAndDer() throws Exception {
+    for (String key : new String[] {pemBase64, derBase64}) {
+      AppleTokenClient client =
+          new AppleTokenClient(enabledProperties(key), FIXED_CLOCK, RestClient.builder());
+
+      assertThat(client.isEnabled()).isTrue();
+      SignedJWT jwt = SignedJWT.parse(client.createClientSecret());
+
+      assertThat(jwt.verify(new ECDSAVerifier((ECPublicKey) ecKeyPair.getPublic()))).isTrue();
+      assertThat(jwt.getHeader().getAlgorithm()).isEqualTo(JWSAlgorithm.ES256);
+      assertThat(jwt.getHeader().getKeyID()).isEqualTo("KEY1234567");
+      assertThat(jwt.getJWTClaimsSet().getIssuer()).isEqualTo("TEAM123456");
+      assertThat(jwt.getJWTClaimsSet().getSubject()).isEqualTo("com.highfive.app");
+      assertThat(jwt.getJWTClaimsSet().getAudience()).containsExactly("https://appleid.apple.com");
+      assertThat(jwt.getJWTClaimsSet().getIssueTime()).isEqualTo(Date.from(FIXED_CLOCK.instant()));
+      assertThat(jwt.getJWTClaimsSet().getExpirationTime())
+          .isEqualTo(Date.from(FIXED_CLOCK.instant().plusSeconds(300)));
+    }
+  }
+
+  @Test
+  @DisplayName("인가 코드 교환에 성공하면 refresh_token을 돌려준다")
+  void exchangeRefreshTokenSucceeds() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    AppleTokenClient client =
+        new AppleTokenClient(enabledProperties(pemBase64), FIXED_CLOCK, builder);
+
+    server
+        .expect(requestTo("https://appleid.apple.com/auth/token"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_FORM_URLENCODED))
+        .andExpect(
+            request -> {
+              String body = request.getBody().toString();
+              assertThat(body).contains("client_id=com.highfive.app");
+              assertThat(body).contains("code=auth-code-123");
+              assertThat(body).contains("grant_type=authorization_code");
+              assertThat(body).contains("client_secret=");
+            })
+        .andRespond(
+            withSuccess(
+                "{\"access_token\":\"at\",\"refresh_token\":\"rt-apple-001\",\"expires_in\":3600}",
+                MediaType.APPLICATION_JSON));
+
+    assertThat(client.exchangeRefreshToken("auth-code-123")).contains("rt-apple-001");
+    server.verify();
+  }
+
+  @Test
+  @DisplayName("토큰 교환 응답에 refresh_token이 없거나 400 오류가 나면 예외 없이 빈 값을 돌려준다")
+  void exchangeRefreshTokenReturnsEmptyOnMissingTokenOrError() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    AppleTokenClient client =
+        new AppleTokenClient(enabledProperties(pemBase64), FIXED_CLOCK, builder);
+
+    server
+        .expect(requestTo("https://appleid.apple.com/auth/token"))
+        .andRespond(withSuccess("{\"access_token\":\"at\"}", MediaType.APPLICATION_JSON));
+    server
+        .expect(requestTo("https://appleid.apple.com/auth/token"))
+        .andRespond(withBadRequest().body("{\"error\":\"invalid_grant\"}"));
+
+    assertThat(client.exchangeRefreshToken("code-1")).isEmpty();
+    assertThat(client.exchangeRefreshToken("code-2")).isEmpty();
+    server.verify();
+  }
+
+  @Test
+  @DisplayName("토큰 폐기 요청은 /auth/revoke로 refresh_token 힌트를 보내고, 실패해도 예외를 전파하지 않는다")
+  void revokeRefreshTokenPostsAndSwallowsErrors() {
+    RestClient.Builder builder = RestClient.builder();
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    AppleTokenClient client =
+        new AppleTokenClient(enabledProperties(pemBase64), FIXED_CLOCK, builder);
+
+    server
+        .expect(requestTo("https://appleid.apple.com/auth/revoke"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_FORM_URLENCODED))
+        .andExpect(
+            request -> {
+              String body = request.getBody().toString();
+              assertThat(body).contains("client_id=com.highfive.app");
+              assertThat(body).contains("token=rt-apple-001");
+              assertThat(body).contains("token_type_hint=refresh_token");
+              assertThat(body).contains("client_secret=");
+            })
+        .andRespond(withSuccess());
+    server.expect(requestTo("https://appleid.apple.com/auth/revoke")).andRespond(withServerError());
+
+    assertThatCode(() -> client.revokeRefreshToken("rt-apple-001")).doesNotThrowAnyException();
+    assertThatCode(() -> client.revokeRefreshToken("rt-apple-002")).doesNotThrowAnyException();
+    server.verify();
+  }
+
+  @Test
+  @DisplayName("애플 OAuth 설정이 비어 있거나 일부만 있으면 비활성화되고 외부 호출을 하지 않는다")
+  void blankOrPartialCredentialsDisableClient() {
+    RestClient.Builder builder = RestClient.builder();
+    final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+
+    AppleTokenClient emptyClient =
+        new AppleTokenClient(
+            new AppleOauthProperties(null, null, null, null, null, null, null),
+            FIXED_CLOCK,
+            builder);
+    AppleTokenClient partialClient =
+        new AppleTokenClient(
+            new AppleOauthProperties("com.highfive.app", null, null, null, null, null, null),
+            FIXED_CLOCK,
+            builder);
+
+    assertThat(emptyClient.isEnabled()).isFalse();
+    assertThat(partialClient.isEnabled()).isFalse();
+    assertThat(emptyClient.exchangeRefreshToken("code")).isEmpty();
+    assertThatCode(() -> emptyClient.revokeRefreshToken("rt")).doesNotThrowAnyException();
+    server.verify();
+  }
+
+  @Test
+  @DisplayName("애플 API 키를 모두 넣었는데 암호화 키가 없거나 개인키 형식이 잘못되면 기동 시 예외를 던진다")
+  void missingEncryptionKeyOrInvalidPrivateKeyFailsFast() {
+    AppleOauthProperties noEncKey =
+        new AppleOauthProperties(
+            "com.highfive.app", "TEAM123456", "KEY1234567", pemBase64, "", null, null);
+    assertThatThrownBy(() -> new AppleTokenClient(noEncKey, FIXED_CLOCK, RestClient.builder()))
+        .isInstanceOf(IllegalStateException.class);
+
+    AppleOauthProperties badKey = enabledProperties("not-a-valid-key!!!");
+    assertThatThrownBy(() -> new AppleTokenClient(badKey, FIXED_CLOCK, RestClient.builder()))
+        .isInstanceOf(IllegalStateException.class);
+  }
+}

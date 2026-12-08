@@ -50,10 +50,20 @@ public class UserSocialAccount extends BaseTimeEntity {
       columnDefinition = "varchar(255) collate utf8mb4_bin")
   private String providerUserId;
 
+  // 애플 로그인 시 인가 코드 교환으로 받은 refresh token(AES-256-GCM 암호문). 탈퇴 시 애플 토큰 폐기에 쓴다
+  @Column(name = "apple_refresh_token", length = 1000)
+  private String appleRefreshToken;
+
   @Builder
-  private UserSocialAccount(User user, SocialProvider provider, String providerUserId) {
+  private UserSocialAccount(
+      User user, SocialProvider provider, String providerUserId, String appleRefreshToken) {
     this.user = user;
     this.provider = provider;
     this.providerUserId = providerUserId;
+    this.appleRefreshToken = appleRefreshToken;
+  }
+
+  public void updateAppleRefreshToken(String encryptedRefreshToken) {
+    this.appleRefreshToken = encryptedRefreshToken;
   }
 }

@@ -1,6 +1,8 @@
 package com.ject.highfive.user.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -9,6 +11,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ject.highfive.auth.apple.AppleTokenClient;
+import com.ject.highfive.auth.apple.AppleTokenEncryptor;
 import com.ject.highfive.auth.repository.RefreshTokenRepository;
 import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandMember;
@@ -52,6 +56,7 @@ import com.ject.highfive.user.service.UserWithdrawnEvent;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
@@ -95,6 +100,8 @@ class UserWithdrawalApiTest {
   @Autowired ApplicationEvents events;
   @MockitoBean RefreshTokenRepository refreshTokenRepository;
   @MockitoBean UserProfileImageCleaner userProfileImageCleaner;
+  @MockitoBean AppleTokenClient appleTokenClient;
+  @MockitoBean AppleTokenEncryptor appleTokenEncryptor;
 
   // 닉네임은 UNIQUE이고 테스트끼리 H2 DB를 공유하므로 이 클래스만 쓰는 접두어를 쓴다
   private User newUser() {
@@ -232,6 +239,7 @@ class UserWithdrawalApiTest {
         .containsExactly(post.getId());
     verify(refreshTokenRepository).deleteByUserId(member.getId());
     verify(userProfileImageCleaner).deleteAllOf(member.getId());
+    verify(appleTokenClient, never()).revokeRefreshToken(any());
     assertThat(events.stream(UserWithdrawnEvent.class))
         .anySatisfy(
             event -> {
@@ -422,10 +430,47 @@ class UserWithdrawalApiTest {
   }
 
   @Test
-  @DisplayName("탈퇴 이벤트 발행 뒤 트랜잭션이 롤백되면 소속·찜 삭제가 원복되고 S3 프로필 사진 삭제는 실행되지 않는다")
+  @DisplayName("애플 회원이 탈퇴하면 커밋 뒤 암호화 refresh token을 복호화해 애플 토큰 폐기를 요청한다")
+  void appleUserWithdrawsAndRevokesTokenAfterCommit() throws Exception {
+    User appleUser = newUser();
+    String providerUserId = UUID.randomUUID().toString();
+    userSocialAccountRepository.save(
+        UserSocialAccount.builder()
+            .user(appleUser)
+            .provider(SocialProvider.APPLE)
+            .providerUserId(providerUserId)
+            .appleRefreshToken("enc-apple-rt")
+            .build());
+    given(appleTokenEncryptor.decrypt("enc-apple-rt")).willReturn(Optional.of("plain-apple-rt"));
+
+    withdraw(appleUser).andExpect(status().isOk());
+
+    assertThat(
+            userSocialAccountRepository.findByProviderAndProviderUserId(
+                SocialProvider.APPLE, providerUserId))
+        .isEmpty();
+    verify(appleTokenClient).revokeRefreshToken("plain-apple-rt");
+    assertThat(events.stream(UserWithdrawnEvent.class))
+        .anySatisfy(
+            event -> {
+              assertThat(event.userId()).isEqualTo(appleUser.getId());
+              assertThat(event.encryptedAppleRefreshToken()).isEqualTo("enc-apple-rt");
+            });
+  }
+
+  @Test
+  @DisplayName("탈퇴 이벤트 발행 뒤 트랜잭션이 롤백되면 소속·찜 삭제가 원복되고 S3 삭제·애플 revoke는 실행되지 않는다")
   void rollbackAfterEventRestoresDataAndSkipsS3Cleanup() throws Exception {
     User leader = newUser();
     User member = newUser();
+    String appleSub = UUID.randomUUID().toString();
+    userSocialAccountRepository.save(
+        UserSocialAccount.builder()
+            .user(member)
+            .provider(SocialProvider.APPLE)
+            .providerUserId(appleSub)
+            .appleRefreshToken("enc-rollback-rt")
+            .build());
     Band band = bandWith(leader, member);
     RecruitPost post =
         recruitPostRepository.save(
@@ -447,6 +492,11 @@ class UserWithdrawalApiTest {
             recruitPostFavoriteRepository.findRecruitPostIdsByUserId(
                 member.getId(), List.of(post.getId())))
         .containsExactly(post.getId());
+    assertThat(
+            userSocialAccountRepository.findByUserIdAndProvider(
+                member.getId(), SocialProvider.APPLE))
+        .isPresent();
     verify(userProfileImageCleaner, never()).deleteAllOf(member.getId());
+    verify(appleTokenClient, never()).revokeRefreshToken(any());
   }
 }

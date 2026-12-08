@@ -20,13 +20,29 @@ public class SocialSignUpService {
   // 같은 소셜 계정이 이미 있으면 UNIQUE 위반(DataIntegrityViolationException)으로 전체가 롤백된다
   @Transactional
   public User signUp(SocialProvider provider, String providerUserId) {
+    return signUp(provider, providerUserId, null);
+  }
+
+  @Transactional
+  public User signUp(
+      SocialProvider provider, String providerUserId, String encryptedAppleRefreshToken) {
     User user = userRepository.save(User.signUp());
     userSocialAccountRepository.saveAndFlush(
         UserSocialAccount.builder()
             .user(user)
             .provider(provider)
             .providerUserId(providerUserId)
+            .appleRefreshToken(encryptedAppleRefreshToken)
             .build());
     return user;
+  }
+
+  // 기존 애플 회원이 다시 로그인하며 새 인가 코드를 보낸 경우 최신 암호화 refresh token으로 갱신한다
+  @Transactional
+  public void updateAppleRefreshToken(
+      SocialProvider provider, String providerUserId, String encryptedAppleRefreshToken) {
+    userSocialAccountRepository
+        .findByProviderAndProviderUserId(provider, providerUserId)
+        .ifPresent(account -> account.updateAppleRefreshToken(encryptedAppleRefreshToken));
   }
 }

@@ -69,6 +69,18 @@ oidc:
         - https://appleid.apple.com
       audiences: ${OIDC_APPLE_AUDIENCE:}
 
+# 애플 로그인 토큰 교환·탈퇴 시 토큰 폐기 (JECT-301).
+# 키가 비어 있으면 교환·폐기를 건너뛴다 (로컬·애플 키를 넣기 전 dev)
+apple:
+  oauth:
+    client-id: ${APPLE_CLIENT_ID:}
+    team-id: ${APPLE_TEAM_ID:}
+    key-id: ${APPLE_KEY_ID:}
+    private-key-base64: ${APPLE_PRIVATE_KEY_BASE64:}
+    token-encryption-key: ${APPLE_TOKEN_ENCRYPTION_KEY:}
+    token-url: https://appleid.apple.com/auth/token
+    revoke-url: https://appleid.apple.com/auth/revoke
+
 # 곡 검색용 Spotify 앱 키 (JECT-236). 비어 있으면 곡 검색만 CONCERT_013으로 응답한다
 spotify:
   client-id: ${SPOTIFY_CLIENT_ID:}

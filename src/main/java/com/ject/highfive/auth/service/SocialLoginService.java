@@ -1,5 +1,7 @@
 package com.ject.highfive.auth.service;
 
+import com.ject.highfive.auth.apple.AppleTokenClient;
+import com.ject.highfive.auth.apple.AppleTokenEncryptor;
 import com.ject.highfive.auth.dto.LoginResponse;
 import com.ject.highfive.auth.dto.TokenResponse;
 import com.ject.highfive.auth.oidc.OidcTokenVerifier;
@@ -15,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
-// 소셜 로그인: ID 토큰 검증 → 회원 조회(없으면 가입) → 서비스 토큰 발급 → 다음 화면 안내.
+// 소셜 로그인: ID 토큰 검증 → (애플 인가 코드 교환) → 회원 조회(없으면 가입) → 서비스 토큰 발급 → 다음 화면 안내.
 // 신규 가입과 기존 회원 로그인을 같은 흐름으로 처리한다
 @Service
 @RequiredArgsConstructor
@@ -26,12 +28,21 @@ public class SocialLoginService {
   private final SocialSignUpService socialSignUpService;
   private final AuthService authService;
   private final NextStepResolver nextStepResolver;
+  private final AppleTokenClient appleTokenClient;
+  private final AppleTokenEncryptor appleTokenEncryptor;
 
   // 지원하지 않는 provider는 AUTH_007, ID 토큰 검증 실패는 AUTH_006
   public LoginResponse login(String providerPath, String idToken) {
+    return login(providerPath, idToken, null);
+  }
+
+  public LoginResponse login(String providerPath, String idToken, String authorizationCode) {
     SocialProvider provider = SocialProvider.fromPath(providerPath);
     SocialUserInfo socialUser = oidcTokenVerifier.verify(provider, idToken);
-    User user = findUser(provider, socialUser).orElseGet(() -> signUp(provider, socialUser));
+    // 외부 HTTP 호출(애플 /auth/token)은 DB 트랜잭션 밖에서 수행한다
+    String encryptedAppleRefreshToken =
+        exchangeAndEncryptAppleRefreshToken(provider, authorizationCode);
+    User user = resolveUser(provider, socialUser, encryptedAppleRefreshToken);
     TokenResponse tokens = authService.issueTokens(user.getId());
     return new LoginResponse(
         tokens.accessToken(),
@@ -40,18 +51,51 @@ public class SocialLoginService {
         nextStepResolver.resolve(user));
   }
 
+  private String exchangeAndEncryptAppleRefreshToken(
+      SocialProvider provider, String authorizationCode) {
+    if (provider != SocialProvider.APPLE
+        || authorizationCode == null
+        || authorizationCode.isBlank()) {
+      return null;
+    }
+    return appleTokenClient
+        .exchangeRefreshToken(authorizationCode)
+        .map(appleTokenEncryptor::encrypt)
+        .orElse(null);
+  }
+
+  private User resolveUser(
+      SocialProvider provider, SocialUserInfo socialUser, String encryptedAppleRefreshToken) {
+    Optional<User> existing = findUser(provider, socialUser);
+    if (existing.isPresent()) {
+      if (encryptedAppleRefreshToken != null) {
+        socialSignUpService.updateAppleRefreshToken(
+            provider, socialUser.providerUserId(), encryptedAppleRefreshToken);
+      }
+      return existing.get();
+    }
+    return signUp(provider, socialUser, encryptedAppleRefreshToken);
+  }
+
   private Optional<User> findUser(SocialProvider provider, SocialUserInfo socialUser) {
     return userSocialAccountRepository
         .findByProviderAndProviderUserId(provider, socialUser.providerUserId())
         .map(UserSocialAccount::getUser);
   }
 
-  private User signUp(SocialProvider provider, SocialUserInfo socialUser) {
+  private User signUp(
+      SocialProvider provider, SocialUserInfo socialUser, String encryptedAppleRefreshToken) {
     try {
-      return socialSignUpService.signUp(provider, socialUser.providerUserId());
+      return socialSignUpService.signUp(
+          provider, socialUser.providerUserId(), encryptedAppleRefreshToken);
     } catch (DataIntegrityViolationException e) {
       // 같은 소셜 계정으로 동시에 처음 로그인하면 한 요청만 가입되고, 나머지는 그 계정으로 로그인한다
-      return findUser(provider, socialUser).orElseThrow(() -> e);
+      User user = findUser(provider, socialUser).orElseThrow(() -> e);
+      if (encryptedAppleRefreshToken != null) {
+        socialSignUpService.updateAppleRefreshToken(
+            provider, socialUser.providerUserId(), encryptedAppleRefreshToken);
+      }
+      return user;
     }
   }
 }
