@@ -48,7 +48,7 @@ public class SocialLoginService {
 
   private User signUp(SocialProvider provider, SocialUserInfo socialUser) {
     try {
-      return socialSignUpService.signUp(provider, socialUser.providerUserId(), socialUser.email());
+      return socialSignUpService.signUp(provider, socialUser.providerUserId());
     } catch (DataIntegrityViolationException e) {
       // 같은 소셜 계정으로 동시에 처음 로그인하면 한 요청만 가입되고, 나머지는 그 계정으로 로그인한다
       return findUser(provider, socialUser).orElseThrow(() -> e);

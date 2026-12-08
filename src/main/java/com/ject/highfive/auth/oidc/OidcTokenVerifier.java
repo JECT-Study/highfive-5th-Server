@@ -29,8 +29,6 @@ import org.springframework.web.client.RestTemplate;
 @Component
 public class OidcTokenVerifier {
 
-  private static final String EMAIL_CLAIM = "email";
-
   // 소셜 JWKS가 느리거나 응답하지 않을 때 요청 스레드가 오래 묶이지 않도록 제한한다
   private static final Duration JWKS_CONNECT_TIMEOUT = Duration.ofSeconds(3);
   private static final Duration JWKS_READ_TIMEOUT = Duration.ofSeconds(5);
@@ -72,11 +70,7 @@ public class OidcTokenVerifier {
     if (subject == null || subject.isBlank()) {
       throw new BusinessException(AuthErrorCode.SOCIAL_TOKEN_INVALID);
     }
-    return new SocialUserInfo(subject, emptyToNull(jwt.getClaimAsString(EMAIL_CLAIM)));
-  }
-
-  private static String emptyToNull(String value) {
-    return value == null || value.isBlank() ? null : value;
+    return new SocialUserInfo(subject);
   }
 
   // 서명 외에 확인할 것: 만료(exp·nbf), 발급자(iss), 우리 앱용 토큰인지(aud)

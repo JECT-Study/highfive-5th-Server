@@ -27,7 +27,6 @@ class UserSocialAccountRepositoryTest {
         .user(user)
         .provider(provider)
         .providerUserId(providerUserId)
-        .email(null)
         .build();
   }
 
@@ -101,5 +100,21 @@ class UserSocialAccountRepositoryTest {
             userSocialAccountRepository.findByProviderAndProviderUserId(
                 SocialProvider.APPLE, "ABC"))
         .isEmpty();
+  }
+
+  @Test
+  @DisplayName("V29 이후 user_social_accounts 테이블에 email 컬럼이 없다")
+  void emailColumnIsDropped() {
+    Number count =
+        (Number)
+            entityManager
+                .createNativeQuery(
+                    "select count(*) from information_schema.columns"
+                        + " where table_schema = database()"
+                        + " and table_name = 'user_social_accounts'"
+                        + " and column_name = 'email'")
+                .getSingleResult();
+
+    assertThat(count.longValue()).isZero();
   }
 }

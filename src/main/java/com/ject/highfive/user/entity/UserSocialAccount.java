@@ -50,15 +50,10 @@ public class UserSocialAccount extends BaseTimeEntity {
       columnDefinition = "varchar(255) collate utf8mb4_bin")
   private String providerUserId;
 
-  // 애플은 이메일을 숨길 수 있고, 카카오는 동의하지 않으면 주지 않는다
-  private String email;
-
   @Builder
-  private UserSocialAccount(
-      User user, SocialProvider provider, String providerUserId, String email) {
+  private UserSocialAccount(User user, SocialProvider provider, String providerUserId) {
     this.user = user;
     this.provider = provider;
     this.providerUserId = providerUserId;
-    this.email = email;
   }
 }
