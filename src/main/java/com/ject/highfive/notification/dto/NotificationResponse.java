@@ -13,9 +13,10 @@ public record NotificationResponse(
         NotificationCategory category,
     NotificationType type,
     String title,
-    @Schema(description = "본문 요약. 없으면 null") String body,
-    @Schema(description = "누르면 이동할 대상 종류. 없으면 null") NotificationTargetType targetType,
-    @Schema(description = "누르면 이동할 대상 id. 없으면 null") Long targetId,
+    @Schema(description = "본문 요약. 없으면 null", nullable = true) String body,
+    @Schema(description = "누르면 이동할 대상 종류. 없으면 null", nullable = true)
+        NotificationTargetType targetType,
+    @Schema(description = "누르면 이동할 대상 id. 없으면 null", nullable = true) Long targetId,
     boolean isRead,
     LocalDateTime createdAt) {
 

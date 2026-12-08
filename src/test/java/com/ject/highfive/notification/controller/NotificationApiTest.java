@@ -122,6 +122,10 @@ class NotificationApiTest {
         .perform(as(me, get(URL).param("page", "0").param("size", "1000")))
         .andExpect(jsonPath("$.data.page").value(1))
         .andExpect(jsonPath("$.data.size").value(100));
+    mockMvc
+        .perform(as(me, get(URL).param("page", "10001")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
   }
 
   @Test
@@ -142,7 +146,7 @@ class NotificationApiTest {
   }
 
   @Test
-  @DisplayName("알림을 읽으면 isRead가 true가 되고, 다시 읽어도 성공한다")
+  @DisplayName("알림을 읽으면 isRead가 true가 되고, 다시 읽어도 성공하며 처음 읽은 시각은 그대로다")
   void readsOne() throws Exception {
     Long me = newUser();
     Notification notification = notify(me, "알림");
@@ -151,13 +155,16 @@ class NotificationApiTest {
         .perform(as(me, patch(URL + "/" + notification.getId() + "/read")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.code").value("COMMON_000"));
+    LocalDateTime firstReadAt =
+        notificationRepository.findById(notification.getId()).orElseThrow().getReadAt();
     mockMvc
         .perform(as(me, patch(URL + "/" + notification.getId() + "/read")))
         .andExpect(status().isOk());
 
     mockMvc.perform(as(me, get(URL))).andExpect(jsonPath("$.data.content[0].isRead").value(true));
+    assertThat(firstReadAt).isNotNull();
     assertThat(notificationRepository.findById(notification.getId()).orElseThrow().getReadAt())
-        .isNotNull();
+        .isEqualTo(firstReadAt);
   }
 
   @Test

@@ -42,11 +42,12 @@ public class FcmConfig {
 
   private static FirebaseOptions options(String credentialsBase64) {
     try {
-      byte[] json = Base64.getDecoder().decode(credentialsBase64.strip());
+      // base64 명령 기본 출력처럼 줄바꿈이 섞여도 읽는다
+      byte[] json = Base64.getMimeDecoder().decode(credentialsBase64);
       return FirebaseOptions.builder()
           .setCredentials(GoogleCredentials.fromStream(new ByteArrayInputStream(json)))
           .build();
-    } catch (IOException | IllegalArgumentException e) {
+    } catch (IOException | RuntimeException e) {
       // 키 값이 로그에 남지 않게 원인 메시지만 감싼다
       throw new IllegalStateException("FCM_CREDENTIALS_BASE64를 읽지 못했습니다.", e);
     }

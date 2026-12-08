@@ -161,6 +161,26 @@ class NotificationDispatchTest {
   }
 
   @Test
+  @DisplayName("이동 대상 id가 없으면 푸시 data에 대상 키를 넣지 않는다 (\"null\" 문자열을 보내지 않는다)")
+  void omitsTargetWithoutId() {
+    User receiver = newUser();
+    deviceOf(receiver);
+
+    notificationDispatcher.dispatch(
+        new NotificationCommand(
+            NotificationType.TICKET_CANCELED,
+            List.of(receiver.getId()),
+            "제목",
+            null,
+            NotificationTargetType.TICKET_APPLICATION,
+            null));
+
+    assertThat(sentPushes().get(0).data())
+        .containsKeys("type", "notificationId")
+        .doesNotContainKeys("targetType", "targetId");
+  }
+
+  @Test
   @DisplayName("기기 토큰이 없으면 알림만 쌓고 푸시는 보내지 않는다")
   void noDeviceNoPush() {
     User receiver = newUser();

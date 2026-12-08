@@ -69,6 +69,9 @@ dependencies {
 		exclude group: 'com.google.cloud', module: 'google-cloud-storage'
 		exclude group: 'com.google.cloud', module: 'google-cloud-firestore'
 	}
+	// FirebaseOptions가 기본 JSON 파서로 JacksonFactory를 쓰는데, 이 모듈은 위에서 뺀 Cloud Storage를 통해서만
+	// 들어오므로 직접 넣는다 (Jackson 2 패키지라 Boot의 Jackson 3과 충돌하지 않는다)
+	implementation 'com.google.http-client:google-http-client-jackson2:2.1.0'
 }
 
 tasks.named('test') {

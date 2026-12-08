@@ -58,7 +58,7 @@ public class NotificationDispatcher {
     Map<String, String> data = new HashMap<>();
     data.put("type", command.type().name());
     data.put("notificationId", String.valueOf(notificationId));
-    if (command.targetType() != null) {
+    if (command.targetType() != null && command.targetId() != null) {
       data.put("targetType", command.targetType().name());
       data.put("targetId", String.valueOf(command.targetId()));
     }

@@ -38,7 +38,11 @@ public class NotificationAsyncConfig {
     executor.setQueueCapacity(QUEUE_CAPACITY);
     executor.setThreadNamePrefix("notification-");
     executor.setRejectedExecutionHandler(
-        (task, pool) -> log.error("알림 발송 대기열이 가득 차 알림 하나를 버렸습니다. queue={}", QUEUE_CAPACITY));
+        (task, pool) ->
+            log.error(
+                "알림 발송 대기열이 가득 차 알림 하나를 버렸습니다. active={}, queued={}",
+                pool.getActiveCount(),
+                pool.getQueue().size()));
     // 배포로 내려갈 때 대기 중인 알림을 잠깐 기다려 준다
     executor.setWaitForTasksToCompleteOnShutdown(true);
     executor.setAwaitTerminationSeconds(SHUTDOWN_WAIT_SECONDS);

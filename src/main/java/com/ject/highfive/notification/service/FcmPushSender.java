@@ -1,5 +1,7 @@
 package com.ject.highfive.notification.service;
 
+import com.google.firebase.messaging.ApnsConfig;
+import com.google.firebase.messaging.Aps;
 import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
@@ -63,6 +65,9 @@ public class FcmPushSender implements PushSender {
         .setNotification(
             Notification.builder().setTitle(message.title()).setBody(message.body()).build())
         .putAllData(message.data())
+        // iOS는 소리를 지정하지 않으면 조용히 도착한다
+        .setApnsConfig(
+            ApnsConfig.builder().setAps(Aps.builder().setSound("default").build()).build())
         .build();
   }
 }
