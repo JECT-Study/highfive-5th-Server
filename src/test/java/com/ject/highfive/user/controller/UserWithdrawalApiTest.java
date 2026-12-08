@@ -1,6 +1,7 @@
 package com.ject.highfive.user.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -26,11 +27,17 @@ import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.recruit.entity.RecruitPost;
+import com.ject.highfive.recruit.entity.RecruitPostFavorite;
+import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
+import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.BookingFixture;
+import com.ject.highfive.support.RecruitPostFixture;
 import com.ject.highfive.support.TicketPageFixture;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
+import com.ject.highfive.upload.service.UserProfileImageCleaner;
 import com.ject.highfive.user.entity.SocialProvider;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserGenre;
@@ -83,8 +90,11 @@ class UserWithdrawalApiTest {
   @Autowired ConcertTeamRepository concertTeamRepository;
   @Autowired TicketPageRepository ticketPageRepository;
   @Autowired BookingRepository bookingRepository;
+  @Autowired RecruitPostRepository recruitPostRepository;
+  @Autowired RecruitPostFavoriteRepository recruitPostFavoriteRepository;
   @Autowired ApplicationEvents events;
   @MockitoBean RefreshTokenRepository refreshTokenRepository;
+  @MockitoBean UserProfileImageCleaner userProfileImageCleaner;
 
   // 닉네임은 UNIQUE이고 테스트끼리 H2 DB를 공유하므로 이 클래스만 쓰는 접두어를 쓴다
   private User newUser() {
@@ -158,7 +168,7 @@ class UserWithdrawalApiTest {
   }
 
   @Test
-  @DisplayName("팀원으로만 속한 회원은 바로 탈퇴하고, 프로필·소셜 연결·토큰이 지워지며 밴드는 남는다")
+  @DisplayName("팀원으로만 속한 회원은 바로 탈퇴하고, 소속 행·찜·프로필 사진 파일·소셜 연결·토큰이 지워지며 밴드는 남는다")
   void memberWithdraws() throws Exception {
     final User leader = newUser();
     User member = newUser();
@@ -172,6 +182,20 @@ class UserWithdrawalApiTest {
     userGenreRepository.save(new UserGenre(member, GenreCode.ROCK, null));
     userPositionRepository.save(new UserPosition(member, PositionCode.VOCAL, null));
     Band band = bandWith(leader, member);
+    // 이전에 나갔던(LEFT) 소속 행도 탈퇴 시 함께 삭제된다
+    Band pastBand = bandWith(leader);
+    BandMember pastMembership =
+        bandMemberRepository.save(BandMember.member(pastBand, member, JOINED_AT));
+    pastMembership.removeFromBand(JOINED_AT.plusDays(1));
+    bandMemberRepository.save(pastMembership);
+    // 모집 공고 찜은 탈퇴한 회원의 것만 삭제되고 다른 회원의 찜은 남는다
+    RecruitPost post =
+        recruitPostRepository.save(
+            RecruitPostFixture.recruitPost(concertHostedBy(band, FUTURE_DATE)));
+    recruitPostFavoriteRepository.save(
+        RecruitPostFavorite.builder().userId(member.getId()).recruitPost(post).build());
+    recruitPostFavoriteRepository.save(
+        RecruitPostFavorite.builder().userId(leader.getId()).recruitPost(post).build());
 
     check(member)
         .andExpect(status().isOk())
@@ -186,7 +210,9 @@ class UserWithdrawalApiTest {
     assertThat(withdrawn.getNickname()).isNull();
     assertThat(withdrawn.getProfileImageUrl()).isNull();
     assertThat(withdrawn.getWithdrawnAt()).isNotNull();
-    assertThat(membershipOf(band, member)).isEqualTo(BandMemberStatus.LEFT);
+    assertThat(bandMemberRepository.findByBandIdAndUserId(band.getId(), member.getId())).isEmpty();
+    assertThat(bandMemberRepository.findByBandIdAndUserId(pastBand.getId(), member.getId()))
+        .isEmpty();
     assertThat(membershipOf(band, leader)).isEqualTo(BandMemberStatus.ACTIVE);
     assertThat(bandRepository.findById(band.getId()).orElseThrow().getStatus())
         .isEqualTo(BandStatus.ACTIVE);
@@ -196,7 +222,16 @@ class UserWithdrawalApiTest {
         .isEmpty();
     assertThat(userGenreRepository.findAllByUserIdOrderByIdAsc(member.getId())).isEmpty();
     assertThat(userPositionRepository.findAllByUserIdOrderByIdAsc(member.getId())).isEmpty();
+    assertThat(
+            recruitPostFavoriteRepository.findRecruitPostIdsByUserId(
+                member.getId(), List.of(post.getId())))
+        .isEmpty();
+    assertThat(
+            recruitPostFavoriteRepository.findRecruitPostIdsByUserId(
+                leader.getId(), List.of(post.getId())))
+        .containsExactly(post.getId());
     verify(refreshTokenRepository).deleteByUserId(member.getId());
+    verify(userProfileImageCleaner).deleteAllOf(member.getId());
     assertThat(events.stream(UserWithdrawnEvent.class))
         .anySatisfy(
             event -> {
@@ -207,10 +242,10 @@ class UserWithdrawalApiTest {
   }
 
   @Test
-  @DisplayName("다른 팀원이 있는 밴드의 대표자는 조회에 LEADER_HAS_MEMBERS가 나오고 탈퇴는 USER_006으로 막힌다")
+  @DisplayName("다른 팀원이 있는 밴드의 대표자는 조회에 LEADER_HAS_MEMBERS와 팀원 수가 나오고 탈퇴는 USER_006으로 막힌다")
   void leaderWithMembersBlocked() throws Exception {
     User leader = newUser();
-    Band band = bandWith(leader, newUser());
+    Band band = bandWith(leader, newUser(), newUser());
 
     check(leader)
         .andExpect(status().isOk())
@@ -218,6 +253,7 @@ class UserWithdrawalApiTest {
         .andExpect(jsonPath("$.data.blockers[0].type").value("LEADER_HAS_MEMBERS"))
         .andExpect(jsonPath("$.data.blockers[0].bandId").value(band.getId()))
         .andExpect(jsonPath("$.data.blockers[0].bandName").value(band.getName()))
+        .andExpect(jsonPath("$.data.blockers[0].memberCount").value(3))
         .andExpect(jsonPath("$.data.blockers[0].concertId").doesNotExist())
         .andExpect(jsonPath("$.data.bandsToDelete").isEmpty());
 
@@ -229,6 +265,7 @@ class UserWithdrawalApiTest {
         .isEqualTo(UserStatus.ACTIVE);
     assertThat(membershipOf(band, leader)).isEqualTo(BandMemberStatus.ACTIVE);
     verify(refreshTokenRepository, never()).deleteByUserId(leader.getId());
+    verify(userProfileImageCleaner, never()).deleteAllOf(leader.getId());
   }
 
   @Test
@@ -245,6 +282,7 @@ class UserWithdrawalApiTest {
         .andExpect(jsonPath("$.data.withdrawable").value(false))
         .andExpect(jsonPath("$.data.blockers.length()").value(2))
         .andExpect(jsonPath("$.data.blockers[0].type").value("CONCERT_NOT_ENDED"))
+        .andExpect(jsonPath("$.data.blockers[0].memberCount").value(1))
         .andExpect(jsonPath("$.data.blockers[0].concertId").value(future.getId()))
         .andExpect(jsonPath("$.data.blockers[0].concertTitle").value("탈퇴 공연"))
         .andExpect(jsonPath("$.data.blockers[1].concertId").value(undecided.getId()))
@@ -324,8 +362,8 @@ class UserWithdrawalApiTest {
     Band deleted = bandRepository.findById(solo.getId()).orElseThrow();
     assertThat(deleted.getStatus()).isEqualTo(BandStatus.DELETED);
     assertThat(deleted.getDeletedAt()).isNotNull();
-    assertThat(membershipOf(solo, leader)).isEqualTo(BandMemberStatus.LEFT);
-    assertThat(membershipOf(other, leader)).isEqualTo(BandMemberStatus.LEFT);
+    assertThat(bandMemberRepository.findByBandIdAndUserId(solo.getId(), leader.getId())).isEmpty();
+    assertThat(bandMemberRepository.findByBandIdAndUserId(other.getId(), leader.getId())).isEmpty();
     assertThat(bandRepository.findById(other.getId()).orElseThrow().getStatus())
         .isEqualTo(BandStatus.ACTIVE);
     assertThat(events.stream(UserWithdrawnEvent.class))
@@ -381,5 +419,34 @@ class UserWithdrawalApiTest {
 
     assertThat(userRepository.findById(pending.getId()).orElseThrow().getStatus())
         .isEqualTo(UserStatus.WITHDRAWN);
+  }
+
+  @Test
+  @DisplayName("탈퇴 이벤트 발행 뒤 트랜잭션이 롤백되면 소속·찜 삭제가 원복되고 S3 프로필 사진 삭제는 실행되지 않는다")
+  void rollbackAfterEventRestoresDataAndSkipsS3Cleanup() throws Exception {
+    User leader = newUser();
+    User member = newUser();
+    Band band = bandWith(leader, member);
+    RecruitPost post =
+        recruitPostRepository.save(
+            RecruitPostFixture.recruitPost(concertHostedBy(band, FUTURE_DATE)));
+    recruitPostFavoriteRepository.save(
+        RecruitPostFavorite.builder().userId(member.getId()).recruitPost(post).build());
+    willThrow(new RuntimeException("redis failure"))
+        .given(refreshTokenRepository)
+        .deleteByUserId(member.getId());
+
+    withdraw(member)
+        .andExpect(status().isInternalServerError())
+        .andExpect(jsonPath("$.code").value("COMMON_005"));
+
+    assertThat(userRepository.findById(member.getId()).orElseThrow().getStatus())
+        .isEqualTo(UserStatus.ACTIVE);
+    assertThat(membershipOf(band, member)).isEqualTo(BandMemberStatus.ACTIVE);
+    assertThat(
+            recruitPostFavoriteRepository.findRecruitPostIdsByUserId(
+                member.getId(), List.of(post.getId())))
+        .containsExactly(post.getId());
+    verify(userProfileImageCleaner, never()).deleteAllOf(member.getId());
   }
 }

@@ -17,6 +17,8 @@ public record WithdrawalCheckResponse(
       WithdrawalBlockType type,
       Long bandId,
       String bandName,
+      @Schema(description = "이 밴드의 현재 팀원 수 (대표자 포함). LEADER_HAS_MEMBERS는 2 이상, 혼자인 밴드는 1")
+          int memberCount,
       @Schema(description = "LEADER_HAS_MEMBERS면 null", nullable = true) Long concertId,
       @Schema(description = "LEADER_HAS_MEMBERS면 null", nullable = true) String concertTitle) {}
 

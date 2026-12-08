@@ -6,6 +6,7 @@ import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.Genre;
+import com.ject.highfive.concert.entity.SetlistItem;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.entity.RecruitPostStatus;
 import com.ject.highfive.recruit.entity.TeamType;
@@ -39,6 +40,7 @@ public record RecruitPostDetailResponse(
       Map<Long, Band> bands,
       Map<Long, List<BandGenre>> bandGenres,
       Map<Long, Integer> memberCounts,
+      Map<Long, List<SetlistItem>> setlists,
       boolean favorite,
       LocalDate today) {
     Concert concert = post.getConcert();
@@ -55,6 +57,7 @@ public record RecruitPostDetailResponse(
                         bands.get(team.getBandId()),
                         bandGenres.getOrDefault(team.getBandId(), List.of()),
                         memberCounts.getOrDefault(team.getBandId(), 0),
+                        setlists.getOrDefault(team.getId(), List.of()),
                         team.getBandId().equals(hostBandId)))
             .toList();
     return new RecruitPostDetailResponse(
@@ -110,10 +113,14 @@ public record RecruitPostDetailResponse(
   public record TeamInfo(
       boolean isHost,
       BandInfo band,
-      @Schema(description = "셋리스트. 셋리스트 기능(JECT-234) 전까지 항상 빈 목록") List<SetlistSong> setlist) {
+      @Schema(description = "셋리스트. 곡 순서대로. 비면 빈 목록") List<SetlistSong> setlist) {
 
-    static TeamInfo from(Band band, List<BandGenre> genres, int memberCount, boolean host) {
-      return new TeamInfo(host, BandInfo.from(band, genres, memberCount), List.of());
+    static TeamInfo from(
+        Band band, List<BandGenre> genres, int memberCount, List<SetlistItem> items, boolean host) {
+      return new TeamInfo(
+          host,
+          BandInfo.from(band, genres, memberCount),
+          items.stream().map(SetlistSong::from).toList());
     }
   }
 
@@ -137,5 +144,10 @@ public record RecruitPostDetailResponse(
     }
   }
 
-  public record SetlistSong(String songTitle, String artist) {}
+  public record SetlistSong(String songTitle, String artist) {
+
+    static SetlistSong from(SetlistItem item) {
+      return new SetlistSong(item.getSongTitle(), item.getArtist());
+    }
+  }
 }

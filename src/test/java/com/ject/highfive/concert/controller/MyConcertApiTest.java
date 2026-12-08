@@ -73,6 +73,7 @@ class MyConcertApiTest {
                 .recruitTeamCount(3)
                 .performDate(performDate)
                 .startTime(performDate == null ? null : LocalTime.of(19, 0))
+                .region(performDate == null ? null : "서울 마포구")
                 .place(performDate == null ? null : "홍대 롤링홀")
                 .genres(List.of(Genre.ROCK))
                 .build());
@@ -115,11 +116,13 @@ class MyConcertApiTest {
                         undecided.getId().intValue())))
         .andExpect(jsonPath("$.data.content[0].title").value("오늘 공연"))
         .andExpect(jsonPath("$.data.content[0].startTime").value("19:00:00"))
+        .andExpect(jsonPath("$.data.content[0].region").value("서울 마포구"))
         .andExpect(jsonPath("$.data.content[0].place").value("홍대 롤링홀"))
         .andExpect(jsonPath("$.data.content[0].status").value("PREPARING"))
         .andExpect(jsonPath("$.data.content[0].isHost").value(true))
         .andExpect(jsonPath("$.data.content[0].myBands[0].name").value("새벽세시"))
         .andExpect(jsonPath("$.data.content[2].performDate").value(Matchers.nullValue()))
+        .andExpect(jsonPath("$.data.content[2].region").value(Matchers.nullValue()))
         .andExpect(jsonPath("$.data.totalElements").value(3))
         .andExpect(jsonPath("$.data.page").value(1));
   }

@@ -166,4 +166,27 @@ class ConcertTeamRepositoryTest {
     assertThat(joinedBandIds(concert, Set.of(bands.team5()))).isEmpty();
     assertThat(joinedBandIds(concert, Set.of(0L))).isEmpty();
   }
+
+  @Test
+  @DisplayName("JOINED 팀만 찾고 나간 팀은 못 찾는다")
+  void findJoinedBandTeam() {
+    Concert concert = savedConcert();
+    ConcertTeam team = savedTeam(concert, bands.team1());
+
+    assertThat(concertTeamRepository.findForUpdateJoined(concert.getId(), bands.team1()))
+        .isPresent();
+    assertThat(
+            concertTeamRepository.findByConcertIdAndBandIdAndStatus(
+                concert.getId(), bands.team1(), ConcertTeamStatus.JOINED))
+        .isPresent();
+
+    team.leave();
+    concertTeamRepository.saveAndFlush(team);
+
+    assertThat(concertTeamRepository.findForUpdateJoined(concert.getId(), bands.team1())).isEmpty();
+    assertThat(
+            concertTeamRepository.findByConcertIdAndBandIdAndStatus(
+                concert.getId(), bands.team1(), ConcertTeamStatus.JOINED))
+        .isEmpty();
+  }
 }

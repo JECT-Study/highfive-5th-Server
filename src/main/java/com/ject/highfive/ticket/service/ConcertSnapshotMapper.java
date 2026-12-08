@@ -7,6 +7,7 @@ import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.entity.SetlistItem;
+import com.ject.highfive.concert.entity.SetlistSongType;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.concert.repository.SetlistItemRepository;
 import com.ject.highfive.ticket.dto.ConcertSnapshot;
@@ -66,7 +67,8 @@ public class ConcertSnapshotMapper {
                         setlists.getOrDefault(team.getId(), List.of()).stream()
                             .map(
                                 song ->
-                                    new ConcertSnapshot.Song(song.getSongTitle(), song.getArtist()))
+                                    new ConcertSnapshot.Song(
+                                        song.getSongTitle(), song.getArtist(), song.getSongType()))
                             .toList()))
             .toList();
 
@@ -81,5 +83,34 @@ public class ConcertSnapshotMapper {
         concert.getAddress(),
         concert.getPosterImageUrl(),
         teamSnapshots);
+  }
+
+  // 공연이 끝나면 Spotify 곡 정보를 지운다(D19). 종류를 모르는(type이 null) 기존 곡은 남긴다
+  public String withoutSearchedSongs(String json) {
+    ConcertSnapshot snapshot = read(json);
+    List<ConcertSnapshot.Team> teams =
+        snapshot.teams().stream()
+            .map(
+                team ->
+                    new ConcertSnapshot.Team(
+                        team.bandId(),
+                        team.bandName(),
+                        team.lineupOrder(),
+                        team.setlist().stream()
+                            .filter(song -> song.type() != SetlistSongType.SEARCHED)
+                            .toList()))
+            .toList();
+    return jsonMapper.writeValueAsString(
+        new ConcertSnapshot(
+            snapshot.title(),
+            snapshot.genres(),
+            snapshot.performDate(),
+            snapshot.startTime(),
+            snapshot.endTime(),
+            snapshot.region(),
+            snapshot.place(),
+            snapshot.address(),
+            snapshot.posterImageUrl(),
+            teams));
   }
 }

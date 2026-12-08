@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -109,4 +110,9 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
           + " group by m.band.id")
   List<ActiveMemberCount> countByBandIds(
       @Param("bandIds") Collection<Long> bandIds, @Param("status") BandMemberStatus status);
+
+  // 회원 탈퇴: 탈퇴 회원의 밴드 소속 행(현재 소속·이전에 나간 행 모두)을 즉시 삭제한다
+  @Modifying(flushAutomatically = true)
+  @Query("delete from BandMember m where m.user.id = :userId")
+  void deleteAllByUserId(@Param("userId") Long userId);
 }

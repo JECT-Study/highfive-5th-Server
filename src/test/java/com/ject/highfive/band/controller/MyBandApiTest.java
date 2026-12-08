@@ -57,10 +57,15 @@ class MyBandApiTest {
   }
 
   // 대표자가 밴드를 만들고 {bandId, name, inviteCode}를 돌려준다
-  private JsonNode createBand(Long leaderId, String profileImageUrl) throws Exception {
+  private JsonNode createBand(
+      Long leaderId, String profileImageUrl, List<String> genreCodes, String genreCustomName)
+      throws Exception {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("name", "내밴드 " + SEQUENCE.incrementAndGet());
-    body.put("genreCodes", List.of("ROCK"));
+    body.put("genreCodes", genreCodes);
+    if (genreCustomName != null) {
+      body.put("genreCustomName", genreCustomName);
+    }
     body.put("positionCodes", List.of("VOCAL"));
     body.put("careerLevel", "UNDER_1Y");
     body.put("regionCode", "SEOUL");
@@ -81,6 +86,10 @@ class MyBandApiTest {
     return JSON.readTree(response).get("data");
   }
 
+  private JsonNode createBand(Long leaderId, String profileImageUrl) throws Exception {
+    return createBand(leaderId, profileImageUrl, List.of("ROCK"), null);
+  }
+
   private void join(Long userId, String inviteCode) throws Exception {
     mockMvc
         .perform(
@@ -97,12 +106,22 @@ class MyBandApiTest {
   }
 
   @Test
-  @DisplayName("만든 밴드와 합류한 밴드를 합류한 순서로, 내 역할·방 코드·사진과 함께 돌려준다")
+  @DisplayName("만든 밴드와 합류한 밴드를 합류한 순서로, 역할·방 코드·사진·장르·팀원 수와 함께 돌려준다")
   void listsMyBandsInJoinOrder() throws Exception {
     Long userId = newUserWithProfile();
-    JsonNode mine = createBand(userId, "https://cdn.example.com/bands/1.jpg");
-    JsonNode other = createBand(newUserWithProfile(), null);
+    final JsonNode mine =
+        createBand(userId, "https://cdn.example.com/bands/1.jpg", List.of("ROCK", "ETC"), "모던록");
+    JsonNode other = createBand(newUserWithProfile(), null, List.of("INDIE"), null);
     join(userId, other.get("inviteCode").asText());
+    // 나간 팀원은 memberCount에서 제외된다
+    Long leftMemberId = newUserWithProfile();
+    join(leftMemberId, other.get("inviteCode").asText());
+    BandMember leftMembership =
+        bandMemberRepository
+            .findByBandIdAndUserId(other.get("bandId").asLong(), leftMemberId)
+            .orElseThrow();
+    ReflectionTestUtils.setField(leftMembership, "status", BandMemberStatus.LEFT);
+    bandMemberRepository.saveAndFlush(leftMembership);
     // 합류하지 않은 다른 회원의 밴드는 나오지 않는다
     createBand(newUserWithProfile(), null);
 
@@ -116,9 +135,16 @@ class MyBandApiTest {
                 .value("https://cdn.example.com/bands/1.jpg"))
         .andExpect(jsonPath("$.data.bands[0].role").value("LEADER"))
         .andExpect(jsonPath("$.data.bands[0].inviteCode").value(mine.get("inviteCode").asText()))
+        .andExpect(jsonPath("$.data.bands[0].genreCodes[0]").value("ROCK"))
+        .andExpect(jsonPath("$.data.bands[0].genreCodes[1]").value("ETC"))
+        .andExpect(jsonPath("$.data.bands[0].genreCustomName").value("모던록"))
+        .andExpect(jsonPath("$.data.bands[0].memberCount").value(1))
         .andExpect(jsonPath("$.data.bands[1].bandId").value(other.get("bandId").asLong()))
         .andExpect(jsonPath("$.data.bands[1].role").value("MEMBER"))
-        .andExpect(jsonPath("$.data.bands[1].profileImageUrl").value(Matchers.nullValue()));
+        .andExpect(jsonPath("$.data.bands[1].profileImageUrl").value(Matchers.nullValue()))
+        .andExpect(jsonPath("$.data.bands[1].genreCodes[0]").value("INDIE"))
+        .andExpect(jsonPath("$.data.bands[1].genreCustomName").value(Matchers.nullValue()))
+        .andExpect(jsonPath("$.data.bands[1].memberCount").value(2));
   }
 
   @Test

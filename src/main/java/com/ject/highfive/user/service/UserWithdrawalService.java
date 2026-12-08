@@ -106,20 +106,18 @@ public class UserWithdrawalService {
     }
 
     LocalDateTime now = LocalDateTime.now(clock);
-    memberships.forEach(member -> member.leaveOnWithdrawal(now));
+    final List<Long> leftBandIds =
+        memberships.stream().map(member -> member.getBand().getId()).toList();
+    final List<Long> deletedBandIds = evaluation.bandsToDelete().stream().map(Band::getId).toList();
     evaluation.bandsToDelete().forEach(band -> band.delete(now));
     user.withdraw(now);
+    bandMemberRepository.deleteAllByUserId(userId);
     userGenreRepository.deleteAllByUserId(userId);
     userPositionRepository.deleteAllByUserId(userId);
     userSocialAccountRepository.deleteAllByUserId(userId);
     // TODO: 애플 로그인 회원은 애플 토큰 철회(revoke)를 여기서 부른다 (애플 로그인 작업에서 추가)
 
-    eventPublisher.publishEvent(
-        new UserWithdrawnEvent(
-            userId,
-            memberships.stream().map(member -> member.getBand().getId()).toList(),
-            evaluation.bandsToDelete().stream().map(Band::getId).toList(),
-            now));
+    eventPublisher.publishEvent(new UserWithdrawnEvent(userId, leftBandIds, deletedBandIds, now));
     // Redis는 트랜잭션에 묶이지 않는다. 뒤에서 롤백되어도 다시 로그인하면 되므로 마지막에 지운다
     refreshTokenRepository.deleteByUserId(userId);
   }
@@ -140,10 +138,17 @@ public class UserWithdrawalService {
         continue;
       }
       Band band = member.getBand();
-      if (bandMemberRepository.countByBandIdAndStatus(band.getId(), BandMemberStatus.ACTIVE) > 1) {
+      int activeMemberCount =
+          (int) bandMemberRepository.countByBandIdAndStatus(band.getId(), BandMemberStatus.ACTIVE);
+      if (activeMemberCount > 1) {
         blockers.add(
             new Blocker(
-                WithdrawalBlockType.LEADER_HAS_MEMBERS, band.getId(), band.getName(), null, null));
+                WithdrawalBlockType.LEADER_HAS_MEMBERS,
+                band.getId(),
+                band.getName(),
+                activeMemberCount,
+                null,
+                null));
       } else {
         soloBands.add(band);
       }
@@ -195,7 +200,7 @@ public class UserWithdrawalService {
   }
 
   private Blocker blocker(WithdrawalBlockType type, Band band, Concert concert) {
-    return new Blocker(type, band.getId(), band.getName(), concert.getId(), concert.getTitle());
+    return new Blocker(type, band.getId(), band.getName(), 1, concert.getId(), concert.getTitle());
   }
 
   private record Evaluation(List<Blocker> blockers, List<Band> bandsToDelete) {}
