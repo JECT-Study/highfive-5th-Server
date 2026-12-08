@@ -13,8 +13,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandGenre;
+import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandGenreRepository;
+import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.service.BandMemberCounter;
 import com.ject.highfive.code.entity.CareerLevel;
@@ -29,6 +32,7 @@ import com.ject.highfive.concert.entity.SetlistSongType;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.concert.repository.JoinedTeamCount;
 import com.ject.highfive.concert.repository.SetlistItemRepository;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.dto.BandSearchRequest;
@@ -80,6 +84,8 @@ class RecruitPostQueryServiceTest {
   @Mock BandRepository bandRepository;
   @Mock BandGenreRepository bandGenreRepository;
   @Mock BandMemberCounter bandMemberCounter;
+  @Mock BandMemberRepository bandMemberRepository;
+  @Mock ConcertPermissionChecker permissionChecker;
   @Mock SetlistItemRepository setlistItemRepository;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks RecruitPostQueryService service;
@@ -168,6 +174,41 @@ class RecruitPostQueryServiceTest {
     assertThat(second.isFavorite()).isFalse();
     assertThat(result.page()).isEqualTo(1);
     assertThat(result.totalElements()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("목록: 내가 대표자인 밴드가 주최한 공고만 isMine이고, 마감된 공고여도 true다")
+  void searchMarksMineByLeaderHostBands() {
+    RecruitPost mineClosed = post(5L, 12L, LocalDate.of(2000, 1, 1));
+    RecruitPost others = post(9L, 15L, LocalDate.of(2999, 12, 1));
+    ReflectionTestUtils.setField(mineClosed.getConcert(), "hostBandId", 30L);
+    ReflectionTestUtils.setField(others.getConcert(), "hostBandId", 40L);
+    givenPage(List.of(mineClosed, others), PageRequest.of(0, 10), 2);
+    given(
+            bandMemberRepository.findLeaderBandIds(
+                eq(USER_ID),
+                anyCollection(),
+                eq(BandRole.LEADER),
+                eq(BandMemberStatus.ACTIVE),
+                eq(BandStatus.ACTIVE)))
+        .willReturn(Set.of(30L));
+
+    PageResponse<RecruitPostSummaryResponse> result = service.search(NO_CONDITION, 1, 10, USER_ID);
+
+    assertThat(result.content())
+        .extracting(RecruitPostSummaryResponse::isMine)
+        .containsExactly(true, false);
+  }
+
+  @Test
+  @DisplayName("목록: 로그인하지 않았으면 대표자 조회 없이 isMine이 false다")
+  void searchWithoutLoginIsNotMine() {
+    givenPage(List.of(post(5L, 12L, LocalDate.of(2999, 12, 1))), PageRequest.of(0, 10), 1);
+
+    PageResponse<RecruitPostSummaryResponse> result = service.search(NO_CONDITION, 1, 10, null);
+
+    assertThat(result.content().get(0).isMine()).isFalse();
+    verifyNoInteractions(bandMemberRepository);
   }
 
   @Test
@@ -362,6 +403,53 @@ class RecruitPostQueryServiceTest {
 
     assertThat(response.status()).isEqualTo(RecruitPostStatus.CLOSED);
     assertThat(response.canInquire()).isFalse();
+  }
+
+  @Test
+  @DisplayName("주최 밴드 대표자면 isMine이 true이고 문의할 수 없다")
+  void leaderIsMineAndCannotInquire() {
+    given(permissionChecker.isLeader(USER_ID, 3L)).willReturn(true);
+
+    RecruitPostDetailResponse open = detail(post(POST_ID, CONCERT_ID, OPEN_DEADLINE), List.of());
+    assertThat(open.isMine()).isTrue();
+    assertThat(open.canInquire()).isFalse();
+  }
+
+  @Test
+  @DisplayName("마감된 공고도 대표자면 isMine이 true다")
+  void leaderIsMineOnClosedPost() {
+    given(permissionChecker.isLeader(USER_ID, 3L)).willReturn(true);
+
+    RecruitPostDetailResponse response =
+        detail(post(POST_ID, CONCERT_ID, TODAY.minusDays(1)), List.of());
+
+    assertThat(response.isMine()).isTrue();
+    assertThat(response.status()).isEqualTo(RecruitPostStatus.CLOSED);
+  }
+
+  @Test
+  @DisplayName("주최 밴드의 팀원이면 isMine은 false이고 문의할 수 없다")
+  void hostMemberCannotInquire() {
+    given(
+            bandMemberRepository.existsByBandIdAndUserIdAndStatusAndBandStatus(
+                3L, USER_ID, BandMemberStatus.ACTIVE, BandStatus.ACTIVE))
+        .willReturn(true);
+
+    RecruitPostDetailResponse response =
+        detail(post(POST_ID, CONCERT_ID, OPEN_DEADLINE), List.of());
+
+    assertThat(response.isMine()).isFalse();
+    assertThat(response.canInquire()).isFalse();
+  }
+
+  @Test
+  @DisplayName("주최 밴드와 무관한 사용자는 모집 중이면 문의할 수 있다")
+  void outsiderCanInquire() {
+    RecruitPostDetailResponse response =
+        detail(post(POST_ID, CONCERT_ID, OPEN_DEADLINE), List.of());
+
+    assertThat(response.isMine()).isFalse();
+    assertThat(response.canInquire()).isTrue();
   }
 
   @Test

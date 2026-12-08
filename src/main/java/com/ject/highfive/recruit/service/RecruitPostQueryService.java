@@ -2,8 +2,11 @@ package com.ject.highfive.recruit.service;
 
 import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandGenre;
+import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandGenreRepository;
+import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.repository.BandSpecifications;
 import com.ject.highfive.band.service.BandMemberCounter;
@@ -13,6 +16,7 @@ import com.ject.highfive.concert.entity.SetlistItem;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.concert.repository.JoinedTeamCount;
 import com.ject.highfive.concert.repository.SetlistItemRepository;
+import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.dto.BandSearchRequest;
@@ -42,11 +46,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 공고 목록(2.5), 상세(2.7), 팀 검색(2.6).
-// 목록은 페이지마다 쿼리 최대 5번: 공고+공연, 개수, 장르(@BatchSize), 합류 팀 수, 찜 여부 (221 스펙 4.5)
-// 상세는 쿼리 9번: 공고+공연, 팀 유형, 공연 장르, 참여 팀, 밴드, 밴드 장르, 팀원 수, 셋리스트, 찜 여부 (223 스펙 4.5, JECT-234)
+// 목록은 페이지마다 쿼리 최대 6번: 공고+공연, 개수, 장르(@BatchSize), 합류 팀 수, 찜 여부, 내가 대표자인 밴드 (JECT-302)
+// 상세는 쿼리 최대 11번: 공고+공연, 팀 유형, 공연 장르, 참여 팀, 밴드, 밴드 장르, 팀원 수, 셋리스트, 찜 여부,
+// 주최 대표자 확인, 주최 팀원 확인 (JECT-302)
 // 팀 검색은 쿼리 4번: 밴드, 개수, 밴드 장르, 팀원 수
-// 내 찜 목록은 페이지마다 최대 4번: 찜+공고+공연, 개수(페이지가 덜 차면 생략), 장르(@BatchSize),
-// 합류 팀 수
+// 내 찜 목록은 페이지마다 최대 5번: 찜+공고+공연, 개수(페이지가 덜 차면 생략), 장르(@BatchSize),
+// 합류 팀 수, 내가 대표자인 밴드
 // open-in-view가 꺼져 있어 지연 로딩이 끝나도록 응답을 트랜잭션 안에서 만든다
 @Service
 @Transactional(readOnly = true)
@@ -62,6 +67,8 @@ public class RecruitPostQueryService {
   private final BandRepository bandRepository;
   private final BandGenreRepository bandGenreRepository;
   private final BandMemberCounter bandMemberCounter;
+  private final BandMemberRepository bandMemberRepository;
+  private final ConcertPermissionChecker permissionChecker;
   private final SetlistItemRepository setlistItemRepository;
   private final Clock clock;
 
@@ -92,6 +99,14 @@ public class RecruitPostQueryService {
         favoriteRepository
             .findRecruitPostIdsByUserId(userId, List.of(recruitPostId))
             .contains(recruitPostId);
+    Long hostBandId = post.getConcert().getHostBandId();
+    boolean mine = userId != null && permissionChecker.isLeader(userId, hostBandId);
+    // 대표자도 팀원이므로 대표자면 팀원 확인을 건너뛴다
+    boolean hostMember =
+        mine
+            || (userId != null
+                && bandMemberRepository.existsByBandIdAndUserIdAndStatusAndBandStatus(
+                    hostBandId, userId, BandMemberStatus.ACTIVE, BandStatus.ACTIVE));
     return RecruitPostDetailResponse.from(
         post,
         teams,
@@ -100,6 +115,8 @@ public class RecruitPostQueryService {
         bandMemberCounter.countActiveMembers(bands.keySet()),
         setlists,
         favorite,
+        mine,
+        hostMember,
         LocalDate.now(clock));
   }
 
@@ -120,6 +137,7 @@ public class RecruitPostQueryService {
 
     Map<Long, Integer> joinedTeamCounts = joinedTeamCounts(posts.getContent());
     Set<Long> favoritedPostIds = favoritedPostIds(userId, posts.getContent());
+    Set<Long> myHostBandIds = leaderBandIds(userId, posts.getContent());
     return PageResponse.from(
         posts.map(
             post ->
@@ -127,6 +145,7 @@ public class RecruitPostQueryService {
                     post,
                     joinedTeamCounts.getOrDefault(post.getConcert().getId(), 0),
                     favoritedPostIds.contains(post.getId()),
+                    myHostBandIds.contains(post.getConcert().getHostBandId()),
                     today)));
   }
 
@@ -138,6 +157,7 @@ public class RecruitPostQueryService {
             .findMyFavorites(userId, PageRequest.of(page - 1, size))
             .map(RecruitPostFavorite::getRecruitPost);
     Map<Long, Integer> joinedTeamCounts = joinedTeamCounts(posts.getContent());
+    Set<Long> myHostBandIds = leaderBandIds(userId, posts.getContent());
     return PageResponse.from(
         posts.map(
             post ->
@@ -145,6 +165,7 @@ public class RecruitPostQueryService {
                     post,
                     joinedTeamCounts.getOrDefault(post.getConcert().getId(), 0),
                     true,
+                    myHostBandIds.contains(post.getConcert().getHostBandId()),
                     today)));
   }
 
@@ -191,6 +212,17 @@ public class RecruitPostQueryService {
         .collect(
             Collectors.toMap(
                 JoinedTeamCount::getConcertId, count -> count.getJoinedTeamCount().intValue()));
+  }
+
+  // 내가 대표자인 살아 있는 주최 밴드 id. 공고마다 묻지 않고 페이지당 한 번에 읽는다
+  private Set<Long> leaderBandIds(Long userId, List<RecruitPost> posts) {
+    if (userId == null || posts.isEmpty()) {
+      return Set.of();
+    }
+    List<Long> hostBandIds =
+        posts.stream().map(post -> post.getConcert().getHostBandId()).distinct().toList();
+    return bandMemberRepository.findLeaderBandIds(
+        userId, hostBandIds, BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
   }
 
   private Set<Long> favoritedPostIds(Long userId, List<RecruitPost> posts) {

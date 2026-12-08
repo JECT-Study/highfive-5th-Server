@@ -29,8 +29,8 @@ public record RecruitPostDetailResponse(
     ConcertInfo concert,
     @Schema(description = "주최 팀 + 합류한 팀. 라인업 순서") List<TeamInfo> teams,
     boolean isFavorite,
-    @Schema(description = "내가 주최 대표자인 공고. 지금은 항상 false") boolean isMine,
-    @Schema(description = "문의하기 버튼 활성 여부. 지금은 마감이 아니면 true") boolean canInquire) {
+    @Schema(description = "내가 주최 밴드의 대표자인 공고. 마감돼도 true") boolean isMine,
+    @Schema(description = "문의하기 버튼 활성 여부. 마감되지 않았고 내가 주최 밴드 팀원이 아닐 때만 true") boolean canInquire) {
 
   // teams는 라인업 순서로 정렬된 JOINED 팀, bands는 그중 살아 있는 밴드. 삭제된 밴드의 팀은 teams에서 빼지만
   // 합류 팀 수는 concert_teams 기준으로 센다
@@ -42,6 +42,8 @@ public record RecruitPostDetailResponse(
       Map<Long, Integer> memberCounts,
       Map<Long, List<SetlistItem>> setlists,
       boolean favorite,
+      boolean mine,
+      boolean hostMember,
       LocalDate today) {
     Concert concert = post.getConcert();
     Long hostBandId = concert.getHostBandId();
@@ -72,10 +74,8 @@ public record RecruitPostDetailResponse(
         ConcertInfo.from(concert),
         teamInfos,
         favorite,
-        // TODO: JECT-248 #58 머지 후 요청한 사용자가 주최 대표자인지 판정한다
-        false,
-        // TODO: JECT-248 #58 머지 후 내 밴드의 공고면 false로 한다
-        !closed);
+        mine,
+        !closed && !hostMember);
   }
 
   public record ConcertInfo(

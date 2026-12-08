@@ -56,10 +56,10 @@ public class RecruitPostController {
               + "- careerLevel로 거르면 무관(ANY) 공고는 항상 포함\n"
               + "- keyword: 공연 제목·지역(공연 주소)에서 찾음, 최대 50자\n"
               + "- hideClosed=true면 마감 공고(마감일 지남·직접 마감)를 뺀다. 마감일이 오늘인 공고는 남는다\n"
-              + "- page는 1부터(1보다 작으면 1)·최대 10000, size 기본 10·최대 100(넘으면 100)\n\n"
+              + "- page는 1부터(1보다 작으면 1)·최대 10000, size 기본 10·최대 100(넘으면 100)\n"
+              + "- isMine: 내가 주최 밴드의 대표자인 공고(마감돼도 true). 로그인하지 않았으면 false\n\n"
               + "에러: COMMON_004(목록에 없는 genre·careerLevel 코드, 50자 넘는 키워드, "
-              + "10000 넘는 page, 숫자가 아닌 page·size, true/false가 아닌 hideClosed)\n\n"
-              + "**isMine은 아직 항상 false**")
+              + "10000 넘는 page, 숫자가 아닌 page·size, true/false가 아닌 hideClosed)")
   @GetMapping("/recruit-posts")
   public ApiResponse<PageResponse<RecruitPostSummaryResponse>> search(
       @Parameter(description = "공연 지역 코드", example = "SEOUL") @RequestParam(required = false)
@@ -145,10 +145,10 @@ public class RecruitPostController {
               + "마감된 공고도 열린다(status CLOSED, canInquire false).\n\n"
               + "- joinedTeamCount·recruitTeamCount: 둘 다 주최 팀 제외 (\"1/3팀 모집 완료\")\n"
               + "- teams[].setlist: 셋리스트 기능 전까지 항상 빈 목록\n"
-              + "- 삭제된 밴드는 teams에서 빠진다(joinedTeamCount에는 센다)\n\n"
-              + "에러: RECRUIT_001(공고 없음, 삭제된 공고, 공연이 삭제된 공고)\n\n"
-              + "**isMine은 아직 항상 false, "
-              + "canInquire는 내 밴드 공고인지 아직 보지 않는다**")
+              + "- 삭제된 밴드는 teams에서 빠진다(joinedTeamCount에는 센다)\n"
+              + "- isMine: 내가 주최 밴드의 대표자인 공고(마감돼도 true)\n"
+              + "- canInquire: 마감되지 않았고 내가 주최 밴드의 팀원이 아닐 때만 true\n\n"
+              + "에러: RECRUIT_001(공고 없음, 삭제된 공고, 공연이 삭제된 공고)")
   @GetMapping("/recruit-posts/{recruitPostId}")
   public ApiResponse<RecruitPostDetailResponse> getDetail(
       @Parameter(description = "모집 공고 ID") @PathVariable Long recruitPostId,
