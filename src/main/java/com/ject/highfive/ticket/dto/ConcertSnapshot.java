@@ -1,6 +1,7 @@
 package com.ject.highfive.ticket.dto;
 
 import com.ject.highfive.concert.entity.Genre;
+import com.ject.highfive.concert.entity.SetlistSongType;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -26,5 +27,6 @@ public record ConcertSnapshot(
 
   public record Team(Long bandId, String bandName, Integer lineupOrder, List<Song> setlist) {}
 
-  public record Song(String title, String artist) {}
+  // type은 JECT-234에서 더했다. 그 전에 저장된 JSON에는 없어 null로 읽힌다(공연 종료 후 삭제는 null 곡을 지우지 않는다)
+  public record Song(String title, String artist, SetlistSongType type) {}
 }
