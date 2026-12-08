@@ -35,7 +35,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class SocialLoginServiceTest {
 
   private static final String ID_TOKEN = "kakao-id-token";
-  private static final SocialUserInfo KAKAO_USER = new SocialUserInfo("kakao-1", "a@b.com");
+  private static final SocialUserInfo KAKAO_USER = new SocialUserInfo("kakao-1");
 
   private final OidcTokenVerifier oidcTokenVerifier = mock(OidcTokenVerifier.class);
   private final UserSocialAccountRepository accountRepository =
@@ -77,8 +77,7 @@ class SocialLoginServiceTest {
     givenVerifiedAndTokens(10L);
     given(accountRepository.findByProviderAndProviderUserId(SocialProvider.KAKAO, "kakao-1"))
         .willReturn(Optional.empty());
-    given(signUpService.signUp(SocialProvider.KAKAO, "kakao-1", "a@b.com"))
-        .willReturn(userWithId(10L));
+    given(signUpService.signUp(SocialProvider.KAKAO, "kakao-1")).willReturn(userWithId(10L));
 
     LoginResponse response = socialLoginService.login("kakao", ID_TOKEN);
 
@@ -100,7 +99,7 @@ class SocialLoginServiceTest {
     LoginResponse response = socialLoginService.login("kakao", ID_TOKEN);
 
     assertThat(response.user().id()).isEqualTo(10L);
-    verify(signUpService, never()).signUp(any(), any(), any());
+    verify(signUpService, never()).signUp(any(), any());
   }
 
   @Test
@@ -112,7 +111,7 @@ class SocialLoginServiceTest {
         .willReturn(accountOf(userWithId(10L)));
     willThrow(new DataIntegrityViolationException("duplicate"))
         .given(signUpService)
-        .signUp(any(), any(), any());
+        .signUp(any(), any());
 
     LoginResponse response = socialLoginService.login("kakao", ID_TOKEN);
 

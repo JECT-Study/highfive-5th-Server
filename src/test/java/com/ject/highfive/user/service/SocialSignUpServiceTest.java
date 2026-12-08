@@ -31,7 +31,7 @@ class SocialSignUpServiceTest {
   @Test
   @DisplayName("회원과 소셜 계정을 함께 만든다")
   void signUpCreatesUserAndAccount() {
-    User user = socialSignUpService.signUp(SocialProvider.KAKAO, "kakao-1", "a@b.com");
+    User user = socialSignUpService.signUp(SocialProvider.KAKAO, "kakao-1");
 
     assertThat(userRepository.count()).isEqualTo(1);
     assertThat(
@@ -44,9 +44,9 @@ class SocialSignUpServiceTest {
   @Test
   @DisplayName("이미 가입한 소셜 계정으로 다시 가입하면 실패하고, 먼저 만든 회원 행도 남지 않는다")
   void duplicateSignUpRollsBackUser() {
-    socialSignUpService.signUp(SocialProvider.KAKAO, "kakao-1", null);
+    socialSignUpService.signUp(SocialProvider.KAKAO, "kakao-1");
 
-    assertThatThrownBy(() -> socialSignUpService.signUp(SocialProvider.KAKAO, "kakao-1", null))
+    assertThatThrownBy(() -> socialSignUpService.signUp(SocialProvider.KAKAO, "kakao-1"))
         .isInstanceOf(DataIntegrityViolationException.class);
     assertThat(userRepository.count()).isEqualTo(1);
     assertThat(userSocialAccountRepository.count()).isEqualTo(1);
