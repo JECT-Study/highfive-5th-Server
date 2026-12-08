@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +50,7 @@ public class ScheduleService {
   private final UserRepository userRepository;
   private final BandRepository bandRepository;
   private final Clock clock;
+  private final ApplicationEventPublisher eventPublisher;
 
   public ScheduleCreateResponse create(Long concertId, Long userId, ScheduleWriteRequest request) {
     findConcert(concertId);
@@ -57,8 +59,16 @@ public class ScheduleService {
       throw new BusinessException(ConcertErrorCode.SCHEDULE_DATE_BEFORE_TODAY);
     }
     Set<Long> bandIds = resolveBandIds(request, myBandIds);
-    return ScheduleCreateResponse.from(
-        scheduleRepository.save(request.toEntity(concertId, userId, bandIds)));
+    Schedule schedule = scheduleRepository.save(request.toEntity(concertId, userId, bandIds));
+    eventPublisher.publishEvent(
+        new ScheduleCreatedEvent(
+            concertId,
+            schedule.getId(),
+            userId,
+            schedule.getTitle(),
+            schedule.getVisibility(),
+            schedule.getBandIds()));
+    return ScheduleCreateResponse.from(schedule);
   }
 
   public void update(Long scheduleId, Long userId, ScheduleWriteRequest request) {

@@ -33,6 +33,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -49,6 +50,7 @@ class FeedServiceTest {
   @Mock FeedPostRepository feedPostRepository;
   @Mock ConcertRepository concertRepository;
   @Mock ConcertPermissionChecker concertPermissionChecker;
+  @Mock ApplicationEventPublisher eventPublisher;
   @InjectMocks FeedService service;
 
   private FeedWriteRequest request(FeedVisibility visibility, List<Long> bandIds) {
@@ -128,6 +130,34 @@ class FeedServiceTest {
     assertThat(saved.getLinks())
         .extracting(FeedLink::getUrl, FeedLink::getSortOrder)
         .containsExactly(tuple("https://a.example", 0), tuple("https://b.example", 1));
+  }
+
+  @Test
+  @DisplayName("작성: 공지면 공개 범위를 담아 공지 알림 이벤트를 내고, 일반 글이면 내지 않는다")
+  void noticePublishesEvent() {
+    givenConcertExists(CONCERT_ID);
+    givenParticipating(Set.of(BAND_A, BAND_B));
+    givenSaveAssignsId();
+    FeedWriteRequest normal = request(FeedVisibility.TEAM, List.of(BAND_A));
+    FeedWriteRequest notice =
+        new FeedWriteRequest(
+            true,
+            FeedVisibility.TEAM,
+            List.of(BAND_A),
+            normal.title(),
+            normal.body(),
+            null,
+            null,
+            null);
+
+    service.create(CONCERT_ID, AUTHOR_ID, normal);
+    verify(eventPublisher, never()).publishEvent(any());
+
+    service.create(CONCERT_ID, AUTHOR_ID, notice);
+    verify(eventPublisher)
+        .publishEvent(
+            new FeedNoticePostedEvent(
+                CONCERT_ID, FEED_ID, AUTHOR_ID, "리허설 장소 공지", FeedVisibility.TEAM, Set.of(BAND_A)));
   }
 
   @Test

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 
 import com.ject.highfive.booking.dto.MyTicketCancelAction;
 import com.ject.highfive.booking.dto.MyTicketRequest;
@@ -38,6 +39,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -53,6 +55,7 @@ class MyTicketServiceTest {
   @Mock TicketRepository ticketRepository;
   @Mock ConcertSnapshotMapper concertSnapshotMapper;
   @Mock PasswordEncoder passwordEncoder;
+  @Mock ApplicationEventPublisher eventPublisher;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks MyTicketService service;
 
@@ -201,6 +204,9 @@ class MyTicketServiceTest {
     assertThat(response.status()).isEqualTo(BookingStatus.CANCELED);
     assertThat(booking.getCancelState()).isEqualTo(BookingCancelState.PAYMENT_CHECK_NEEDED);
     assertThat(response.refund()).isNull();
+    verify(eventPublisher)
+        .publishEvent(
+            new BookingCanceledEvent(null, null, BookingCancelState.PAYMENT_CHECK_NEEDED));
   }
 
   @Test
@@ -214,6 +220,8 @@ class MyTicketServiceTest {
     assertThat(response.tickets()).isEmpty();
     assertThat(response.refund()).isEqualTo(MyTicketResponse.Refund.IN_PROGRESS);
     assertThat(response.cancelAction()).isEqualTo(MyTicketCancelAction.NONE);
+    verify(eventPublisher)
+        .publishEvent(new BookingCanceledEvent(null, null, BookingCancelState.REFUND_NEEDED));
   }
 
   @Test

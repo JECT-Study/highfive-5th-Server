@@ -5,6 +5,8 @@ import com.ject.highfive.feed.dto.FeedCommentCreateRequest;
 import com.ject.highfive.feed.dto.FeedCommentCreateResponse;
 import com.ject.highfive.feed.dto.FeedCommentResponse;
 import com.ject.highfive.feed.entity.FeedComment;
+import com.ject.highfive.feed.entity.FeedPost;
+import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.repository.FeedCommentRepository;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.AuthErrorCode;
@@ -12,9 +14,11 @@ import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -31,6 +35,7 @@ public class FeedCommentService {
   private final FeedAccessChecker accessChecker;
   private final FeedCommentRepository commentRepository;
   private final UserRepository userRepository;
+  private final ApplicationEventPublisher eventPublisher;
 
   @Transactional(readOnly = true)
   public PageResponse<FeedCommentResponse> list(Long feedId, Long userId, int page, int size) {
@@ -48,8 +53,18 @@ public class FeedCommentService {
 
   public FeedCommentCreateResponse create(
       Long feedId, Long userId, FeedCommentCreateRequest request) {
-    accessChecker.loadReadable(feedId, userId);
-    return FeedCommentCreateResponse.from(commentRepository.save(request.toEntity(feedId, userId)));
+    FeedPost feed = accessChecker.loadReadable(feedId, userId);
+    FeedComment comment = commentRepository.save(request.toEntity(feedId, userId));
+    eventPublisher.publishEvent(
+        new FeedCommentCreatedEvent(
+            feed.getConcertId(),
+            feedId,
+            feed.getAuthorUserId(),
+            userId,
+            feed.getVisibility(),
+            // 전체 공개 글은 받는 사람을 고를 때 공개 밴드를 보지 않으므로 읽지 않는다(지연 로딩 SELECT 절약)
+            feed.getVisibility() == FeedVisibility.TEAM ? feed.getBandIds() : Set.of()));
+    return FeedCommentCreateResponse.from(comment);
   }
 
   public void delete(Long feedId, Long commentId, Long userId) {

@@ -13,6 +13,7 @@ import com.ject.highfive.global.exception.BusinessException;
 import java.util.HashSet;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,13 +29,24 @@ public class FeedService {
   private final FeedPostRepository feedPostRepository;
   private final ConcertRepository concertRepository;
   private final ConcertPermissionChecker concertPermissionChecker;
+  private final ApplicationEventPublisher eventPublisher;
 
   public FeedCreateResponse create(Long concertId, Long userId, FeedWriteRequest request) {
     checkConcertExists(concertId);
     Set<Long> myBandIds = concertPermissionChecker.checkParticipant(concertId, userId);
     Set<Long> bandIds = resolveBandIds(request, myBandIds);
-    return FeedCreateResponse.from(
-        feedPostRepository.save(request.toEntity(concertId, userId, bandIds)));
+    FeedPost feed = feedPostRepository.save(request.toEntity(concertId, userId, bandIds));
+    if (feed.isNotice()) {
+      eventPublisher.publishEvent(
+          new FeedNoticePostedEvent(
+              concertId,
+              feed.getId(),
+              userId,
+              feed.getTitle(),
+              feed.getVisibility(),
+              feed.getBandIds()));
+    }
+    return FeedCreateResponse.from(feed);
   }
 
   public void update(Long feedId, Long userId, FeedWriteRequest request) {

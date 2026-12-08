@@ -42,6 +42,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -61,6 +62,7 @@ class ScheduleServiceTest {
   @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock UserRepository userRepository;
   @Mock BandRepository bandRepository;
+  @Mock ApplicationEventPublisher eventPublisher;
 
   ScheduleService service;
 
@@ -73,7 +75,8 @@ class ScheduleServiceTest {
             concertPermissionChecker,
             userRepository,
             bandRepository,
-            TestClock.fixed());
+            TestClock.fixed(),
+            eventPublisher);
   }
 
   private ScheduleWriteRequest request(
@@ -148,6 +151,10 @@ class ScheduleServiceTest {
             request(FeedVisibility.TEAM, List.of(BAND_A), TODAY.plusDays(1)));
 
     assertThat(response.scheduleId()).isEqualTo(SCHEDULE_ID);
+    verify(eventPublisher)
+        .publishEvent(
+            new ScheduleCreatedEvent(
+                CONCERT_ID, SCHEDULE_ID, AUTHOR_ID, "1차 합주", FeedVisibility.TEAM, Set.of(BAND_A)));
     Schedule saved = capturedSave();
     assertThat(saved.getConcertId()).isEqualTo(CONCERT_ID);
     assertThat(saved.getAuthorUserId()).isEqualTo(AUTHOR_ID);
