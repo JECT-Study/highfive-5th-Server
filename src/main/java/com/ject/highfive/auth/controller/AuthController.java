@@ -35,6 +35,8 @@ public class AuthController {
       summary = "소셜 로그인",
       description =
           "앱 SDK로 받은 소셜 ID 토큰을 검증하고 서비스 토큰을 발급한다. 처음이면 가입(PENDING)까지 처리한다.\n\n"
+              + "애플 로그인은 선택 필드 authorizationCode를 함께 보내면 "
+              + "서버가 refresh token으로 교환·암호화해 저장하고 탈퇴 시 폐기한다.\n\n"
               + "에러: AUTH_006(소셜 토큰 검증 실패), AUTH_007(지원하지 않는 provider), COMMON_004\n\n"
               + "nextStep은 필수 약관 미동의면 TERMS, 닉네임이 없으면 PROFILE, "
               + "살아 있는 밴드에 지금 속해(ACTIVE) 있지 않으면 BAND_START, 그 외는 HOME")
@@ -47,7 +49,8 @@ public class AuthController {
           @PathVariable
           String provider,
       @RequestBody @Valid LoginRequest request) {
-    return ApiResponse.success(socialLoginService.login(provider, request.token()));
+    return ApiResponse.success(
+        socialLoginService.login(provider, request.token(), request.authorizationCode()));
   }
 
   @Operation(

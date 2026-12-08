@@ -117,4 +117,38 @@ class UserSocialAccountRepositoryTest {
 
     assertThat(count.longValue()).isZero();
   }
+
+  @Test
+  @DisplayName("애플 refresh token 암호문을 저장·갱신하고 회원 ID와 provider로 조회할 수 있다")
+  void appleRefreshTokenPersistsAndUpdates() {
+    User user = userRepository.save(User.signUp());
+    userSocialAccountRepository.saveAndFlush(
+        UserSocialAccount.builder()
+            .user(user)
+            .provider(SocialProvider.APPLE)
+            .providerUserId("apple-token-user")
+            .appleRefreshToken("enc-token-v1")
+            .build());
+    entityManager.clear();
+
+    UserSocialAccount found =
+        userSocialAccountRepository
+            .findByUserIdAndProvider(user.getId(), SocialProvider.APPLE)
+            .orElseThrow();
+    assertThat(found.getAppleRefreshToken()).isEqualTo("enc-token-v1");
+
+    found.updateAppleRefreshToken("enc-token-v2");
+    entityManager.flush();
+    entityManager.clear();
+
+    assertThat(
+            userSocialAccountRepository
+                .findByUserIdAndProvider(user.getId(), SocialProvider.APPLE)
+                .orElseThrow()
+                .getAppleRefreshToken())
+        .isEqualTo("enc-token-v2");
+    assertThat(
+            userSocialAccountRepository.findByUserIdAndProvider(user.getId(), SocialProvider.KAKAO))
+        .isEmpty();
+  }
 }

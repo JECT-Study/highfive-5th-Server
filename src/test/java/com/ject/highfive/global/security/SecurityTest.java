@@ -217,6 +217,39 @@ class SecurityTest {
         .andExpect(jsonPath("$.code").value("COMMON_005"));
   }
 
+  @Test
+  @DisplayName("애플 로그인은 authorizationCode가 없어도·있어도 성공하고 1000자를 넘으면 400 COMMON_004")
+  void appleLoginAcceptsOptionalAuthorizationCode() throws Exception {
+    given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
+        .willReturn(new SocialUserInfo("security-test-apple-1"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/auth/login/apple")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"apple-id-token\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.accessToken").isNotEmpty());
+
+    mockMvc
+        .perform(
+            post("/api/v1/auth/login/apple")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"apple-id-token\",\"authorizationCode\":\"apple-code-123\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.accessToken").isNotEmpty());
+
+    String tooLongCode = "a".repeat(1001);
+    mockMvc
+        .perform(
+            post("/api/v1/auth/login/apple")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"token\":\"apple-id-token\",\"authorizationCode\":\"" + tooLongCode + "\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+  }
+
   private String login(String provider, String idToken) throws Exception {
     return mockMvc
         .perform(

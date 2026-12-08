@@ -18,7 +18,9 @@ import com.ject.highfive.user.dto.WithdrawalBlockType;
 import com.ject.highfive.user.dto.WithdrawalCheckResponse;
 import com.ject.highfive.user.dto.WithdrawalCheckResponse.BandToDelete;
 import com.ject.highfive.user.dto.WithdrawalCheckResponse.Blocker;
+import com.ject.highfive.user.entity.SocialProvider;
 import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.entity.UserSocialAccount;
 import com.ject.highfive.user.entity.UserStatus;
 import com.ject.highfive.user.exception.UserErrorCode;
 import com.ject.highfive.user.repository.UserGenreRepository;
@@ -114,10 +116,16 @@ public class UserWithdrawalService {
     bandMemberRepository.deleteAllByUserId(userId);
     userGenreRepository.deleteAllByUserId(userId);
     userPositionRepository.deleteAllByUserId(userId);
+    final String encryptedAppleRefreshToken =
+        userSocialAccountRepository
+            .findByUserIdAndProvider(userId, SocialProvider.APPLE)
+            .map(UserSocialAccount::getAppleRefreshToken)
+            .orElse(null);
     userSocialAccountRepository.deleteAllByUserId(userId);
-    // TODO: 애플 로그인 회원은 애플 토큰 철회(revoke)를 여기서 부른다 (애플 로그인 작업에서 추가)
 
-    eventPublisher.publishEvent(new UserWithdrawnEvent(userId, leftBandIds, deletedBandIds, now));
+    eventPublisher.publishEvent(
+        new UserWithdrawnEvent(
+            userId, leftBandIds, deletedBandIds, now, encryptedAppleRefreshToken));
     // Redis는 트랜잭션에 묶이지 않는다. 뒤에서 롤백되어도 다시 로그인하면 되므로 마지막에 지운다
     refreshTokenRepository.deleteByUserId(userId);
   }

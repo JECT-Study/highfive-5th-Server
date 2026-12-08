@@ -10,6 +10,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.ject.highfive.auth.apple.AppleTokenClient;
+import com.ject.highfive.auth.apple.AppleTokenEncryptor;
 import com.ject.highfive.auth.dto.LoginResponse;
 import com.ject.highfive.auth.dto.TokenResponse;
 import com.ject.highfive.auth.oidc.OidcTokenVerifier;
@@ -42,6 +44,8 @@ class SocialLoginServiceTest {
       mock(UserSocialAccountRepository.class);
   private final SocialSignUpService signUpService = mock(SocialSignUpService.class);
   private final AuthService authService = mock(AuthService.class);
+  private final AppleTokenClient appleTokenClient = mock(AppleTokenClient.class);
+  private final AppleTokenEncryptor appleTokenEncryptor = mock(AppleTokenEncryptor.class);
   private final SocialLoginService socialLoginService =
       new SocialLoginService(
           oidcTokenVerifier,
@@ -49,7 +53,9 @@ class SocialLoginServiceTest {
           signUpService,
           authService,
           // 약관 동의 기록이 없는 상태 (mock 기본값 false → 약관 미동의)
-          new NextStepResolver(mock(TermAgreementChecker.class), mock(ActiveBandChecker.class)));
+          new NextStepResolver(mock(TermAgreementChecker.class), mock(ActiveBandChecker.class)),
+          appleTokenClient,
+          appleTokenEncryptor);
 
   private static User userWithId(long id) {
     User user = User.signUp();
@@ -77,7 +83,7 @@ class SocialLoginServiceTest {
     givenVerifiedAndTokens(10L);
     given(accountRepository.findByProviderAndProviderUserId(SocialProvider.KAKAO, "kakao-1"))
         .willReturn(Optional.empty());
-    given(signUpService.signUp(SocialProvider.KAKAO, "kakao-1")).willReturn(userWithId(10L));
+    given(signUpService.signUp(SocialProvider.KAKAO, "kakao-1", null)).willReturn(userWithId(10L));
 
     LoginResponse response = socialLoginService.login("kakao", ID_TOKEN);
 
@@ -99,7 +105,7 @@ class SocialLoginServiceTest {
     LoginResponse response = socialLoginService.login("kakao", ID_TOKEN);
 
     assertThat(response.user().id()).isEqualTo(10L);
-    verify(signUpService, never()).signUp(any(), any());
+    verify(signUpService, never()).signUp(any(), any(), any());
   }
 
   @Test
@@ -111,7 +117,7 @@ class SocialLoginServiceTest {
         .willReturn(accountOf(userWithId(10L)));
     willThrow(new DataIntegrityViolationException("duplicate"))
         .given(signUpService)
-        .signUp(any(), any());
+        .signUp(any(), any(), any());
 
     LoginResponse response = socialLoginService.login("kakao", ID_TOKEN);
 
@@ -139,5 +145,109 @@ class SocialLoginServiceTest {
     assertThatThrownBy(() -> socialLoginService.login("kakao", ID_TOKEN))
         .isInstanceOf(BusinessException.class);
     verifyNoInteractions(signUpService, authService);
+  }
+
+  @Test
+  @DisplayName("애플 신규 로그인에 인가 코드가 있으면 refresh token을 교환·암호화해 가입 시 저장한다")
+  void appleFirstLoginExchangesAndStoresEncryptedRefreshToken() {
+    given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
+        .willReturn(new SocialUserInfo("apple-sub-1"));
+    given(appleTokenClient.exchangeRefreshToken("apple-auth-code"))
+        .willReturn(Optional.of("plain-apple-rt"));
+    given(appleTokenEncryptor.encrypt("plain-apple-rt")).willReturn("enc-apple-rt");
+    given(accountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-sub-1"))
+        .willReturn(Optional.empty());
+    given(signUpService.signUp(SocialProvider.APPLE, "apple-sub-1", "enc-apple-rt"))
+        .willReturn(userWithId(20L));
+    given(authService.issueTokens(20L)).willReturn(new TokenResponse("access", "refresh"));
+
+    LoginResponse response = socialLoginService.login("apple", "apple-id-token", "apple-auth-code");
+
+    assertThat(response.user().id()).isEqualTo(20L);
+    verify(signUpService).signUp(SocialProvider.APPLE, "apple-sub-1", "enc-apple-rt");
+  }
+
+  @Test
+  @DisplayName("기존 애플 회원이 새 인가 코드로 다시 로그인하면 암호화한 refresh token을 갱신한다")
+  void appleExistingLoginUpdatesEncryptedRefreshToken() {
+    User existing = userWithId(21L);
+    given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
+        .willReturn(new SocialUserInfo("apple-sub-2"));
+    given(appleTokenClient.exchangeRefreshToken("apple-auth-code-2"))
+        .willReturn(Optional.of("plain-apple-rt-2"));
+    given(appleTokenEncryptor.encrypt("plain-apple-rt-2")).willReturn("enc-apple-rt-2");
+    given(accountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-sub-2"))
+        .willReturn(
+            Optional.of(
+                UserSocialAccount.builder()
+                    .user(existing)
+                    .provider(SocialProvider.APPLE)
+                    .providerUserId("apple-sub-2")
+                    .build()));
+    given(authService.issueTokens(21L)).willReturn(new TokenResponse("access", "refresh"));
+
+    LoginResponse response =
+        socialLoginService.login("apple", "apple-id-token", "apple-auth-code-2");
+
+    assertThat(response.user().id()).isEqualTo(21L);
+    verify(signUpService)
+        .updateAppleRefreshToken(SocialProvider.APPLE, "apple-sub-2", "enc-apple-rt-2");
+    verify(signUpService, never()).signUp(any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("애플 토큰 교환이 비어 있거나 카카오 로그인에 인가 코드가 와도 로그인은 정상 완료된다")
+  void appleExchangeEmptyOrNonAppleAuthorizationCodeStillLogsIn() {
+    givenVerifiedAndTokens(10L);
+    given(accountRepository.findByProviderAndProviderUserId(SocialProvider.KAKAO, "kakao-1"))
+        .willReturn(accountOf(userWithId(10L)));
+
+    socialLoginService.login("kakao", ID_TOKEN, "ignored-code");
+    verifyNoInteractions(appleTokenClient, appleTokenEncryptor);
+
+    given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
+        .willReturn(new SocialUserInfo("apple-sub-3"));
+    given(appleTokenClient.exchangeRefreshToken("failing-code")).willReturn(Optional.empty());
+    given(accountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-sub-3"))
+        .willReturn(Optional.empty());
+    given(signUpService.signUp(SocialProvider.APPLE, "apple-sub-3", null))
+        .willReturn(userWithId(22L));
+    given(authService.issueTokens(22L)).willReturn(new TokenResponse("access", "refresh"));
+
+    LoginResponse response = socialLoginService.login("apple", "apple-id-token", "failing-code");
+
+    assertThat(response.user().id()).isEqualTo(22L);
+    verify(signUpService).signUp(SocialProvider.APPLE, "apple-sub-3", null);
+  }
+
+  @Test
+  @DisplayName("애플 동시 첫 로그인 폴백 시에도 암호화한 refresh token을 갱신한다")
+  void appleConcurrentSignUpFallbackUpdatesEncryptedRefreshToken() {
+    User existing = userWithId(23L);
+    given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
+        .willReturn(new SocialUserInfo("apple-sub-4"));
+    given(appleTokenClient.exchangeRefreshToken("apple-auth-code-4"))
+        .willReturn(Optional.of("plain-apple-rt-4"));
+    given(appleTokenEncryptor.encrypt("plain-apple-rt-4")).willReturn("enc-apple-rt-4");
+    given(accountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-sub-4"))
+        .willReturn(Optional.empty())
+        .willReturn(
+            Optional.of(
+                UserSocialAccount.builder()
+                    .user(existing)
+                    .provider(SocialProvider.APPLE)
+                    .providerUserId("apple-sub-4")
+                    .build()));
+    willThrow(new DataIntegrityViolationException("duplicate"))
+        .given(signUpService)
+        .signUp(SocialProvider.APPLE, "apple-sub-4", "enc-apple-rt-4");
+    given(authService.issueTokens(23L)).willReturn(new TokenResponse("access", "refresh"));
+
+    LoginResponse response =
+        socialLoginService.login("apple", "apple-id-token", "apple-auth-code-4");
+
+    assertThat(response.user().id()).isEqualTo(23L);
+    verify(signUpService)
+        .updateAppleRefreshToken(SocialProvider.APPLE, "apple-sub-4", "enc-apple-rt-4");
   }
 }
