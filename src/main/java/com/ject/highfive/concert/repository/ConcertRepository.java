@@ -48,6 +48,19 @@ public interface ConcertRepository extends JpaRepository<Concert, Long> {
       @Param("today") LocalDate today,
       Pageable pageable);
 
+  // 밴드 프로필의 우리 밴드 공연: 이 밴드가 참여(주최 포함) 중인 끝나지 않은 공연.
+  // 내 공연의 진행 중 목록과 같은 정렬(가까운 날짜 순, 미정은 맨 뒤, 같은 날짜는 id 순)
+  @Query(
+      "select c from Concert c where c.deletedAt is null"
+          + " and exists (select t.id from ConcertTeam t where t.concert = c"
+          + " and t.status = :teamStatus and t.bandId = :bandId)"
+          + " and (c.performDate is null or c.performDate >= :today)"
+          + " order by c.performDate asc nulls last, c.id asc")
+  List<Concert> findOngoingByBandId(
+      @Param("bandId") Long bandId,
+      @Param("teamStatus") ConcertTeamStatus teamStatus,
+      @Param("today") LocalDate today);
+
   // 지난 공연: 공연 날짜가 오늘 전(다음 날 0시부터 지난 공연). 최근 공연 순
   @Query(
       value =

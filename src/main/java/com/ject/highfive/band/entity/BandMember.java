@@ -123,14 +123,4 @@ public class BandMember extends BaseTimeEntity {
     this.status = BandMemberStatus.LEFT;
     this.leftAt = leftAt;
   }
-
-  // 회원 탈퇴로 소속을 끝낸다. 다른 팀원이 있는 대표자는 탈퇴 서비스가 먼저 막고(위임 필요),
-  // 혼자 남은 대표자는 밴드와 함께 정리되므로 역할은 그대로 둔다
-  public void leaveOnWithdrawal(LocalDateTime leftAt) {
-    if (!isActive()) {
-      throw new IllegalStateException("지금 소속된 회원만 탈퇴로 나갈 수 있습니다.");
-    }
-    this.status = BandMemberStatus.LEFT;
-    this.leftAt = leftAt;
-  }
 }

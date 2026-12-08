@@ -14,6 +14,7 @@ public record MyConcertResponse(
     @Schema(description = "포스터 주소. 없으면 null", nullable = true) String posterImageUrl,
     @Schema(description = "공연 날짜. 미정이면 null", nullable = true) LocalDate performDate,
     @Schema(description = "시작 시간. 미정이면 null", nullable = true) LocalTime startTime,
+    @Schema(description = "공연 지역. 미정이면 null", nullable = true) String region,
     @Schema(description = "공연 장소. 미정이면 null", nullable = true) String place,
     @Schema(description = "준비 중(PREPARING) / 티켓 판매 중(SELLING) / 끝남(ENDED, 공연 날짜 다음 날부터)")
         ConcertStatus status,
@@ -31,6 +32,7 @@ public record MyConcertResponse(
         concert.getPosterImageUrl(),
         concert.getPerformDate(),
         concert.getStartTime(),
+        concert.getRegion(),
         concert.getPlace(),
         concert.hasEnded(today) ? ConcertStatus.ENDED : concert.getStatus(),
         isHost,

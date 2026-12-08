@@ -28,6 +28,14 @@ public interface ConcertTeamRepository extends JpaRepository<ConcertTeam, Long> 
   List<JoinedTeamCount> countGuestTeamsByConcertIds(
       @Param("concertIds") Collection<Long> concertIds, @Param("status") ConcertTeamStatus status);
 
+  // 밴드 공연 목록의 참여 팀 수(주최 팀 포함). 한 번의 집계 쿼리로 읽는다
+  @Query(
+      "select t.concert.id as concertId, count(t) as joinedTeamCount from ConcertTeam t"
+          + " where t.concert.id in :concertIds and t.status = :status"
+          + " group by t.concert.id")
+  List<JoinedTeamCount> countTeamsByConcertIds(
+      @Param("concertIds") Collection<Long> concertIds, @Param("status") ConcertTeamStatus status);
+
   // 공고 상세(2.7)·라인업(1.4)의 팀 순서. MySQL은 오름차순에서 NULL을 앞에 두므로 nulls last를 쓴다.
   // 메서드 이름 방식(OrderByLineupOrderAsc)은 NULL이 앞에 와서 쓰지 않는다. Hibernate가 MySQL에 맞게 바꿔 보낸다
   @Query(
