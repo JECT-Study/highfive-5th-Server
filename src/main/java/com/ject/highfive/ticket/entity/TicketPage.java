@@ -116,6 +116,11 @@ public class TicketPage extends BaseTimeEntity {
     this.createdBy = createdBy;
   }
 
+  // 공연 종료 후 Spotify 곡 정보를 뺀 스냅샷으로 바꾼다 (JECT-234, D19)
+  public void replaceConcertSnapshot(String concertSnapshot) {
+    this.concertSnapshot = concertSnapshot;
+  }
+
   public boolean isFree() {
     return price == null;
   }

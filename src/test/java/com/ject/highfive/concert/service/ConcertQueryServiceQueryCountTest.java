@@ -13,6 +13,7 @@ import com.ject.highfive.concert.dto.LineupResponse;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.SetlistItem;
+import com.ject.highfive.concert.entity.SetlistSongType;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.concert.repository.SetlistItemRepository;
@@ -99,6 +100,7 @@ class ConcertQueryServiceQueryCountTest {
       setlistItemRepository.saveAndFlush(
           SetlistItem.builder()
               .concertTeamId(team.getId())
+              .songType(SetlistSongType.ORIGINAL)
               .songTitle("곡" + order)
               .artist("아티스트")
               .playOrder(order)

@@ -3,6 +3,7 @@ package com.ject.highfive.recruit.service;
 import static com.ject.highfive.support.TestClock.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -23,8 +24,11 @@ import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.entity.Genre;
+import com.ject.highfive.concert.entity.SetlistItem;
+import com.ject.highfive.concert.entity.SetlistSongType;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.concert.repository.JoinedTeamCount;
+import com.ject.highfive.concert.repository.SetlistItemRepository;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.recruit.dto.BandSearchRequest;
@@ -76,11 +80,13 @@ class RecruitPostQueryServiceTest {
   @Mock BandRepository bandRepository;
   @Mock BandGenreRepository bandGenreRepository;
   @Mock BandMemberCounter bandMemberCounter;
+  @Mock SetlistItemRepository setlistItemRepository;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks RecruitPostQueryService service;
 
   // band(...)로 만든 밴드의 장르 행. 밴드 장르 조회가 이 목록을 돌려준다
   private final List<BandGenre> bandGenres = new ArrayList<>();
+  private final List<SetlistItem> setlistItems = new ArrayList<>();
 
   private RecruitPost post(Long postId, Long concertId, LocalDate deadline) {
     Concert concert =
@@ -250,6 +256,10 @@ class RecruitPostQueryServiceTest {
     given(concertTeamRepository.findLineup(CONCERT_ID, ConcertTeamStatus.JOINED)).willReturn(teams);
     given(bandRepository.findAllByIdInAndStatus(anyCollection(), eq(BandStatus.ACTIVE)))
         .willReturn(List.of(bands));
+    given(
+            setlistItemRepository.findByConcertTeamIdInOrderByConcertTeamIdAscPlayOrderAsc(
+                anyCollection()))
+        .willReturn(setlistItems);
     if (bands.length > 0) {
       given(bandGenreRepository.findAllByBandIdInOrderByIdAsc(anyCollection()))
           .willReturn(bandGenres);
@@ -387,6 +397,46 @@ class RecruitPostQueryServiceTest {
     assertThat(response.teams().get(0).setlist()).isEmpty();
     assertThat(response.isMine()).isFalse();
     assertThat(response.isFavorite()).isFalse();
+  }
+
+  private SetlistItem setlistItem(
+      Long teamId, SetlistSongType type, String title, String artist, int order) {
+    return SetlistItem.builder()
+        .concertTeamId(teamId)
+        .songType(type)
+        .songTitle(title)
+        .artist(artist)
+        .playOrder(order)
+        .build();
+  }
+
+  @Test
+  @DisplayName("팀마다 셋리스트가 곡 순서대로 담기고 자작곡의 비운 아티스트는 null이다")
+  void setlistsAreFilledPerTeam() {
+    RecruitPost post = post(POST_ID, CONCERT_ID, OPEN_DEADLINE);
+    Concert concert = post.getConcert();
+    setlistItems.add(setlistItem(21L, SetlistSongType.ORIGINAL, "새벽의 노래", null, 1));
+    setlistItems.add(setlistItem(21L, SetlistSongType.SEARCHED, "Creep", "Radiohead", 2));
+    setlistItems.add(setlistItem(24L, SetlistSongType.SEARCHED, "한숨", "이하이", 1));
+
+    RecruitPostDetailResponse response =
+        detail(
+            post,
+            List.of(
+                team(21L, concert, 3L, 1), team(24L, concert, 4L, 2), team(25L, concert, 5L, 3)),
+            band(3L, "소음공장"),
+            band(4L, "새벽세시"),
+            band(5L, "빈 셋리스트"));
+
+    assertThat(response.teams().get(0).setlist())
+        .extracting(
+            RecruitPostDetailResponse.SetlistSong::songTitle,
+            RecruitPostDetailResponse.SetlistSong::artist)
+        .containsExactly(tuple("새벽의 노래", null), tuple("Creep", "Radiohead"));
+    assertThat(response.teams().get(1).setlist())
+        .extracting(RecruitPostDetailResponse.SetlistSong::songTitle)
+        .containsExactly("한숨");
+    assertThat(response.teams().get(2).setlist()).isEmpty();
   }
 
   @Test
