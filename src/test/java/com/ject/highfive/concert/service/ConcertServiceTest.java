@@ -462,6 +462,65 @@ class ConcertServiceTest {
     assertThat(concert.getCreatedBy()).isEqualTo(1L);
   }
 
+  // 날짜·시간은 그대로 두고 장소·대관비·제목만 바꿔 보는 요청 (existingConcert는 시간·장소·대관비 없음)
+  private ConcertUpdateRequest placeFeeRequest(String title, String place, Integer rentalFee) {
+    return new ConcertUpdateRequest(
+        title,
+        List.of(Genre.ROCK),
+        null,
+        3,
+        FUTURE,
+        null,
+        null,
+        place,
+        null,
+        null,
+        rentalFee,
+        null,
+        VERSION);
+  }
+
+  @Test
+  @DisplayName("공연 날짜를 바꾸면 신청자 안내가 필요한 공연 정보 변경 이벤트를 낸다")
+  void updateDatePublishesInfoUpdated() {
+    existingConcert(FUTURE);
+
+    service.update(CONCERT_ID, USER_ID, updateRequest(LocalDate.of(2999, 11, 1), START, END, 5));
+
+    verify(eventPublisher).publishEvent(new ConcertInfoUpdatedEvent(CONCERT_ID, USER_ID, true));
+  }
+
+  @Test
+  @DisplayName("장소만 바꿔도 신청자 안내가 필요한 공연 정보 변경 이벤트를 낸다")
+  void updatePlacePublishesInfoUpdated() {
+    existingConcert(FUTURE);
+
+    service.update(CONCERT_ID, USER_ID, placeFeeRequest("겨울 합동공연", "홍대 롤링홀", null));
+
+    verify(eventPublisher).publishEvent(new ConcertInfoUpdatedEvent(CONCERT_ID, USER_ID, true));
+  }
+
+  @Test
+  @DisplayName("대관비만 바꾸면 공연 정보 변경 이벤트를 내고, 신청자 안내는 필요 없다고 표시한다")
+  void updateRentalFeePublishesInfoUpdatedWithoutReminder() {
+    existingConcert(FUTURE);
+
+    service.update(CONCERT_ID, USER_ID, placeFeeRequest("겨울 합동공연", null, 500000));
+
+    verify(eventPublisher).publishEvent(new ConcertInfoUpdatedEvent(CONCERT_ID, USER_ID, false));
+  }
+
+  @Test
+  @DisplayName("날짜·시간·장소·대관비가 그대로면 제목을 바꿔도 이벤트를 내지 않는다")
+  void updateTitleOnlyPublishesNothing() {
+    Concert concert = existingConcert(FUTURE);
+
+    service.update(CONCERT_ID, USER_ID, placeFeeRequest("봄 합동공연", null, null));
+
+    assertThat(concert.getTitle()).isEqualTo("봄 합동공연");
+    verifyNoInteractions(eventPublisher);
+  }
+
   @Test
   @DisplayName("수정에서 ETC와 직접 입력 값을 보내면 앞뒤 공백을 뺀 값으로 바뀐다")
   void updateChangesGenreCustomName() {
@@ -805,6 +864,8 @@ class ConcertServiceTest {
 
     verify(concertPermissionChecker).checkLeader(USER_ID, BAND_ID);
     assertThat(team.getStatus()).isEqualTo(ConcertTeamStatus.KICKED);
+    verify(eventPublisher)
+        .publishEvent(new ConcertTeamRemovedEvent(CONCERT_ID, GUEST_BAND_ID, USER_ID));
   }
 
   @Test

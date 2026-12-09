@@ -13,6 +13,8 @@ import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.chat.service.ConcertTeamJoinedEvent;
+import com.ject.highfive.chat.service.InquiryCreatedEvent;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
@@ -37,6 +39,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -45,6 +49,7 @@ import org.springframework.test.web.servlet.ResultActions;
 // 테스트끼리 DB를 공유하므로 테스트마다 실제 회원·밴드(ChatParticipants)와 공연·공고를 새로 만든다
 @SpringBootTest
 @AutoConfigureMockMvc
+@RecordApplicationEvents
 class ChatApiTest {
 
   // 어느 밴드에도 속하지 않은 사용자. 테스트가 만드는 회원 id와 겹치지 않게 가장 큰 값을 쓴다
@@ -58,6 +63,7 @@ class ChatApiTest {
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired Clock clock;
+  @Autowired ApplicationEvents events;
 
   private Long hostUser;
   private Long hostBand;
@@ -173,6 +179,9 @@ class ChatApiTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.created").value(false))
         .andExpect(jsonPath("$.data.chatRoomId").value(roomId));
+    // 새 문의 알림은 방이 처음 생길 때 한 번만
+    assertThat(events.stream(InquiryCreatedEvent.class))
+        .containsExactly(new InquiryCreatedEvent(roomId, hostBand, inquirerBand, inquirerUser));
   }
 
   @Test
@@ -343,6 +352,8 @@ class ChatApiTest {
             .orElseThrow();
     assertThat(team.getStatus()).isEqualTo(ConcertTeamStatus.JOINED);
     assertThat(team.getLineupOrder()).isNull();
+    assertThat(events.stream(ConcertTeamJoinedEvent.class))
+        .containsExactly(new ConcertTeamJoinedEvent(inquiry.concertId(), inquirerBand, hostUser));
 
     mockMvc
         .perform(
@@ -655,6 +666,8 @@ class ChatApiTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.created").value(false))
         .andExpect(jsonPath("$.data.chatRoomId").value(roomId));
+    assertThat(events.stream(InquiryCreatedEvent.class))
+        .containsExactly(new InquiryCreatedEvent(roomId, hostBand, inquirerBand, inquirerUser));
   }
 
   @Test

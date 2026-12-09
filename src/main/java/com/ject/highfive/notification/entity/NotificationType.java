@@ -19,11 +19,12 @@ public enum NotificationType {
   COMMENT_POSTED(NotificationCategory.CONCERT_NEWS, PushToggle.NONE),
   SCHEDULE_CREATED(NotificationCategory.CONCERT_NEWS, PushToggle.CONCERT),
   CONCERT_INVITED(NotificationCategory.CONCERT_NEWS, PushToggle.INVITE),
+  // 주최 대표자가 우리 팀을 공연에서 뺐다는 안내
+  CONCERT_TEAM_REMOVED(NotificationCategory.CONCERT_NEWS, PushToggle.CONCERT),
   // 문의는 채팅방에서 오가므로 채팅 토글을 따른다
   INQUIRY_RECEIVED(NotificationCategory.INQUIRY, PushToggle.CHAT),
   TICKET_CANCELED(NotificationCategory.TICKET, PushToggle.TICKET),
-  REFUND_REQUESTED(NotificationCategory.TICKET, PushToggle.TICKET),
-  REFUND_INQUIRY_FORWARDED(NotificationCategory.TICKET, PushToggle.TICKET);
+  REFUND_REQUESTED(NotificationCategory.TICKET, PushToggle.TICKET);
 
   private final NotificationCategory category;
   private final PushToggle pushToggle;

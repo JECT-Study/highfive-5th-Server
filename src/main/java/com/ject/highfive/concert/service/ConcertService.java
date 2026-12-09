@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -87,7 +88,26 @@ public class ConcertService {
     validatePerformDateNotBeforeRecruitDeadline(concertId, request.performDate());
     validateRecruitTeamCountNotBelowJoined(concert, request.recruitTeamCount());
 
+    List<Object> scheduleAndPlace = scheduleAndPlace(concert);
+    Integer rentalFee = concert.getRentalFee();
     request.applyTo(concert, userId);
+    // 기획 기준: 날짜·시간·장소·대관비가 바뀌었을 때만 알린다. 제목·장르 등만 고치면 알리지 않는다
+    boolean scheduleOrPlaceChanged = !scheduleAndPlace.equals(scheduleAndPlace(concert));
+    if (scheduleOrPlaceChanged || !Objects.equals(rentalFee, concert.getRentalFee())) {
+      eventPublisher.publishEvent(
+          new ConcertInfoUpdatedEvent(concertId, userId, scheduleOrPlaceChanged));
+    }
+  }
+
+  // 신청자에게 다시 알려야 하는 값: 날짜·시작/종료 시간·지역·장소명·주소
+  private static List<Object> scheduleAndPlace(Concert concert) {
+    return Arrays.asList(
+        concert.getPerformDate(),
+        concert.getStartTime(),
+        concert.getEndTime(),
+        concert.getRegion(),
+        concert.getPlace(),
+        concert.getAddress());
   }
 
   public void reorderLineup(Long concertId, Long userId, LineupReorderRequest request) {
@@ -140,6 +160,7 @@ public class ConcertService {
         .findByConcertIdAndBandIdAndStatus(concertId, bandId, ConcertTeamStatus.JOINED)
         .orElseThrow(() -> new BusinessException(ConcertErrorCode.TEAM_NOT_PARTICIPATING))
         .kick();
+    eventPublisher.publishEvent(new ConcertTeamRemovedEvent(concertId, bandId, userId));
   }
 
   public void delete(Long concertId, Long userId) {

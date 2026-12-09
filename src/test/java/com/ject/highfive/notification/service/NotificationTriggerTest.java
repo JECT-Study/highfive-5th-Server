@@ -9,13 +9,19 @@ import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingCancelState;
+import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.booking.service.BookingCanceledEvent;
+import com.ject.highfive.chat.service.ConcertTeamJoinedEvent;
+import com.ject.highfive.chat.service.InquiryCreatedEvent;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.concert.service.ConcertDeletedEvent;
+import com.ject.highfive.concert.service.ConcertInfoUpdatedEvent;
+import com.ject.highfive.concert.service.ConcertTeamRemovedEvent;
 import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.service.FeedCommentCreatedEvent;
 import com.ject.highfive.feed.service.FeedNoticePostedEvent;
@@ -28,6 +34,7 @@ import com.ject.highfive.notification.repository.DeviceTokenRepository;
 import com.ject.highfive.notification.repository.NotificationRepository;
 import com.ject.highfive.schedule.service.ScheduleCreatedEvent;
 import com.ject.highfive.support.BandFixture;
+import com.ject.highfive.support.BookingFixture;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.TicketPageFixture;
 import com.ject.highfive.ticket.entity.TicketPage;
@@ -70,6 +77,7 @@ class NotificationTriggerTest {
   @Autowired ConcertRepository concertRepository;
   @Autowired ConcertTeamRepository concertTeamRepository;
   @Autowired TicketPageRepository ticketPageRepository;
+  @Autowired BookingRepository bookingRepository;
   @Autowired NotificationRepository notificationRepository;
   @Autowired DeviceTokenRepository deviceTokenRepository;
   @MockitoBean PushSender pushSender;
@@ -302,13 +310,11 @@ class NotificationTriggerTest {
   }
 
   @Test
-  @DisplayName("입금 전 취소는 주최 대표자와 계좌 주인에게 티켓 취소 알림을 보낸다")
-  void canceledBeforePaymentToManagers() {
+  @DisplayName("처리할 것이 없는 취소(미입금·무료·현장)는 주최 대표자와 계좌 주인에게 티켓 취소 알림을 보낸다")
+  void cancelDoneToManagers() {
     TicketPage page = ticketPage(guestMember.getId());
 
-    publish(
-        new BookingCanceledEvent(
-            BOOKING_ID, page.getId(), BookingCancelState.PAYMENT_CHECK_NEEDED));
+    publish(new BookingCanceledEvent(BOOKING_ID, page.getId(), BookingCancelState.CANCEL_DONE));
 
     for (User receiver : List.of(hostLeader, guestMember)) {
       Notification notification = notificationsOf(receiver).get(0);
@@ -318,6 +324,22 @@ class NotificationTriggerTest {
       assertThat(notification.getTargetId()).isEqualTo(BOOKING_ID);
     }
     assertThat(notificationsOf(hostMember)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("입금 대기 중 취소(입금 확인 필요)도 환불 요청 알림을 보낸다")
+  void paymentCheckNeededIsRefundRequest() {
+    TicketPage page = ticketPage(guestMember.getId());
+
+    publish(
+        new BookingCanceledEvent(
+            BOOKING_ID, page.getId(), BookingCancelState.PAYMENT_CHECK_NEEDED));
+
+    for (User receiver : List.of(hostLeader, guestMember)) {
+      Notification notification = notificationsOf(receiver).get(0);
+      assertThat(notification.getType()).isEqualTo(NotificationType.REFUND_REQUESTED);
+      assertThat(notification.getTitle()).isEqualTo(CONCERT_TITLE + " 환불 요청이 들어왔어요");
+    }
   }
 
   @Test
@@ -367,6 +389,113 @@ class NotificationTriggerTest {
             FeedVisibility.ALL,
             Set.of(hostBand.getId())));
 
+    assertThat(notificationsOf(hostMember)).isEmpty();
+  }
+
+  private void booking(TicketPage page, boolean canceled) {
+    Booking booking = BookingFixture.booking(page.getId(), "010" + (10000000 + SEQUENCE.get()));
+    if (canceled) {
+      booking.cancel(JOINED_AT);
+    }
+    bookingRepository.save(booking);
+  }
+
+  @Test
+  @DisplayName("공연 정보 변경은 참여 팀 멤버 전원에게, 수정한 사람은 빼고 보낸다")
+  void concertInfoUpdatedToParticipants() {
+    publish(new ConcertInfoUpdatedEvent(concert.getId(), guestMember.getId(), true));
+
+    for (User receiver : List.of(hostLeader, hostMember, guestLeader)) {
+      Notification notification = notificationsOf(receiver).get(0);
+      assertThat(notification.getType()).isEqualTo(NotificationType.CONCERT_INFO_UPDATED);
+      assertThat(notification.getTitle()).isEqualTo(CONCERT_TITLE + " 공연 정보가 바뀌었어요");
+      assertThat(notification.getTargetType()).isEqualTo(NotificationTargetType.CONCERT);
+      assertThat(notification.getTargetId()).isEqualTo(concert.getId());
+    }
+    assertThat(notificationsOf(guestMember)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("날짜·시간·장소가 바뀌고 취소되지 않은 신청이 있으면 주최 대표자에게 신청자 안내 리마인드를 보낸다")
+  void applicantsReminderToHostLeader() {
+    booking(ticketPage(null), false);
+
+    publish(new ConcertInfoUpdatedEvent(concert.getId(), hostLeader.getId(), true));
+
+    // 본인이 고쳤으므로 공연 정보 변경 알림은 없고 리마인드만 받는다
+    List<Notification> notifications = notificationsOf(hostLeader);
+    assertThat(notifications).hasSize(1);
+    assertThat(notifications.get(0).getType())
+        .isEqualTo(NotificationType.NOTIFY_APPLICANTS_REMINDER);
+    assertThat(notifications.get(0).getTitle()).isEqualTo(CONCERT_TITLE + " 신청자에게 변경 사항을 알려 주세요");
+    assertThat(notificationsOf(hostMember))
+        .extracting(Notification::getType)
+        .containsExactly(NotificationType.CONCERT_INFO_UPDATED);
+  }
+
+  @Test
+  @DisplayName("신청이 모두 취소됐거나 대관비만 바뀌었으면 신청자 안내 리마인드를 보내지 않는다")
+  void noReminderWithoutActiveBookingsOrForFeeOnly() {
+    TicketPage page = ticketPage(null);
+    booking(page, true);
+    publish(new ConcertInfoUpdatedEvent(concert.getId(), hostMember.getId(), true));
+
+    booking(page, false);
+    publish(new ConcertInfoUpdatedEvent(concert.getId(), hostMember.getId(), false));
+
+    assertThat(notificationsOf(hostLeader))
+        .extracting(Notification::getType)
+        .containsOnly(NotificationType.CONCERT_INFO_UPDATED);
+  }
+
+  @Test
+  @DisplayName("공연에 합류한 밴드의 멤버 전원에게 합류 알림을 보낸다")
+  void teamJoinedToJoinedBandMembers() {
+    publish(new ConcertTeamJoinedEvent(concert.getId(), guestBand.getId(), hostLeader.getId()));
+
+    for (User receiver : List.of(guestLeader, guestMember)) {
+      Notification notification = notificationsOf(receiver).get(0);
+      assertThat(notification.getType()).isEqualTo(NotificationType.CONCERT_INVITED);
+      assertThat(notification.getTitle()).isEqualTo(CONCERT_TITLE + " 합동 공연에 함께하게 됐어요");
+      assertThat(notification.getTargetType()).isEqualTo(NotificationTargetType.CONCERT);
+      assertThat(notification.getTargetId()).isEqualTo(concert.getId());
+    }
+    assertThat(notificationsOf(hostLeader)).isEmpty();
+    assertThat(notificationsOf(hostMember)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("내보내진 밴드의 멤버 전원에게 알리고, 누르면 밴드 화면으로 간다")
+  void teamRemovedToRemovedBandMembers() {
+    guestTeam.kick();
+    concertTeamRepository.save(guestTeam);
+
+    publish(new ConcertTeamRemovedEvent(concert.getId(), guestBand.getId(), hostLeader.getId()));
+
+    for (User receiver : List.of(guestLeader, guestMember)) {
+      Notification notification = notificationsOf(receiver).get(0);
+      assertThat(notification.getType()).isEqualTo(NotificationType.CONCERT_TEAM_REMOVED);
+      assertThat(notification.getTitle()).isEqualTo(CONCERT_TITLE + " 참여 팀에서 빠졌어요");
+      assertThat(notification.getTargetType()).isEqualTo(NotificationTargetType.BAND);
+      assertThat(notification.getTargetId()).isEqualTo(guestBand.getId());
+    }
+    assertThat(notificationsOf(hostMember)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("새 문의는 문의를 받은 밴드의 대표자에게 보내고, 누르면 문의 채팅방으로 간다")
+  void inquiryToTargetBandLeader() {
+    Long roomId = 55L;
+
+    publish(
+        new InquiryCreatedEvent(roomId, hostBand.getId(), guestBand.getId(), guestLeader.getId()));
+
+    Notification notification = notificationsOf(hostLeader).get(0);
+    assertThat(notification.getType()).isEqualTo(NotificationType.INQUIRY_RECEIVED);
+    assertThat(notification.getTitle()).isEqualTo(guestLeader.getNickname() + "님이 문의를 보냈어요");
+    assertThat(notification.getBody()).isEqualTo(guestBand.getName());
+    assertThat(notification.getTargetType()).isEqualTo(NotificationTargetType.CHAT_ROOM);
+    assertThat(notification.getTargetId()).isEqualTo(roomId);
     assertThat(notificationsOf(hostMember)).isEmpty();
   }
 }
