@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -27,6 +28,7 @@ import com.ject.highfive.user.entity.SocialProvider;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserRestriction;
 import com.ject.highfive.user.entity.UserSocialAccount;
+import com.ject.highfive.user.entity.UserStatus;
 import com.ject.highfive.user.repository.UserRepository;
 import com.ject.highfive.user.repository.UserRestrictionRepository;
 import com.ject.highfive.user.repository.UserSocialAccountRepository;
@@ -277,5 +279,59 @@ class UserRestrictionApiTest {
                 .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.accessToken").isNotEmpty());
+  }
+
+  @Test
+  @DisplayName("탈퇴(WITHDRAWN)와 활성 이용 제한이 겹친 회원은 보호 API·로그아웃·재발급 모두 401 AUTH_004가 우선한다")
+  void withdrawnUserWithActiveRestrictionPrioritizesAuth004() throws Exception {
+    User withdrawn = User.signUp();
+    withdrawn.withdraw(LocalDateTime.now());
+    Long userId = userRepository.save(withdrawn).getId();
+    userRestrictionRepository.save(
+        UserRestriction.builder()
+            .userId(userId)
+            .reason("활성 제한")
+            .restrictedUntil(FUTURE_UNTIL)
+            .build());
+    String accessHeader = bearer(userId);
+    String refreshToken = jwtTokenProvider.createRefreshToken(userId);
+
+    mockMvc
+        .perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, accessHeader))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_004"));
+    mockMvc
+        .perform(post("/api/v1/auth/logout").header(HttpHeaders.AUTHORIZATION, accessHeader))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_004"));
+    mockMvc
+        .perform(
+            post("/api/v1/auth/refresh")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_004"));
+  }
+
+  @Test
+  @DisplayName("과거 이용 제한 이력이 남아 있는 회원도 FK 충돌 없이 정상 탈퇴할 수 있다")
+  void userWithPastRestrictionWithdrawsWithoutFkConflict() throws Exception {
+    User user = userRepository.save(User.signUp());
+    UserRestriction pastRestriction =
+        userRestrictionRepository.save(
+            UserRestriction.builder()
+                .userId(user.getId())
+                .reason("만료된 과거 정지")
+                .restrictedUntil(LocalDateTime.of(2020, 1, 1, 0, 0))
+                .build());
+
+    mockMvc
+        .perform(delete("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, bearer(user.getId())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data").isMap());
+
+    assertThat(userRepository.findById(user.getId()).orElseThrow().getStatus())
+        .isEqualTo(UserStatus.WITHDRAWN);
+    assertThat(userRestrictionRepository.findById(pastRestriction.getId())).isPresent();
   }
 }
