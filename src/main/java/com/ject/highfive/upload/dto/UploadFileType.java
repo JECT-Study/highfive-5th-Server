@@ -39,13 +39,19 @@ public enum UploadFileType {
           Map.entry("application/haansofthwp", ".hwp"),
           Map.entry("application/vnd.hancom.hwp", ".hwp"),
           Map.entry("application/vnd.hancom.hwpx", ".hwpx"),
+          Map.entry("application/hwp+zip", ".hwpx"),
           Map.entry("text/plain", ".txt"),
+          // 음원은 기기·파일 선택기마다 MIME 별칭이 달라 흔한 별칭을 함께 받는다
           Map.entry("audio/mpeg", ".mp3"),
+          Map.entry("audio/mp3", ".mp3"),
           Map.entry("audio/mp4", ".m4a"),
           Map.entry("audio/x-m4a", ".m4a"),
           Map.entry("audio/aac", ".aac"),
+          Map.entry("audio/x-aac", ".aac"),
           Map.entry("audio/wav", ".wav"),
-          Map.entry("audio/x-wav", ".wav"));
+          Map.entry("audio/x-wav", ".wav"),
+          Map.entry("audio/wave", ".wav"),
+          Map.entry("audio/vnd.wave", ".wav"));
 
   private final long maxFileSize;
   private final String contentTypeMessage;
@@ -76,7 +82,9 @@ public enum UploadFileType {
     return extension == null ? "" : extension;
   }
 
+  // 대소문자만 무시한다. 앞뒤 공백·개행이 붙은 값은 어느 목록에도 맞지 않아 거절된다
+  // (S3 서명에는 요청 원문이 그대로 들어가므로 다듬어서 통과시키지 않는다)
   private static String normalize(String contentType) {
-    return contentType == null ? "" : contentType.strip().toLowerCase(Locale.ROOT);
+    return contentType == null ? "" : contentType.toLowerCase(Locale.ROOT);
   }
 }

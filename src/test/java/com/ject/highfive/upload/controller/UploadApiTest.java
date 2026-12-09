@@ -130,6 +130,20 @@ class UploadApiTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors[0].field").value("fileSize"))
         .andExpect(jsonPath("$.errors[0].reason").value("첨부 파일은 20MB 이하여야 합니다."));
+    // 앞뒤 공백·개행이 붙은 형식은 다듬지 않고 거절한다 (S3 서명에 원문이 들어감)
+    issue(userId, "FEED_FILE", " application/pdf ", 2048)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("contentType"));
+    issue(userId, "FEED_FILE", "application/pdf\r\n", 2048)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("contentType"));
+    issue(userId, "FEED_IMAGE", " image/jpeg", 2048)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("contentType"));
+    // 기기마다 다른 음원 MIME 별칭도 받는다
+    issue(userId, "FEED_FILE", "audio/mp3", 2048)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.fileKey").value(Matchers.endsWith(".mp3")));
     issue(userId, "FEED_IMAGE", "application/pdf", 2048)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors[0].field").value("contentType"))

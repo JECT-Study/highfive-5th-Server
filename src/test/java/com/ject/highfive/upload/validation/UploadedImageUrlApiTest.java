@@ -1,5 +1,7 @@
 package com.ject.highfive.upload.validation;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -56,5 +58,34 @@ class UploadedImageUrlApiTest {
         .andExpect(jsonPath("$.code").value("COMMON_004"))
         .andExpect(jsonPath("$.errors.length()").value(1))
         .andExpect(jsonPath("$.errors[0].field").value("profileImageUrl"));
+  }
+
+  @Test
+  @DisplayName("피드 작성에 다른 용도·형식의 fileKey를 넣으면 서비스 전에 COMMON_004 (사진·첨부 각각)")
+  void rejectsForeignFeedFileKeys() throws Exception {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("isNotice", false);
+    body.put("visibility", "ALL");
+    body.put("title", "제목");
+    body.put("body", "본문");
+    // 첨부 용도로 올린 키를 사진에, 예전 형식 키를 첨부에 넣는다
+    body.put("imageFileKeys", List.of("dev/feeds/files/41/a.pdf"));
+    body.put("attachments", List.of(Map.of("fileKey", "feed/setlist.pdf", "fileName", "a.pdf")));
+    Long userId = userRepository.save(User.signUp()).getId();
+
+    mockMvc
+        .perform(
+            post("/api/v1/concerts/1/feeds")
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + jwtTokenProvider.createAccessToken(userId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(body)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors.length()").value(2))
+        .andExpect(
+            jsonPath("$.errors[*].field")
+                .value(containsInAnyOrder("imageFileKeys[0]", "attachments[0].fileKey")));
   }
 }

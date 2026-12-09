@@ -11,7 +11,8 @@ public class FeedFileUrlResolver {
   private final String baseUrl;
 
   public FeedFileUrlResolver(@Value("${highfive.media.base-url:}") String baseUrl) {
-    this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+    // 업로드 설정(UploadProperties.publicBaseUrlOrNull)과 같이 앞뒤 공백과 끝의 /를 모두 뗀다
+    this.baseUrl = baseUrl == null ? "" : baseUrl.strip().replaceAll("/+$", "");
   }
 
   public String resolve(String fileKey) {
