@@ -3,10 +3,12 @@ package com.ject.highfive.recruit.service;
 import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRegionDistrict;
 import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandMemberRepository;
+import com.ject.highfive.band.repository.BandRegionDistrictRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.repository.BandSpecifications;
 import com.ject.highfive.band.service.BandMemberCounter;
@@ -66,6 +68,7 @@ public class RecruitPostQueryService {
   private final RecruitPostFavoriteRepository favoriteRepository;
   private final BandRepository bandRepository;
   private final BandGenreRepository bandGenreRepository;
+  private final BandRegionDistrictRepository bandRegionDistrictRepository;
   private final BandMemberCounter bandMemberCounter;
   private final BandMemberRepository bandMemberRepository;
   private final ConcertPermissionChecker permissionChecker;
@@ -182,6 +185,7 @@ public class RecruitPostQueryService {
             PageRequest.of(page - 1, size, LATEST));
     List<Long> bandIds = bands.getContent().stream().map(Band::getId).toList();
     Map<Long, List<BandGenre>> genres = genresByBandId(bandIds);
+    Map<Long, List<BandRegionDistrict>> districts = districtsByBandId(bandIds);
     Map<Long, Integer> memberCounts = bandMemberCounter.countActiveMembers(bandIds);
     return PageResponse.from(
         bands.map(
@@ -189,6 +193,7 @@ public class RecruitPostQueryService {
                 BandSummaryResponse.from(
                     band,
                     genres.getOrDefault(band.getId(), List.of()),
+                    districts.getOrDefault(band.getId(), List.of()),
                     memberCounts.getOrDefault(band.getId(), 0))));
   }
 
@@ -199,6 +204,15 @@ public class RecruitPostQueryService {
     }
     return bandGenreRepository.findAllByBandIdInOrderByIdAsc(bandIds).stream()
         .collect(Collectors.groupingBy(genre -> genre.getBand().getId()));
+  }
+
+  // 활동 지역의 시·군·구는 고른 순서(id)대로
+  private Map<Long, List<BandRegionDistrict>> districtsByBandId(Collection<Long> bandIds) {
+    if (bandIds.isEmpty()) {
+      return Map.of();
+    }
+    return bandRegionDistrictRepository.findAllByBandIdInOrderByIdAsc(bandIds).stream()
+        .collect(Collectors.groupingBy(district -> district.getBand().getId()));
   }
 
   private Map<Long, Integer> joinedTeamCounts(List<RecruitPost> posts) {
