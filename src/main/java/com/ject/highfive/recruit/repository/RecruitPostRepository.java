@@ -28,6 +28,12 @@ public interface RecruitPostRepository
 
   Optional<RecruitPost> findByConcertIdAndDeletedAtIsNull(Long concertId);
 
+  // 공연 수정이 공고 마감일을 검사할 때 쓴다. 공고 수정도 공고 행을 잠그므로 둘이 차례로 처리돼 "마감일 ≤ 공연 날짜"가 깨지지 않는다.
+  // findForUpdate…의 ForUpdate는 Spring Data가 무시하는 부분으로, 락 없는 findByConcertIdAndDeletedAtIsNull과 이름으로
+  // 구분한다
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  Optional<RecruitPost> findForUpdateByConcertIdAndDeletedAtIsNull(Long concertId);
+
   // 찜은 공고가 있는지만 잠그지 않고 본다. 배타 잠금으로 읽으면 같은 공고의 찜끼리 줄을 선다 (222 스펙 4.4)
   boolean existsByIdAndDeletedAtIsNull(Long id);
 

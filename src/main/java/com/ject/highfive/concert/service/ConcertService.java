@@ -192,14 +192,15 @@ public class ConcertService {
   }
 
   // 날짜가 미정이거나 공고가 없거나(삭제 포함) 이미 마감됐으면 보지 않는다.
-  // 마감된 공고의 마감일 때문에 공연 날짜를 못 옮기면 안 된다. 같은 날은 허용
+  // 마감된 공고의 마감일 때문에 공연 날짜를 못 옮기면 안 된다. 같은 날은 허용.
+  // 공고를 잠그고 읽어야 동시에 온 공고 수정(RECRUIT_005 검사)이 끝난 뒤의 마감일로 비교한다
   private void validatePerformDateNotBeforeRecruitDeadline(Long concertId, LocalDate performDate) {
     if (performDate == null) {
       return;
     }
     boolean beforeDeadline =
         recruitPostRepository
-            .findByConcertIdAndDeletedAtIsNull(concertId)
+            .findForUpdateByConcertIdAndDeletedAtIsNull(concertId)
             .filter(post -> !post.isClosed(LocalDate.now(clock)))
             .filter(post -> post.getDeadline().isAfter(performDate))
             .isPresent();
