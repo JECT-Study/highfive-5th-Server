@@ -16,6 +16,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
   boolean existsByTicketPageIdAndPhoneAndStatusNot(
       Long ticketPageId, String phone, BookingStatus status);
 
+  // 취소되지 않은 신청이 하나라도 있는지 (공연 정보가 바뀌었을 때 신청자 안내 리마인드 알림)
+  boolean existsByTicketPageIdAndStatusNot(Long ticketPageId, BookingStatus status);
+
   // 판매된 수량: 취소되지 않은 신청의 수량 합 (#35 남은 수량, #34 판매 카드)
   @Query(
       "select coalesce(sum(b.quantity), 0) from Booking b"

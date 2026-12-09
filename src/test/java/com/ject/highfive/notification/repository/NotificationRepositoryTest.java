@@ -37,7 +37,7 @@ class NotificationRepositoryTest {
     Long me = newUser();
     Notification first = notify(me, NotificationType.LEADER_DELEGATED);
     notify(newUser(), NotificationType.LEADER_DELEGATED);
-    Notification second = notify(me, NotificationType.REFUND_INQUIRY_FORWARDED);
+    Notification second = notify(me, NotificationType.REFUND_REQUESTED);
 
     assertThat(
             notificationRepository

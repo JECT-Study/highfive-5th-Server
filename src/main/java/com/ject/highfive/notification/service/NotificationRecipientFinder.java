@@ -45,6 +45,17 @@ class NotificationRecipientFinder {
         joinedBandIds, BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
   }
 
+  // 밴드의 지금 멤버 전원 (밴드가 삭제됐으면 없음)
+  Set<Long> bandMembers(Long bandId) {
+    return bandMemberRepository.findUserIdsByBandIdIn(
+        Set.of(bandId), BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
+  }
+
+  // 밴드의 지금 대표자. 없으면 null
+  Long bandLeader(Long bandId) {
+    return accountOwnerReader.hostLeaderUserId(bandId);
+  }
+
   // 이 사람이 지금 그 글을 볼 수 있는지 (글 상세 접근 검사와 같은 기준)
   boolean canSee(Long concertId, Long userId, FeedVisibility visibility, Set<Long> bandIds) {
     Set<Long> myBandIds = concertPermissionChecker.participantBandIds(concertId, userId);
