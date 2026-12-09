@@ -23,6 +23,7 @@ public record EntrySearchResponse(List<Item> bookings) {
             .toList());
   }
 
+  @Schema(name = "EntrySearchResponseItem")
   public record Item(
       Long bookingId,
       String name,

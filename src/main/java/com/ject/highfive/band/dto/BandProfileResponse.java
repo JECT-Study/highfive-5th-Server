@@ -81,6 +81,7 @@ public record BandProfileResponse(
   }
 
   // 팀원 포지션은 밴드별로 따로 두지 않고 개인 프로필 포지션을 보여 준다
+  @Schema(name = "BandProfileResponseMember")
   public record Member(
       Long userId,
       @Schema(description = "닉네임. 프로필을 만들기 전이면 null", nullable = true) String nickname,

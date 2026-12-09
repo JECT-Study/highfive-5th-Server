@@ -78,6 +78,7 @@ public class BandController {
   }
 
   @Operation(
+      operationId = "createBand",
       summary = "밴드 생성",
       description =
           "밴드를 만들고 만든 회원을 대표자로 등록한 뒤 방 코드(영문 대문자+숫자 4자리)를 발급한다. "

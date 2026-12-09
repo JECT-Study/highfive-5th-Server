@@ -3,6 +3,7 @@ package com.ject.highfive.global.config;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -10,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,8 +29,12 @@ class ApiDocsTest {
   @Autowired private MockMvc mockMvc;
   @Autowired private JwtTokenProvider jwtTokenProvider;
 
+  @Autowired private UserRepository userRepository;
+
+  // 인증 필터가 탈퇴했거나 없는 회원을 막으므로, 실제로 저장한 회원의 토큰을 쓴다
   private String bearerToken() {
-    return "Bearer " + jwtTokenProvider.createAccessToken(1L);
+    Long userId = userRepository.save(User.signUp()).getId();
+    return "Bearer " + jwtTokenProvider.createAccessToken(userId);
   }
 
   @Test
@@ -163,6 +170,27 @@ class ApiDocsTest {
         .andExpect(
             jsonPath("$.errors[*].field")
                 .value(containsInAnyOrder("nickname", "genreCodes", "positionCodes[0]")));
+  }
+
+  @Test
+  @DisplayName("이름이 같은 안쪽 record도 Swagger에서 각자 스키마로 표시된다")
+  void nestedRecordsWithSameNameHaveSeparateSchemas() throws Exception {
+    mockMvc
+        .perform(get("/v3/api-docs"))
+        .andExpect(
+            jsonPath(
+                "$.components.schemas.MyBandListResponseMyBand.properties", hasKey("inviteCode")))
+        .andExpect(
+            jsonPath("$.components.schemas.MyConcertResponseMyBand.properties", hasKey("name")))
+        .andExpect(jsonPath("$.components.schemas", not(hasKey("MyBand"))));
+  }
+
+  @Test
+  @DisplayName("밴드 생성의 Swagger operationId는 createBand로 고정된다")
+  void bandCreateHasFixedOperationId() throws Exception {
+    mockMvc
+        .perform(get("/v3/api-docs"))
+        .andExpect(jsonPath("$.paths['/api/v1/bands'].post.operationId").value("createBand"));
   }
 
   @Test

@@ -21,6 +21,7 @@ public record MyConcertResponse(
     @Schema(description = "내 밴드가 주최한 공연인지") boolean isHost,
     @Schema(description = "이 공연에 참여 중인 내 밴드. 두 팀으로 참여하면 둘 다") List<MyBand> myBands) {
 
+  @Schema(name = "MyConcertResponseMyBand")
   public record MyBand(Long bandId, String name) {}
 
   // 공연 행의 status는 ENDED로 바뀌지 않아, 끝난 공연은 날짜로 계산해 ENDED로 내려준다

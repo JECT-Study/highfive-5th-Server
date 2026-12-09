@@ -29,6 +29,7 @@ public record MyBandListResponse(
             .toList());
   }
 
+  @Schema(name = "MyBandListResponseMyBand")
   public record MyBand(
       Long bandId,
       String name,

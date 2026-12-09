@@ -68,7 +68,8 @@ public class AuthController {
   @Operation(
       summary = "로그아웃",
       description =
-          "서버에 저장된 리프레시 토큰을 삭제한다. 앱은 응답과 상관없이 저장된 토큰을 지운다.\n\n"
+          "서버에 저장된 리프레시 토큰과 이 계정의 푸시 기기 토큰을 삭제한다. "
+              + "앱은 응답과 상관없이 저장된 토큰을 지운다.\n\n"
               + "에러: AUTH_001, AUTH_002, AUTH_003")
   @PostMapping("/logout")
   public ApiResponse<Map<String, Object>> logout(@AuthenticationPrincipal Long userId) {
