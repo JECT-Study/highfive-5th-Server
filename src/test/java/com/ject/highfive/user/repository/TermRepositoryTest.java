@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 
-// V2·V22 마이그레이션이 넣은 약관 데이터와 동의 기록 제약을 실제 MySQL에서 확인한다
+// V2·V22·V36 마이그레이션이 넣은 약관 데이터와 동의 기록 제약을 실제 MySQL에서 확인한다
 @MySqlRepositoryTest
 class TermRepositoryTest {
 
@@ -49,6 +49,19 @@ class TermRepositoryTest {
         .extracting(Term::getCode, Term::getVersion)
         .containsExactly(
             tuple("SERVICE", "2.0"), tuple("PRIVACY", "2.0"), tuple("AGE_OVER_18", "2.0"));
+  }
+
+  @Test
+  @DisplayName("V36으로 현재 이용약관·개인정보 약관에 전문 주소가 채워지고 만 18세 확인은 전문이 없다")
+  void currentTermsHaveContentUrl() {
+    assertThat(new CurrentTerms(termRepository, SERVER_CLOCK).find())
+        .extracting(Term::getCode, Term::getContentUrl)
+        .containsExactly(
+            tuple("SERVICE", "https://same-drill-1b1.notion.site/42d163d756708071bbbef90d1a10cf39"),
+            tuple(
+                "PRIVACY",
+                "https://fierce-appendix-ef7.notion.site/4318eb158ab880499cb6d9971d3cd412"),
+            tuple("AGE_OVER_18", null));
   }
 
   @Test
