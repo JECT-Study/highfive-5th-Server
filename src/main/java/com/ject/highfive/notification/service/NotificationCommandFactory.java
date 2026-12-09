@@ -4,6 +4,8 @@ import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.service.BookingCanceledEvent;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.concert.service.ConcertDeletedEvent;
+import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.service.FeedCommentCreatedEvent;
 import com.ject.highfive.feed.service.FeedNoticePostedEvent;
 import com.ject.highfive.notification.entity.NotificationTargetType;
@@ -16,6 +18,7 @@ import com.ject.highfive.user.repository.UserRepository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -103,6 +106,20 @@ public class NotificationCommandFactory {
                     event.title(),
                     NotificationTargetType.CONCERT,
                     concert.getId()));
+  }
+
+  // 참여 팀 멤버 전원에게 "{공연명} 공연이 삭제됐어요" (#57). 삭제한 사람은 뺀다.
+  // 공연이 이미 삭제돼 눌러서 갈 곳이 없으므로 이동 대상은 없다
+  public Optional<NotificationCommand> concertDeleted(ConcertDeletedEvent event) {
+    return command(
+        NotificationType.CONCERT_DELETED,
+        exclude(
+            recipientFinder.audience(event.concertId(), FeedVisibility.ALL, Set.of()),
+            event.deletedByUserId()),
+        event.title() + " 공연이 삭제됐어요",
+        null,
+        null,
+        null);
   }
 
   // 주최 대표자·계좌 주인에게 (#42, #57). 입금 후 취소(환불 필요)면 "환불 요청이 들어왔어요",

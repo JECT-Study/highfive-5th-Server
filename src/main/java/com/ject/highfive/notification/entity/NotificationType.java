@@ -11,6 +11,7 @@ public enum NotificationType {
   LEADER_DELEGATED(NotificationCategory.ROLE, PushToggle.INVITE),
   ACCOUNT_OWNER_ASSIGNED(NotificationCategory.ROLE, PushToggle.INVITE),
   CONCERT_INFO_UPDATED(NotificationCategory.CONCERT_NEWS, PushToggle.CONCERT),
+  CONCERT_DELETED(NotificationCategory.CONCERT_NEWS, PushToggle.CONCERT),
   // 공연 주요 정보가 바뀌어 신청자에게 다시 알려 달라는 안내
   NOTIFY_APPLICANTS_REMINDER(NotificationCategory.CONCERT_NEWS, PushToggle.CONCERT),
   NOTICE_POSTED(NotificationCategory.CONCERT_NEWS, PushToggle.CONCERT),
