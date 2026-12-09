@@ -514,7 +514,8 @@ class RecruitPostControllerTest {
             List.of(GenreCode.ROCK, GenreCode.INDIE, GenreCode.ETC),
             "시티팝",
             CareerLevel.Y1_TO_3,
-            RegionCode.SEOUL,
+            new BandSummaryResponse.ActivityRegion(
+                RegionCode.SEOUL, false, List.of("11440", "11500")),
             4);
     given(
             recruitPostQueryService.searchBands(
@@ -522,14 +523,15 @@ class RecruitPostControllerTest {
                     "새벽",
                     "SEOUL",
                     List.of(GenreCode.ROCK, GenreCode.INDIE),
-                    List.of(WantedCareerLevel.ANY, WantedCareerLevel.Y1_TO_3)),
+                    List.of(WantedCareerLevel.ANY, WantedCareerLevel.Y1_TO_3),
+                    List.of("11440", "11500")),
                 2,
                 20))
         .willReturn(new PageResponse<>(List.of(band), 2, 20, 21, 2, false));
 
     getBands(
             "?keyword=새벽&region=SEOUL&genre=ROCK&genre=INDIE"
-                + "&careerLevel=ANY&careerLevel=Y1_TO_3&page=2&size=20")
+                + "&careerLevel=ANY&careerLevel=Y1_TO_3&sigungu=11440&sigungu=11500&page=2&size=20")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.code").value("COMMON_000"))
         .andExpect(jsonPath("$.data.page").value(2))
@@ -542,7 +544,9 @@ class RecruitPostControllerTest {
         .andExpect(jsonPath("$.data.content[0].profileImageUrl").value(nullValue()))
         .andExpect(jsonPath("$.data.content[0].genres[1]").value("INDIE"))
         .andExpect(jsonPath("$.data.content[0].careerLevel").value("Y1_TO_3"))
-        .andExpect(jsonPath("$.data.content[0].region").value("SEOUL"))
+        .andExpect(jsonPath("$.data.content[0].activityRegion.sido").value("SEOUL"))
+        .andExpect(jsonPath("$.data.content[0].activityRegion.allSigungu").value(false))
+        .andExpect(jsonPath("$.data.content[0].activityRegion.sigungu[1]").value("11500"))
         .andExpect(jsonPath("$.data.content[0].memberCount").value(4))
         .andExpect(jsonPath("$.data.content[0].genreCustomName").value("시티팝"));
   }

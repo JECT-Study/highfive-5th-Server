@@ -14,10 +14,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandGenre;
 import com.ject.highfive.band.entity.BandMemberStatus;
+import com.ject.highfive.band.entity.BandRegionDistrict;
 import com.ject.highfive.band.entity.BandRole;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandGenreRepository;
 import com.ject.highfive.band.repository.BandMemberRepository;
+import com.ject.highfive.band.repository.BandRegionDistrictRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.service.BandMemberCounter;
 import com.ject.highfive.code.entity.CareerLevel;
@@ -83,6 +85,7 @@ class RecruitPostQueryServiceTest {
   @Mock RecruitPostFavoriteRepository favoriteRepository;
   @Mock BandRepository bandRepository;
   @Mock BandGenreRepository bandGenreRepository;
+  @Mock BandRegionDistrictRepository bandRegionDistrictRepository;
   @Mock BandMemberCounter bandMemberCounter;
   @Mock BandMemberRepository bandMemberRepository;
   @Mock ConcertPermissionChecker permissionChecker;
@@ -572,6 +575,9 @@ class RecruitPostQueryServiceTest {
     givenBandPage(List.of(dawn), PageRequest.of(1, 2), 3);
     given(bandGenreRepository.findAllByBandIdInOrderByIdAsc(List.of(1L))).willReturn(bandGenres);
     given(bandMemberCounter.countActiveMembers(List.of(1L))).willReturn(Map.of(1L, 4));
+    given(bandRegionDistrictRepository.findAllByBandIdInOrderByIdAsc(List.of(1L)))
+        .willReturn(
+            List.of(new BandRegionDistrict(dawn, "11440"), new BandRegionDistrict(dawn, "11500")));
 
     PageResponse<BandSummaryResponse> response = service.searchBands(NO_BAND_CONDITION, 2, 2);
 
@@ -586,8 +592,27 @@ class RecruitPostQueryServiceTest {
     assertThat(band.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE, GenreCode.ETC);
     assertThat(band.genreCustomName()).isEqualTo("시티팝");
     assertThat(band.careerLevel()).isEqualTo(CareerLevel.Y1_TO_3);
-    assertThat(band.region()).isEqualTo(RegionCode.SEOUL);
+    assertThat(band.activityRegion().sido()).isEqualTo(RegionCode.SEOUL);
+    assertThat(band.activityRegion().allSigungu()).isFalse();
+    assertThat(band.activityRegion().sigungu()).containsExactly("11440", "11500");
     assertThat(band.memberCount()).isEqualTo(4);
+  }
+
+  @Test
+  @DisplayName("팀 검색은 \"OO 전체\" 밴드를 allSigungu true와 빈 sigungu로, 구 정보가 없는 밴드도 빈 배열로 돌려준다")
+  void searchBandsMapsAllDistrict() {
+    Band all = band(1L, "새벽세시");
+    Band none = band(2L, "노을");
+    givenBandPage(List.of(all, none), PageRequest.of(0, 10), 2);
+    given(bandRegionDistrictRepository.findAllByBandIdInOrderByIdAsc(List.of(1L, 2L)))
+        .willReturn(List.of(new BandRegionDistrict(all, "ALL")));
+
+    PageResponse<BandSummaryResponse> response = service.searchBands(NO_BAND_CONDITION, 1, 10);
+
+    assertThat(response.content().get(0).activityRegion().allSigungu()).isTrue();
+    assertThat(response.content().get(0).activityRegion().sigungu()).isEmpty();
+    assertThat(response.content().get(1).activityRegion().allSigungu()).isFalse();
+    assertThat(response.content().get(1).activityRegion().sigungu()).isEmpty();
   }
 
   @Test

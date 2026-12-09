@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandGenre;
+import com.ject.highfive.band.entity.BandRegionDistrict;
 import com.ject.highfive.band.repository.BandGenreRepository;
+import com.ject.highfive.band.repository.BandRegionDistrictRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.code.entity.GenreCode;
 import com.ject.highfive.concert.entity.Concert;
@@ -51,6 +53,7 @@ class RecruitPostQueryServiceQueryCountTest {
   @Autowired ConcertTeamRepository concertTeamRepository;
   @Autowired BandRepository bandRepository;
   @Autowired BandGenreRepository bandGenreRepository;
+  @Autowired BandRegionDistrictRepository bandRegionDistrictRepository;
   @Autowired EntityManagerFactory entityManagerFactory;
 
   private final List<Band> createdBands = new ArrayList<>();
@@ -62,6 +65,9 @@ class RecruitPostQueryServiceQueryCountTest {
     concertTeamRepository.deleteAll();
     concertRepository.deleteAll();
     if (!createdBands.isEmpty()) {
+      bandRegionDistrictRepository.deleteAll(
+          bandRegionDistrictRepository.findAllByBandIdInOrderByIdAsc(
+              createdBands.stream().map(Band::getId).toList()));
       bandGenreRepository.deleteAll(
           bandGenreRepository.findAllByBandIdInOrderByIdAsc(
               createdBands.stream().map(Band::getId).toList()));
@@ -196,6 +202,8 @@ class RecruitPostQueryServiceQueryCountTest {
       createdBands.add(band);
       bandGenreRepository.saveAndFlush(new BandGenre(band, GenreCode.ROCK, null));
       bandGenreRepository.saveAndFlush(new BandGenre(band, GenreCode.INDIE, null));
+      bandRegionDistrictRepository.saveAndFlush(new BandRegionDistrict(band, "11440"));
+      bandRegionDistrictRepository.saveAndFlush(new BandRegionDistrict(band, "11500"));
     }
   }
 
@@ -210,7 +218,10 @@ class RecruitPostQueryServiceQueryCountTest {
       assertThat(result.content()).hasSize(size);
       assertThat(result.content())
           .allSatisfy(
-              band -> assertThat(band.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE));
+              band -> {
+                assertThat(band.genres()).containsExactly(GenreCode.ROCK, GenreCode.INDIE);
+                assertThat(band.activityRegion().sigungu()).containsExactly("11440", "11500");
+              });
       return statistics.getPrepareStatementCount();
     } finally {
       statistics.setStatisticsEnabled(previouslyEnabled);
@@ -218,15 +229,15 @@ class RecruitPostQueryServiceQueryCountTest {
   }
 
   @Test
-  @DisplayName("팀 검색은 밴드 2개를 읽을 때와 8개를 읽을 때 쿼리 수가 같고 4번이다")
+  @DisplayName("팀 검색은 밴드 2개를 읽을 때와 8개를 읽을 때 쿼리 수가 같고 5번이다")
   void bandSearchStatementCountDoesNotGrowWithPageSize() {
     saveBands(10);
 
     long small = bandSearchStatementsFor(2);
     long large = bandSearchStatementsFor(8);
 
-    // 밴드, 개수, 밴드 장르, 팀원 수
-    assertThat(small).isEqualTo(4);
+    // 밴드, 개수, 밴드 장르, 활동 지역, 팀원 수
+    assertThat(small).isEqualTo(5);
     assertThat(large).isEqualTo(small);
   }
 }
