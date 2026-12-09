@@ -21,7 +21,9 @@ public enum AuthErrorCode implements ErrorCode {
   // 토큰 재발급 때 다른 기기에서 새로 로그인한 것을 알게 됨. 앱은 "다른 기기 로그인" 안내 후 로그인 화면
   LOGGED_IN_ELSEWHERE(HttpStatus.UNAUTHORIZED, "AUTH_008", "다른 기기에서 로그인되어 로그아웃되었습니다."),
   // 이용이 제한된 계정(기간 정지·영구 정지). data에 제한 사유·종료 시각·문의 이메일을 함께 내려준다
-  USER_RESTRICTED(HttpStatus.FORBIDDEN, "AUTH_010", "이용이 제한된 계정입니다.");
+  USER_RESTRICTED(HttpStatus.FORBIDDEN, "AUTH_010", "이용이 제한된 계정입니다."),
+  // 스토어 심사용 로그인의 아이디·비밀번호가 틀림. 없는 아이디·탈퇴 회원도 같은 코드로 알려 계정 유무를 숨긴다
+  REVIEW_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "AUTH_011", "아이디 또는 비밀번호가 올바르지 않습니다.");
 
   private final HttpStatus status;
   private final String code;

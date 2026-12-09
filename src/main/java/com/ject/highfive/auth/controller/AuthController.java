@@ -2,9 +2,11 @@ package com.ject.highfive.auth.controller;
 
 import com.ject.highfive.auth.dto.LoginRequest;
 import com.ject.highfive.auth.dto.LoginResponse;
+import com.ject.highfive.auth.dto.ReviewLoginRequest;
 import com.ject.highfive.auth.dto.TokenRefreshRequest;
 import com.ject.highfive.auth.dto.TokenResponse;
 import com.ject.highfive.auth.service.AuthService;
+import com.ject.highfive.auth.service.ReviewLoginService;
 import com.ject.highfive.auth.service.SocialLoginService;
 import com.ject.highfive.global.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,6 +32,7 @@ public class AuthController {
 
   private final AuthService authService;
   private final SocialLoginService socialLoginService;
+  private final ReviewLoginService reviewLoginService;
 
   @Operation(
       summary = "소셜 로그인",
@@ -53,6 +56,19 @@ public class AuthController {
       @RequestBody @Valid LoginRequest request) {
     return ApiResponse.success(
         socialLoginService.login(provider, request.token(), request.authorizationCode()));
+  }
+
+  @Operation(
+      summary = "심사 테스터 로그인",
+      description =
+          "스토어 심사 테스터용 아이디·비밀번호 로그인. 운영자가 DB에 미리 만든 심사용 계정만 로그인할 수 있고, "
+              + "앱은 숨은 진입 동작으로 연 입력 화면에서만 호출한다. 응답은 소셜 로그인과 같다.\n\n"
+              + "에러: AUTH_011(아이디·비밀번호 불일치, 없는 아이디·탈퇴 회원 포함), "
+              + "AUTH_010(이용 제한 계정 — data에 reason·restrictedUntil·contactEmail 포함), COMMON_004")
+  @SecurityRequirements
+  @PostMapping("/login/review")
+  public ApiResponse<LoginResponse> reviewLogin(@RequestBody @Valid ReviewLoginRequest request) {
+    return ApiResponse.success(reviewLoginService.login(request.loginId(), request.password()));
   }
 
   @Operation(
