@@ -201,6 +201,13 @@ public class NotificationCommandFactory {
   // 문의를 받은 밴드의 대표자에게 "{닉네임}님이 문의를 보냈어요" (#57, #59). 본문은 문의한 밴드 이름.
   // 문의 채팅방이 처음 생길 때 한 번만 온다
   public Optional<NotificationCommand> inquiryReceived(InquiryCreatedEvent event) {
+    // 받을 대표자가 없으면(대표자 탈퇴 등) 닉네임·밴드 이름을 조회하지 않는다
+    List<Long> receivers =
+        exclude(
+            receivers(recipientFinder.bandLeader(event.targetBandId())), event.inquirerUserId());
+    if (receivers.isEmpty()) {
+      return Optional.empty();
+    }
     String nickname =
         userRepository
             .findById(event.inquirerUserId())
@@ -210,8 +217,7 @@ public class NotificationCommandFactory {
         bandRepository.findById(event.inquirerBandId()).map(Band::getName).orElse(null);
     return command(
         NotificationType.INQUIRY_RECEIVED,
-        exclude(
-            receivers(recipientFinder.bandLeader(event.targetBandId())), event.inquirerUserId()),
+        receivers,
         nickname + "님이 문의를 보냈어요",
         inquirerBandName,
         NotificationTargetType.CHAT_ROOM,
@@ -222,7 +228,10 @@ public class NotificationCommandFactory {
   // (입금 확인 필요)는 "환불 요청이 들어왔어요", 처리할 것이 없는 취소(무료·현장·미입금 취소 완료)는
   // "티켓 신청이 취소됐어요". 같은 사람이면 한 번만 보낸다
   public Optional<NotificationCommand> bookingCanceled(BookingCanceledEvent event) {
-    boolean refund = event.cancelState() != BookingCancelState.CANCEL_DONE;
+    // 취소 상태가 늘어나도 환불 요청으로 잘못 분류되지 않게 환불 요청 대상을 직접 적는다
+    boolean refund =
+        event.cancelState() == BookingCancelState.REFUND_NEEDED
+            || event.cancelState() == BookingCancelState.PAYMENT_CHECK_NEEDED;
     return ticketPageRepository
         .findById(event.ticketPageId())
         .flatMap(
