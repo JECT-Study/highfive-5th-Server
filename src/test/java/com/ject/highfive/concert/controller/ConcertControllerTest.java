@@ -33,6 +33,7 @@ import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.entity.RecruitPostStatus;
 import com.ject.highfive.support.WebMvcSecurityConfig;
+import com.ject.highfive.upload.config.UploadConfig;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -57,7 +58,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(controllers = ConcertController.class)
-@Import(WebMvcSecurityConfig.class)
+// 포스터 주소 검증(@UploadedImageUrl)이 업로드 설정을 쓰므로 함께 올린다
+@Import({WebMvcSecurityConfig.class, UploadConfig.class})
 class ConcertControllerTest {
 
   private static final String URL = "/api/v1/concerts";
@@ -241,7 +243,8 @@ class ConcertControllerTest {
         Arguments.of("place", "\"" + "가".repeat(101) + "\""),
         Arguments.of("address", "\"" + "가".repeat(201) + "\""),
         Arguments.of("region", "\"" + "A".repeat(51) + "\""),
-        Arguments.of("posterImageUrl", "\"" + "a".repeat(501) + "\""));
+        Arguments.of("posterImageUrl", "\"" + "a".repeat(501) + "\""),
+        Arguments.of("posterImageUrl", "\"ftp://cdn.example.com/poster.png\""));
   }
 
   @ParameterizedTest(name = "{0} = {1}")

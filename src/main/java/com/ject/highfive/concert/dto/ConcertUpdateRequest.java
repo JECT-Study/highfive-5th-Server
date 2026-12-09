@@ -4,11 +4,14 @@ import com.ject.highfive.code.validation.GenreCustomNameHolder;
 import com.ject.highfive.code.validation.ValidGenreCustomName;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.Genre;
+import com.ject.highfive.global.common.validation.LinkPatterns;
+import com.ject.highfive.upload.validation.UploadedImageUrl;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
@@ -57,8 +60,14 @@ public record ConcertUpdateRequest(
     @Schema(description = "전체 대관비(원)", example = "500000", nullable = true)
         @PositiveOrZero(message = "대관비는 0원 이상이어야 합니다.")
         Integer rentalFee,
-    @Schema(description = "업로드 URL 발급 API로 올린 이미지의 fileUrl", nullable = true)
+    @Schema(
+            description = "업로드 URL 발급 API(용도 CONCERT_POSTER)로 올린 이미지의 fileUrl (http(s)만)",
+            nullable = true)
         @Size(max = 500, message = "포스터 주소는 500자 이하여야 합니다.")
+        @Pattern(
+            regexp = LinkPatterns.OPTIONAL_LINK,
+            message = "포스터 주소는 http:// 또는 https://로 시작해야 합니다.")
+        @UploadedImageUrl
         String posterImageUrl,
     @Schema(description = "수정 화면을 열 때 공연 조회(1.2)로 받은 version", example = "3")
         @NotNull(message = "version은 필수입니다.")

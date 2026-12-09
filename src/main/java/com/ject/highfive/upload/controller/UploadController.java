@@ -26,11 +26,12 @@ public class UploadController {
       summary = "이미지 업로드 URL 발급",
       description =
           "앱이 S3에 직접 올릴 임시 업로드 주소(presigned URL, 5분)와 다 올린 뒤 저장 API에 넣을 이미지 주소를 준다.\n\n"
-              + "- purpose: USER_PROFILE(개인 프로필 사진) / BAND_PROFILE(밴드 대표 사진) / BAND_PHOTO(밴드 사진)\n"
+              + "- purpose: USER_PROFILE(개인 프로필 사진) / BAND_PROFILE(밴드 대표 사진) / BAND_PHOTO(밴드 사진)"
+              + " / CONCERT_POSTER(공연 포스터)\n"
               + "- 이미지(image/...)만, 1장당 10MB 이하\n"
               + "- 앱은 uploadUrl로 PUT 요청을 보내고, Content-Type과 Content-Length를 요청 때의 "
               + "contentType·fileSize와 같게 맞춘다(다르면 S3가 거절). Authorization 헤더는 넣지 않는다\n"
-              + "- 업로드에 성공하면 fileUrl을 프로필·밴드 저장 API에 넣는다\n\n"
+              + "- 업로드에 성공하면 fileUrl을 프로필·밴드·공연 저장 API에 넣는다\n\n"
               + "에러: COMMON_004(용도·형식·크기)\n\n"
               + "dev 서버에 이미지 저장소를 만들기 전에는 가짜 주소(example.com)를 준다")
   @PostMapping("/presigned-url")
