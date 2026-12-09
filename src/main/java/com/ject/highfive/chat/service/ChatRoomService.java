@@ -223,6 +223,12 @@ public class ChatRoomService {
                             concerts.get(room.getConcertId())))));
   }
 
+  // 공연 채팅방 id. 합류한 팀이 없어 방이 아직 없으면 비어 있다
+  @Transactional(readOnly = true)
+  public Optional<Long> findConcertRoomId(Long concertId) {
+    return chatRoomRepository.findByConcertRoomConcertId(concertId).map(ChatRoom::getId);
+  }
+
   // WebSocket 구독(/topic/chat-rooms/{roomId}) 권한. REST 조회와 같은 기준(두 밴드의 멤버)
   @Transactional(readOnly = true)
   public void checkSubscribable(Long roomId, Long userId) {
