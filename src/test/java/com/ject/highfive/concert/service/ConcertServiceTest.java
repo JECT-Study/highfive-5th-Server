@@ -35,6 +35,7 @@ import com.ject.highfive.recruit.entity.TeamType;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.support.BandFixture;
+import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.TestClock;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -778,5 +779,89 @@ class ConcertServiceTest {
         .extracting("errorCode")
         .isEqualTo(AuthErrorCode.FORBIDDEN);
     verifyNoInteractions(concertTeamRepository, bandRepository);
+  }
+
+  private static final Long GUEST_BAND_ID = 5L;
+
+  private ConcertTeam guestTeam(Concert concert) {
+    return ConcertTeam.builder().concert(concert).bandId(GUEST_BAND_ID).build();
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 참여 팀을 빼면 그 팀은 KICKED가 된다")
+  void removeTeamKicksTeam() {
+    Concert concert = ConcertFixture.concert(BAND_ID);
+    ConcertTeam team = guestTeam(concert);
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(concert));
+    given(
+            concertTeamRepository.findByConcertIdAndBandIdAndStatus(
+                CONCERT_ID, GUEST_BAND_ID, ConcertTeamStatus.JOINED))
+        .willReturn(Optional.of(team));
+
+    service.removeTeam(CONCERT_ID, GUEST_BAND_ID, USER_ID);
+
+    verify(concertPermissionChecker).checkLeader(USER_ID, BAND_ID);
+    assertThat(team.getStatus()).isEqualTo(ConcertTeamStatus.KICKED);
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 아니면 403이고 팀은 그대로다")
+  void removeTeamRejectsNonHostLeader() {
+    Concert concert = ConcertFixture.concert(BAND_ID);
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(concert));
+    willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
+        .given(concertPermissionChecker)
+        .checkLeader(USER_ID, BAND_ID);
+
+    assertThatThrownBy(() -> service.removeTeam(CONCERT_ID, GUEST_BAND_ID, USER_ID))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
+    verifyNoInteractions(concertTeamRepository);
+  }
+
+  @Test
+  @DisplayName("주최 팀을 빼려 하면 409 CONCERT_008이다")
+  void removeTeamRejectsHostTeam() {
+    Concert concert = ConcertFixture.concert(BAND_ID);
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(concert));
+
+    assertThatThrownBy(() -> service.removeTeam(CONCERT_ID, BAND_ID, USER_ID))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ConcertErrorCode.HOST_TEAM_NOT_REMOVABLE);
+    verifyNoInteractions(concertTeamRepository);
+  }
+
+  @Test
+  @DisplayName("참여 중이 아닌 밴드(이미 빠졌거나 처음부터 없음)는 404 CONCERT_007이다")
+  void removeTeamRejectsNotParticipating() {
+    Concert concert = ConcertFixture.concert(BAND_ID);
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(concert));
+    given(
+            concertTeamRepository.findByConcertIdAndBandIdAndStatus(
+                CONCERT_ID, GUEST_BAND_ID, ConcertTeamStatus.JOINED))
+        .willReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.removeTeam(CONCERT_ID, GUEST_BAND_ID, USER_ID))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ConcertErrorCode.TEAM_NOT_PARTICIPATING);
+  }
+
+  @Test
+  @DisplayName("없거나 삭제된 공연이면 404 CONCERT_001이고 권한 확인까지 가지 않는다")
+  void removeTeamRejectsMissingConcert() {
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID)).willReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.removeTeam(CONCERT_ID, GUEST_BAND_ID, USER_ID))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND);
+    verifyNoInteractions(concertPermissionChecker, concertTeamRepository);
   }
 }

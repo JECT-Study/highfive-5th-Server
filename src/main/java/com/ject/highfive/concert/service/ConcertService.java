@@ -121,6 +121,23 @@ public class ConcertService {
     }
   }
 
+  public void removeTeam(Long concertId, Long bandId, Long userId) {
+    // 공연 행 락은 팀 합류·공연 수정·라인업 변경과 차례로 처리하려는 것이다 (의사결정 D12)
+    Concert concert =
+        concertRepository
+            .findByIdAndDeletedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    concertPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    if (bandId.equals(concert.getHostBandId())) {
+      throw new BusinessException(ConcertErrorCode.HOST_TEAM_NOT_REMOVABLE);
+    }
+    // 합류 팀 수와 공연 채팅방 참여 밴드는 JOINED 팀을 다시 세어 구하므로 상태만 바꾸면 된다
+    concertTeamRepository
+        .findByConcertIdAndBandIdAndStatus(concertId, bandId, ConcertTeamStatus.JOINED)
+        .orElseThrow(() -> new BusinessException(ConcertErrorCode.TEAM_NOT_PARTICIPATING))
+        .kick();
+  }
+
   // 둘 다 있거나 둘 다 미정. 종료가 시작보다 이른지는 보지 않는다 (자정을 넘기는 공연)
   private void validatePerformTime(LocalTime startTime, LocalTime endTime) {
     if ((startTime == null) != (endTime == null)) {
