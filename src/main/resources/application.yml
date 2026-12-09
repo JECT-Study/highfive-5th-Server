@@ -36,11 +36,11 @@ spring:
     hibernate:
       ddl-auto: validate
 
-# 업로드한 파일(fileKey)의 공개 주소 앞부분. CloudFront 도메인과 환경 경로까지 통째로 넣는다
-# (예: https://xxx.cloudfront.net/dev). 비어 있으면 /{fileKey}가 나간다
+# 피드 사진·첨부 파일(fileKey)의 공개 주소 앞부분. fileKey에 환경 경로(dev/...)가 들어 있어
+# 업로드와 같은 CloudFront 주소(IMAGE_PUBLIC_BASE_URL)를 쓴다. 응답 주소는 {base-url}/{fileKey} (JECT-317)
 highfive:
   media:
-    base-url: ${MEDIA_BASE_URL:}
+    base-url: ${IMAGE_PUBLIC_BASE_URL:}
 
 # 서비스 자체 JWT. 서명 키는 Base64로 인코딩한 32바이트 이상의 값 (openssl rand -base64 32)
 jwt:

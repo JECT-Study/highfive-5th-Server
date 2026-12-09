@@ -23,6 +23,7 @@ import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.support.WebMvcSecurityConfig;
+import com.ject.highfive.upload.config.UploadConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,7 +40,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(controllers = FeedController.class)
-@Import(WebMvcSecurityConfig.class)
+// 피드 fileKey 검증(@UploadedFileKey)이 업로드 설정(UploadProperties)을 주입받는다
+@Import({WebMvcSecurityConfig.class, UploadConfig.class})
 class FeedControllerTest {
 
   private static final String CREATE_URL = "/api/v1/concerts/12/feeds";
@@ -166,6 +168,25 @@ class FeedControllerTest {
         .andExpect(jsonPath("$.code").value("COMMON_004"))
         .andExpect(
             jsonPath("$.errors[*].field").value(containsInAnyOrder("imageFileKeys", "linkUrls")));
+    verifyNoInteractions(feedService);
+  }
+
+  @Test
+  @DisplayName("첨부 파일 6개는 400 COMMON_004, 필드는 attachments")
+  void createTooManyAttachments() throws Exception {
+    String sixFiles =
+        "{\"fileKey\": \"feed/a.pdf\", \"fileName\": \"a.pdf\"},".repeat(5)
+            + "{\"fileKey\": \"feed/a.pdf\", \"fileName\": \"a.pdf\"}";
+
+    postFeed(
+            "{\"isNotice\": false, \"visibility\": \"ALL\", \"title\": \"t\", \"body\": \"b\","
+                + " \"attachments\": ["
+                + sixFiles
+                + "]}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("attachments"))
+        .andExpect(jsonPath("$.errors[0].reason").value("첨부 파일은 5개까지 올릴 수 있습니다."));
     verifyNoInteractions(feedService);
   }
 
