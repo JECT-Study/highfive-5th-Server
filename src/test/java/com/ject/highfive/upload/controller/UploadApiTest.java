@@ -71,6 +71,19 @@ class UploadApiTest {
   }
 
   @Test
+  @DisplayName("공연 포스터 용도는 올린 회원의 concerts/poster 경로로 준다")
+  void issuesConcertPoster() throws Exception {
+    Long userId = newUserId();
+    issue(userId, "CONCERT_POSTER", "image/jpeg", 4096)
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.data.fileUrl")
+                .value(
+                    Matchers.matchesRegex(
+                        "https://.+/dev/concerts/poster/" + userId + "/[0-9a-f-]{36}\\.jpg")));
+  }
+
+  @Test
   @DisplayName("이미지가 아니거나 10MB를 넘거나 없는 용도면 COMMON_004, 로그인하지 않았으면 401")
   void validatesRequest() throws Exception {
     Long userId = newUserId();
@@ -88,7 +101,7 @@ class UploadApiTest {
         .andExpect(jsonPath("$.errors[0].field").value("fileSize"));
     issue(userId, "USER_PROFILE", "image/jpeg", PresignedUrlRequest.MAX_FILE_SIZE)
         .andExpect(status().isOk());
-    issue(userId, "CONCERT_POSTER", "image/jpeg", 2048).andExpect(status().isBadRequest());
+    issue(userId, "UNKNOWN_PURPOSE", "image/jpeg", 2048).andExpect(status().isBadRequest());
     issue(null, "USER_PROFILE", "image/jpeg", 2048).andExpect(status().isUnauthorized());
   }
 }
