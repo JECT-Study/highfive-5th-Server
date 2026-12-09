@@ -15,6 +15,10 @@ import com.ject.highfive.auth.repository.RefreshTokenRepository;
 import com.ject.highfive.auth.repository.RefreshTokenRepository.RotateResult;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.global.exception.UserRestrictedException;
+import com.ject.highfive.global.exception.UserRestrictionInfo;
+import com.ject.highfive.global.security.LoginCheckResult;
+import com.ject.highfive.global.security.LoginUserChecker;
 import com.ject.highfive.global.security.jwt.JwtProperties;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.global.security.jwt.RefreshTokenClaims;
@@ -46,8 +50,14 @@ class AuthServiceTest {
       new JwtTokenProvider(PROPERTIES, Clock.systemUTC());
   private final RefreshTokenRepository refreshTokenRepository = mock(RefreshTokenRepository.class);
   private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+  private final LoginUserChecker loginUserChecker = mock(LoginUserChecker.class);
   private final AuthService authService =
-      new AuthService(jwtTokenProvider, PROPERTIES, refreshTokenRepository, eventPublisher);
+      new AuthService(
+          jwtTokenProvider, PROPERTIES, refreshTokenRepository, eventPublisher, loginUserChecker);
+
+  AuthServiceTest() {
+    given(loginUserChecker.check(any())).willReturn(LoginCheckResult.allowed());
+  }
 
   private static void assertRefreshRejected(Runnable action, AuthErrorCode expected) {
     assertThatThrownBy(action::run)
@@ -164,6 +174,29 @@ class AuthServiceTest {
         .build()
         .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
         .getTokenValue();
+  }
+
+  @Test
+  @DisplayName("탈퇴·미존재 회원이 재발급을 시도하면 리프레시 토큰을 지우고 AUTH_004, 이용 제한 회원은 AUTH_010")
+  void refreshBlocksUnavailableAndRestrictedUsers() {
+    given(loginUserChecker.check(7L)).willReturn(LoginCheckResult.unavailable());
+    assertRefreshRejected(
+        () -> authService.refresh(jwtTokenProvider.createRefreshToken(7L)),
+        AuthErrorCode.REFRESH_TOKEN_INVALID);
+    verify(refreshTokenRepository).deleteByUserId(7L);
+
+    UserRestrictionInfo info = UserRestrictionInfo.of("정책 위반", null);
+    given(loginUserChecker.check(8L)).willReturn(LoginCheckResult.restricted(info));
+    assertThatThrownBy(() -> authService.refresh(jwtTokenProvider.createRefreshToken(8L)))
+        .isInstanceOf(UserRestrictedException.class)
+        .satisfies(
+            e -> {
+              UserRestrictedException restricted = (UserRestrictedException) e;
+              assertThat(restricted.getErrorCode()).isEqualTo(AuthErrorCode.USER_RESTRICTED);
+              assertThat(restricted.getRestrictionInfo()).isEqualTo(info);
+            });
+    verify(refreshTokenRepository).deleteByUserId(8L);
+    verify(refreshTokenRepository, never()).rotate(any(), any(), any(), any(), any());
   }
 
   @Test

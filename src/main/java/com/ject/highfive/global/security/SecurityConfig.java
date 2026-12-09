@@ -64,7 +64,10 @@ public class SecurityConfig {
                 exception
                     .authenticationEntryPoint(
                         (request, response, e) ->
-                            errorWriter.write(response, authenticationErrorOf(request)))
+                            errorWriter.write(
+                                response,
+                                authenticationErrorOf(request),
+                                authenticationErrorDataOf(request)))
                     .accessDeniedHandler(
                         (request, response, e) ->
                             errorWriter.write(response, AuthErrorCode.FORBIDDEN)))
@@ -74,10 +77,14 @@ public class SecurityConfig {
     return http.build();
   }
 
-  // 필터가 남긴 오류(만료 AUTH_002, 잘못된 토큰 AUTH_003, 탈퇴했거나 없는 회원 AUTH_004)가 없으면
+  // 필터가 남긴 오류(만료 AUTH_002, 잘못된 토큰 AUTH_003, 탈퇴·미존재 AUTH_004, 이용 제한 AUTH_010)가 없으면
   // 토큰을 안 보낸 것(AUTH_001)
   private ErrorCode authenticationErrorOf(HttpServletRequest request) {
     Object error = request.getAttribute(JwtAuthenticationFilter.AUTH_ERROR_ATTRIBUTE);
     return error instanceof ErrorCode errorCode ? errorCode : AuthErrorCode.TOKEN_MISSING;
+  }
+
+  private Object authenticationErrorDataOf(HttpServletRequest request) {
+    return request.getAttribute(JwtAuthenticationFilter.AUTH_ERROR_DATA_ATTRIBUTE);
   }
 }

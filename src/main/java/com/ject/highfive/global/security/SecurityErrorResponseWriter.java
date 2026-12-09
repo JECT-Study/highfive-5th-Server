@@ -16,9 +16,15 @@ class SecurityErrorResponseWriter {
   private final JsonMapper jsonMapper;
 
   void write(HttpServletResponse response, ErrorCode errorCode) throws IOException {
+    write(response, errorCode, null);
+  }
+
+  void write(HttpServletResponse response, ErrorCode errorCode, Object data) throws IOException {
     response.setStatus(errorCode.getStatus().value());
     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
     response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-    jsonMapper.writeValue(response.getWriter(), ApiResponse.error(errorCode));
+    ApiResponse<?> body =
+        data == null ? ApiResponse.error(errorCode) : ApiResponse.error(errorCode, data);
+    jsonMapper.writeValue(response.getWriter(), body);
   }
 }
