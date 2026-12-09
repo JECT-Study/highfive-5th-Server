@@ -31,6 +31,11 @@ public record ApiResponse<T>(
         errorCode.getStatus().value(), errorCode.getCode(), errorCode.getMessage(), null, null);
   }
 
+  public static <T> ApiResponse<T> error(ErrorCode errorCode, T data) {
+    return new ApiResponse<>(
+        errorCode.getStatus().value(), errorCode.getCode(), errorCode.getMessage(), data, null);
+  }
+
   public static ApiResponse<Void> error(ErrorCode errorCode, List<FieldErrorResponse> errors) {
     return new ApiResponse<>(
         errorCode.getStatus().value(), errorCode.getCode(), errorCode.getMessage(), null, errors);

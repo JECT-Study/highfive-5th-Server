@@ -18,6 +18,10 @@ import com.ject.highfive.auth.oidc.OidcTokenVerifier;
 import com.ject.highfive.auth.oidc.SocialUserInfo;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.global.exception.UserRestrictedException;
+import com.ject.highfive.global.exception.UserRestrictionInfo;
+import com.ject.highfive.global.security.LoginCheckResult;
+import com.ject.highfive.global.security.LoginUserChecker;
 import com.ject.highfive.user.dto.NextStep;
 import com.ject.highfive.user.entity.SocialProvider;
 import com.ject.highfive.user.entity.User;
@@ -46,6 +50,7 @@ class SocialLoginServiceTest {
   private final AuthService authService = mock(AuthService.class);
   private final AppleTokenClient appleTokenClient = mock(AppleTokenClient.class);
   private final AppleTokenEncryptor appleTokenEncryptor = mock(AppleTokenEncryptor.class);
+  private final LoginUserChecker loginUserChecker = mock(LoginUserChecker.class);
   private final SocialLoginService socialLoginService =
       new SocialLoginService(
           oidcTokenVerifier,
@@ -55,7 +60,12 @@ class SocialLoginServiceTest {
           // 약관 동의 기록이 없는 상태 (mock 기본값 false → 약관 미동의)
           new NextStepResolver(mock(TermAgreementChecker.class), mock(ActiveBandChecker.class)),
           appleTokenClient,
-          appleTokenEncryptor);
+          appleTokenEncryptor,
+          loginUserChecker);
+
+  SocialLoginServiceTest() {
+    given(loginUserChecker.check(any())).willReturn(LoginCheckResult.allowed());
+  }
 
   private static User userWithId(long id) {
     User user = User.signUp();
@@ -249,5 +259,34 @@ class SocialLoginServiceTest {
     assertThat(response.user().id()).isEqualTo(23L);
     verify(signUpService)
         .updateAppleRefreshToken(SocialProvider.APPLE, "apple-sub-4", "enc-apple-rt-4");
+  }
+
+  @Test
+  @DisplayName("이용 제한 회원이 애플 로그인하면 애플 토큰 교환·발급을 건너뛰고 기존 리프레시 토큰을 지운 뒤 AUTH_010")
+  void restrictedAppleUserSkipsAppleExchangeAndTokenIssuance() {
+    User restricted = userWithId(30L);
+    UserRestrictionInfo info = UserRestrictionInfo.of("욕설, 괴롭힘", null);
+    given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
+        .willReturn(new SocialUserInfo("apple-sub-restricted"));
+    given(
+            accountRepository.findByProviderAndProviderUserId(
+                SocialProvider.APPLE, "apple-sub-restricted"))
+        .willReturn(
+            Optional.of(
+                UserSocialAccount.builder()
+                    .user(restricted)
+                    .provider(SocialProvider.APPLE)
+                    .providerUserId("apple-sub-restricted")
+                    .build()));
+    given(loginUserChecker.check(30L)).willReturn(LoginCheckResult.restricted(info));
+
+    assertThatThrownBy(() -> socialLoginService.login("apple", "apple-id-token", "apple-auth-code"))
+        .isInstanceOf(UserRestrictedException.class)
+        .satisfies(
+            e -> assertThat(((UserRestrictedException) e).getRestrictionInfo()).isEqualTo(info));
+
+    verify(authService).revokeRefreshToken(30L);
+    verify(authService, never()).issueTokens(any());
+    verifyNoInteractions(appleTokenClient, appleTokenEncryptor, signUpService);
   }
 }

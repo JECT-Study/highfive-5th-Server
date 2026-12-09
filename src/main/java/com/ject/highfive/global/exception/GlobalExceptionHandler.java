@@ -32,6 +32,14 @@ public class GlobalExceptionHandler {
   private static final String REQUIRED_REASON = "필수 값입니다.";
   private static final String TYPE_MISMATCH_REASON = "형식이 올바르지 않습니다.";
 
+  @ExceptionHandler(UserRestrictedException.class)
+  public ResponseEntity<ApiResponse<UserRestrictionInfo>> handleUserRestricted(
+      UserRestrictedException e) {
+    ErrorCode errorCode = e.getErrorCode();
+    return ResponseEntity.status(errorCode.getStatus())
+        .body(ApiResponse.error(errorCode, e.getRestrictionInfo()));
+  }
+
   @ExceptionHandler(BusinessException.class)
   public ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException e) {
     return toResponse(e.getErrorCode());

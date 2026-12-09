@@ -19,7 +19,9 @@ import com.ject.highfive.notification.repository.DeviceTokenRepository;
 import com.ject.highfive.notification.repository.NotificationRepository;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.user.entity.User;
+import com.ject.highfive.user.entity.UserRestriction;
 import com.ject.highfive.user.repository.UserRepository;
+import com.ject.highfive.user.repository.UserRestrictionRepository;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
@@ -44,6 +46,7 @@ class NotificationDispatchTest {
   @Autowired NotificationDispatcher notificationDispatcher;
   @Autowired BandTeamService bandTeamService;
   @Autowired UserRepository userRepository;
+  @Autowired UserRestrictionRepository userRestrictionRepository;
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired DeviceTokenRepository deviceTokenRepository;
@@ -189,5 +192,36 @@ class NotificationDispatchTest {
 
     assertThat(notificationsOf(receiver)).hasSize(1);
     verify(pushSender, never()).send(any());
+  }
+
+  @Test
+  @DisplayName("이용 제한 중인 회원은 FCM 푸시 발송 대상에서 제외하고 정상·만료 회원에게만 푸시를 보낸다")
+  void excludesRestrictedUserFromPush() {
+    User normal = newUser();
+    User restricted = newUser();
+    User expired = newUser();
+    userRestrictionRepository.save(
+        UserRestriction.builder()
+            .userId(restricted.getId())
+            .reason("이용 제한")
+            .restrictedUntil(LocalDateTime.of(2099, 12, 31, 23, 59, 59))
+            .build());
+    userRestrictionRepository.save(
+        UserRestriction.builder()
+            .userId(expired.getId())
+            .reason("만료 제한")
+            .restrictedUntil(LocalDateTime.of(2020, 1, 1, 0, 0))
+            .build());
+    final DeviceToken normalDevice = deviceOf(normal);
+    deviceOf(restricted);
+    final DeviceToken expiredDevice = deviceOf(expired);
+
+    notificationDispatcher.dispatch(
+        command(NotificationType.NOTICE_POSTED, normal, restricted, expired));
+
+    assertThat(notificationsOf(restricted)).hasSize(1);
+    assertThat(sentPushes())
+        .extracting(PushMessage::token)
+        .containsExactlyInAnyOrder(normalDevice.getToken(), expiredDevice.getToken());
   }
 }

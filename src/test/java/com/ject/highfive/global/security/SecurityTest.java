@@ -265,8 +265,11 @@ class SecurityTest {
   @Test
   @DisplayName("토큰 재발급은 만료된 액세스 토큰을 함께 보내도 부를 수 있고 새 토큰 두 개를 돌려준다")
   void refreshIsPublic() throws Exception {
-    String refreshToken = jwtTokenProvider.createRefreshToken(7L);
-    given(refreshTokenRepository.rotate(eq(7L), anyString(), eq(refreshToken), anyString(), any()))
+    Long userId = newUserId();
+    String refreshToken = jwtTokenProvider.createRefreshToken(userId);
+    given(
+            refreshTokenRepository.rotate(
+                eq(userId), anyString(), eq(refreshToken), anyString(), any()))
         .willReturn(RotateResult.ROTATED);
 
     mockMvc
@@ -284,13 +287,15 @@ class SecurityTest {
   @Test
   @DisplayName("재발급할 수 없는 리프레시 토큰은 401 AUTH_004, 다른 기기에서 로그인했으면 401 AUTH_008")
   void invalidRefreshTokenIsAuth004OrAuth008() throws Exception {
+    Long userId = newUserId();
     given(refreshTokenRepository.rotate(any(), any(), any(), any(), any()))
         .willReturn(RotateResult.STALE_TOKEN);
     expectError(
         mockMvc.perform(
             post("/api/v1/auth/refresh")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"refreshToken\":\"" + jwtTokenProvider.createRefreshToken(7L) + "\"}")),
+                .content(
+                    "{\"refreshToken\":\"" + jwtTokenProvider.createRefreshToken(userId) + "\"}")),
         "AUTH_004");
 
     given(refreshTokenRepository.rotate(any(), any(), any(), any(), any()))
@@ -299,7 +304,8 @@ class SecurityTest {
         mockMvc.perform(
             post("/api/v1/auth/refresh")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"refreshToken\":\"" + jwtTokenProvider.createRefreshToken(7L) + "\"}")),
+                .content(
+                    "{\"refreshToken\":\"" + jwtTokenProvider.createRefreshToken(userId) + "\"}")),
         "AUTH_008");
   }
 

@@ -37,7 +37,9 @@ public class AuthController {
           "앱 SDK로 받은 소셜 ID 토큰을 검증하고 서비스 토큰을 발급한다. 처음이면 가입(PENDING)까지 처리한다.\n\n"
               + "애플 로그인은 선택 필드 authorizationCode를 함께 보내면 "
               + "서버가 refresh token으로 교환·암호화해 저장하고 탈퇴 시 폐기한다.\n\n"
-              + "에러: AUTH_006(소셜 토큰 검증 실패), AUTH_007(지원하지 않는 provider), COMMON_004\n\n"
+              + "에러: AUTH_006(소셜 토큰 검증 실패), AUTH_007(지원하지 않는 provider), "
+              + "AUTH_010(이용 제한 계정 — data에 reason·restrictedUntil·contactEmail 포함), "
+              + "COMMON_004\n\n"
               + "nextStep은 필수 약관 미동의면 TERMS, 닉네임이 없으면 PROFILE, "
               + "살아 있는 밴드에 지금 속해(ACTIVE) 있지 않으면 BAND_START, 그 외는 HOME")
   @SecurityRequirements
@@ -58,7 +60,8 @@ public class AuthController {
       description =
           "리프레시 토큰으로 액세스·리프레시 토큰을 둘 다 새로 발급한다. 앱은 AUTH_002를 받았을 때만 호출한다.\n\n"
               + "에러: AUTH_008(다른 기기에서 로그인되어 로그아웃됨 → \"다른 기기 로그인\" 안내 후 로그인 화면), "
-              + "AUTH_004(리프레시 토큰 만료·잘못됨·로그아웃됨·이미 쓴 토큰 → 로그인 화면), COMMON_004")
+              + "AUTH_010(이용 제한 계정 — data에 reason·restrictedUntil·contactEmail 포함), "
+              + "AUTH_004(리프레시 토큰 만료·잘못됨·로그아웃됨·이미 쓴 토큰·탈퇴 회원 → 로그인 화면), COMMON_004")
   @SecurityRequirements
   @PostMapping("/refresh")
   public ApiResponse<TokenResponse> refresh(@RequestBody @Valid TokenRefreshRequest request) {
@@ -69,6 +72,7 @@ public class AuthController {
       summary = "로그아웃",
       description =
           "서버에 저장된 리프레시 토큰과 이 계정의 푸시 기기 토큰을 삭제한다. "
+              + "이용 제한 회원의 안내 화면 로그아웃 버튼을 위해 제한 중에도 유효한 토큰이면 허용한다. "
               + "앱은 응답과 상관없이 저장된 토큰을 지운다.\n\n"
               + "에러: AUTH_001, AUTH_002, AUTH_003")
   @PostMapping("/logout")

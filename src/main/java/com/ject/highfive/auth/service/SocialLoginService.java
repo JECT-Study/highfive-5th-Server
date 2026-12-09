@@ -6,6 +6,9 @@ import com.ject.highfive.auth.dto.LoginResponse;
 import com.ject.highfive.auth.dto.TokenResponse;
 import com.ject.highfive.auth.oidc.OidcTokenVerifier;
 import com.ject.highfive.auth.oidc.SocialUserInfo;
+import com.ject.highfive.global.exception.UserRestrictedException;
+import com.ject.highfive.global.security.LoginCheckResult;
+import com.ject.highfive.global.security.LoginUserChecker;
 import com.ject.highfive.user.entity.SocialProvider;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserSocialAccount;
@@ -17,8 +20,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
-// 소셜 로그인: ID 토큰 검증 → (애플 인가 코드 교환) → 회원 조회(없으면 가입) → 서비스 토큰 발급 → 다음 화면 안내.
-// 신규 가입과 기존 회원 로그인을 같은 흐름으로 처리한다
+// 소셜 로그인: ID 토큰 검증 → 기존 회원 조회·이용 제한 확인 → (애플 인가 코드 교환) → 가입·토큰 갱신 →
+// 서비스 토큰 발급 → 다음 화면 안내. 신규 가입과 기존 회원 로그인을 같은 흐름으로 처리한다
 @Service
 @RequiredArgsConstructor
 public class SocialLoginService {
@@ -30,8 +33,9 @@ public class SocialLoginService {
   private final NextStepResolver nextStepResolver;
   private final AppleTokenClient appleTokenClient;
   private final AppleTokenEncryptor appleTokenEncryptor;
+  private final LoginUserChecker loginUserChecker;
 
-  // 지원하지 않는 provider는 AUTH_007, ID 토큰 검증 실패는 AUTH_006
+  // 지원하지 않는 provider는 AUTH_007, ID 토큰 검증 실패는 AUTH_006, 이용 제한 계정은 AUTH_010
   public LoginResponse login(String providerPath, String idToken) {
     return login(providerPath, idToken, null);
   }
@@ -39,10 +43,19 @@ public class SocialLoginService {
   public LoginResponse login(String providerPath, String idToken, String authorizationCode) {
     SocialProvider provider = SocialProvider.fromPath(providerPath);
     SocialUserInfo socialUser = oidcTokenVerifier.verify(provider, idToken);
+    Optional<User> existing = findUser(provider, socialUser);
+    if (existing.isPresent()) {
+      LoginCheckResult loginCheck = loginUserChecker.check(existing.get().getId());
+      if (loginCheck.isRestricted()) {
+        // 이용 제한 회원은 애플 /auth/token 교환과 새 토큰 발급을 건너뛰고 기존 리프레시 토큰도 지운다
+        authService.revokeRefreshToken(existing.get().getId());
+        throw new UserRestrictedException(loginCheck.restrictionInfo());
+      }
+    }
     // 외부 HTTP 호출(애플 /auth/token)은 DB 트랜잭션 밖에서 수행한다
     String encryptedAppleRefreshToken =
         exchangeAndEncryptAppleRefreshToken(provider, authorizationCode);
-    User user = resolveUser(provider, socialUser, encryptedAppleRefreshToken);
+    User user = resolveUser(existing, provider, socialUser, encryptedAppleRefreshToken);
     TokenResponse tokens = authService.issueTokens(user.getId());
     return new LoginResponse(
         tokens.accessToken(),
@@ -65,8 +78,10 @@ public class SocialLoginService {
   }
 
   private User resolveUser(
-      SocialProvider provider, SocialUserInfo socialUser, String encryptedAppleRefreshToken) {
-    Optional<User> existing = findUser(provider, socialUser);
+      Optional<User> existing,
+      SocialProvider provider,
+      SocialUserInfo socialUser,
+      String encryptedAppleRefreshToken) {
     if (existing.isPresent()) {
       if (encryptedAppleRefreshToken != null) {
         socialSignUpService.updateAppleRefreshToken(

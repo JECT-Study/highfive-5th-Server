@@ -1,5 +1,6 @@
 package com.ject.highfive.support;
 
+import com.ject.highfive.global.security.LoginCheckResult;
 import com.ject.highfive.global.security.LoginUserChecker;
 import com.ject.highfive.global.security.SecurityConfig;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -13,6 +14,6 @@ public class WebMvcSecurityConfig {
 
   @Bean
   LoginUserChecker loginUserChecker() {
-    return userId -> true;
+    return userId -> LoginCheckResult.allowed();
   }
 }

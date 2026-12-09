@@ -7,6 +7,7 @@ import com.ject.highfive.auth.dto.TokenResponse;
 import com.ject.highfive.auth.repository.RefreshTokenRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.global.security.LoginCheckResult;
 import com.ject.highfive.global.security.jwt.JwtProperties;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.support.RedisContainerConfig;
@@ -54,7 +55,8 @@ class AuthServiceRedisTest {
             new JwtTokenProvider(PROPERTIES, Clock.systemUTC()),
             PROPERTIES,
             refreshTokenRepository,
-            event -> {});
+            event -> {},
+            userId -> LoginCheckResult.allowed());
   }
 
   private void assertRejected(String refreshToken, AuthErrorCode expected) {
