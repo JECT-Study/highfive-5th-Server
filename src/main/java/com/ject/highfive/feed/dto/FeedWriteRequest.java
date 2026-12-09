@@ -5,6 +5,8 @@ import com.ject.highfive.feed.entity.FeedAttachment;
 import com.ject.highfive.feed.entity.FeedLink;
 import com.ject.highfive.feed.entity.FeedPost;
 import com.ject.highfive.feed.entity.FeedVisibility;
+import com.ject.highfive.upload.dto.UploadPurpose;
+import com.ject.highfive.upload.validation.UploadedFileKey;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -33,13 +35,20 @@ public record FeedWriteRequest(
         @NotBlank(message = "본문은 필수입니다.")
         @Size(max = FeedLimits.BODY_MAX, message = "본문은 2000자 이하여야 합니다.")
         String body,
-    @Schema(description = "사진 fileKey. 첫 번째가 목록 썸네일", nullable = true)
+    @Schema(
+            description = "사진 fileKey (업로드 URL 발급 API, 용도 FEED_IMAGE의 fileKey). 첫 번째가 목록 썸네일",
+            nullable = true)
         @Size(max = FeedLimits.IMAGE_MAX, message = "사진은 10장까지 올릴 수 있습니다.")
         List<
                 @NotBlank(message = "사진 fileKey는 필수입니다.")
-                @Size(max = FeedLimits.FILE_KEY_MAX, message = "fileKey는 500자 이하여야 합니다.") String>
+                @Size(max = FeedLimits.FILE_KEY_MAX, message = "fileKey는 500자 이하여야 합니다.")
+                @UploadedFileKey(
+                    value = UploadPurpose.FEED_IMAGE,
+                    message = "피드 사진 업로드(FEED_IMAGE)로 올린 파일만 쓸 수 있습니다.")
+                String>
             imageFileKeys,
-    @Schema(description = "첨부 파일", nullable = true)
+    @Schema(description = "첨부 파일 (최대 5개)", nullable = true)
+        @Size(max = FeedLimits.FILE_MAX, message = "첨부 파일은 5개까지 올릴 수 있습니다.")
         List<@Valid @NotNull(message = "첨부 파일이 비어 있습니다.") Attachment> attachments,
     @Schema(description = "첨부 링크", nullable = true)
         @Size(max = FeedLimits.LINK_MAX, message = "링크는 5개까지 넣을 수 있습니다.")
@@ -58,9 +67,14 @@ public record FeedWriteRequest(
   }
 
   public record Attachment(
-      @Schema(description = "업로드한 파일의 키", example = "feed/setlist.pdf")
+      @Schema(
+              description = "업로드 URL 발급 API(용도 FEED_FILE)가 준 fileKey",
+              example = "dev/feeds/files/12/3f2a9c1e-7b4d-4e8a-9f0b-1c2d3e4f5a6b.pdf")
           @NotBlank(message = "fileKey는 필수입니다.")
           @Size(max = FeedLimits.FILE_KEY_MAX, message = "fileKey는 500자 이하여야 합니다.")
+          @UploadedFileKey(
+              value = UploadPurpose.FEED_FILE,
+              message = "피드 첨부 업로드(FEED_FILE)로 올린 파일만 쓸 수 있습니다.")
           String fileKey,
       @Schema(description = "화면에 보이는 파일 이름", example = "셋리스트.pdf")
           @NotBlank(message = "파일 이름은 필수입니다.")

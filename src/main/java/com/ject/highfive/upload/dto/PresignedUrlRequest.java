@@ -1,29 +1,25 @@
 package com.ject.highfive.upload.dto;
 
+import com.ject.highfive.upload.validation.AllowedUploadFile;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 
-// 사진은 1장당 10MB 이하, 이미지면 형식 제한 없음 (12/1 PM 확정)
+// 형식·크기는 용도마다 달라 @AllowedUploadFile이 contentType·fileSize 필드 오류로 알려 준다.
+// 사진 용도: 이미지 10MB 이하 / FEED_FILE: PDF·문서·이미지·음원 20MB 이하
+@AllowedUploadFile
 public record PresignedUrlRequest(
     @Schema(description = "업로드 용도", example = "USER_PROFILE") @NotNull(message = "업로드 용도는 필수입니다.")
         UploadPurpose purpose,
     @Schema(
-            description = "파일 형식 (image/로 시작). 업로드(PUT) 때 Content-Type을 대소문자까지 이 값과 똑같이 보낸다",
+            description =
+                "파일 형식. 사진 용도는 image/*, FEED_FILE은 PDF·문서(doc·xls·ppt·hwp·txt)·이미지·음원"
+                    + "(mp3·m4a·aac·wav). 업로드(PUT) 때 Content-Type을 대소문자까지 이 값과 똑같이 보낸다",
             example = "image/jpeg")
         @NotBlank(message = "파일 형식은 필수입니다.")
-        @Pattern(regexp = CONTENT_TYPE_REGEX, message = "이미지 파일만 올릴 수 있습니다.")
         String contentType,
-    @Schema(description = "파일 크기 (바이트, 10MB 이하)", example = "1048576")
+    @Schema(description = "파일 크기 (바이트). 사진 10MB, FEED_FILE 20MB 이하", example = "1048576")
         @NotNull(message = "파일 크기는 필수입니다.")
         @Positive(message = "파일 크기는 1바이트 이상이어야 합니다.")
-        @Max(value = MAX_FILE_SIZE, message = "사진은 10MB 이하여야 합니다.")
-        Long fileSize) {
-
-  public static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
-  // 빈 값은 @NotBlank가 알려 주므로 여기서는 통과시켜 오류가 겹치지 않게 한다
-  static final String CONTENT_TYPE_REGEX = "^(\\s*|image/[a-zA-Z0-9.+-]+)$";
-}
+        Long fileSize) {}
