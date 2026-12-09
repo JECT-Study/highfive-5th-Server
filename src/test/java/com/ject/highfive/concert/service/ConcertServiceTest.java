@@ -51,6 +51,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -71,6 +72,7 @@ class ConcertServiceTest {
   @Mock RecruitPostRepository recruitPostRepository;
   @Mock BandRepository bandRepository;
   @Mock ConcertPermissionChecker concertPermissionChecker;
+  @Mock ApplicationEventPublisher eventPublisher;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks ConcertService service;
 
@@ -863,5 +865,65 @@ class ConcertServiceTest {
         .extracting("errorCode")
         .isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND);
     verifyNoInteractions(concertPermissionChecker, concertTeamRepository);
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 준비 중인 공연을 삭제하면 deletedAt이 찍힌다")
+  void deleteMarksDeletedAt() {
+    Concert concert = ConcertFixture.concert(BAND_ID);
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(concert));
+
+    service.delete(CONCERT_ID, USER_ID);
+
+    verify(concertPermissionChecker).checkLeader(USER_ID, BAND_ID);
+    assertThat(concert.getDeletedAt()).isNotNull();
+    verify(eventPublisher)
+        .publishEvent(new ConcertDeletedEvent(CONCERT_ID, concert.getTitle(), USER_ID));
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 아니면 403이고 삭제되지 않는다")
+  void deleteRejectsNonHostLeader() {
+    Concert concert = ConcertFixture.concert(BAND_ID);
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(concert));
+    willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
+        .given(concertPermissionChecker)
+        .checkLeader(USER_ID, BAND_ID);
+
+    assertThatThrownBy(() -> service.delete(CONCERT_ID, USER_ID))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
+    assertThat(concert.getDeletedAt()).isNull();
+    verifyNoInteractions(eventPublisher);
+  }
+
+  @Test
+  @DisplayName("티켓 판매가 시작된 공연은 409 CONCERT_009이고 삭제되지 않는다")
+  void deleteRejectsSellingConcert() {
+    Concert concert = ConcertFixture.concert(BAND_ID);
+    concert.startSelling();
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(concert));
+
+    assertThatThrownBy(() -> service.delete(CONCERT_ID, USER_ID))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ConcertErrorCode.SELLING_CONCERT_NOT_DELETABLE);
+    assertThat(concert.getDeletedAt()).isNull();
+  }
+
+  @Test
+  @DisplayName("없거나 이미 삭제된 공연이면 404 CONCERT_001이다")
+  void deleteRejectsMissingConcert() {
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID)).willReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.delete(CONCERT_ID, USER_ID))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ConcertErrorCode.CONCERT_NOT_FOUND);
+    verifyNoInteractions(concertPermissionChecker);
   }
 }

@@ -215,6 +215,11 @@ public class Concert extends BaseTimeEntity {
     this.status = ConcertStatus.SELLING;
   }
 
+  // 딸린 공고·피드·일정·라인업은 지우지 않는다. 조회가 삭제된 공연을 빼므로 함께 사라져 보인다 (D6, D15)
+  public void delete(LocalDateTime now) {
+    this.deletedAt = now;
+  }
+
   // 공연 날짜가 지나면(다음 날 0시부터) 끝난 공연으로 본다. 날짜가 미정이면 끝나지 않았다.
   // status의 ENDED는 따로 바꾸지 않으므로 날짜로 계산한다
   public boolean hasEnded(LocalDate today) {

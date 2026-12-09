@@ -8,6 +8,7 @@ import com.ject.highfive.concert.dto.ConcertCreateResponse;
 import com.ject.highfive.concert.dto.ConcertUpdateRequest;
 import com.ject.highfive.concert.dto.LineupReorderRequest;
 import com.ject.highfive.concert.entity.Concert;
+import com.ject.highfive.concert.entity.ConcertStatus;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
@@ -18,6 +19,7 @@ import com.ject.highfive.global.exception.CommonErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.List;
@@ -27,6 +29,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +51,7 @@ public class ConcertService {
   private final BandRepository bandRepository;
   private final ConcertPermissionChecker concertPermissionChecker;
   private final Clock clock;
+  private final ApplicationEventPublisher eventPublisher;
 
   public ConcertCreateResponse create(Long userId, ConcertCreateRequest request) {
     validatePerformTime(request.startTime(), request.endTime());
@@ -136,6 +140,21 @@ public class ConcertService {
         .findByConcertIdAndBandIdAndStatus(concertId, bandId, ConcertTeamStatus.JOINED)
         .orElseThrow(() -> new BusinessException(ConcertErrorCode.TEAM_NOT_PARTICIPATING))
         .kick();
+  }
+
+  public void delete(Long concertId, Long userId) {
+    // 공연 행 락은 티켓 신청 페이지 생성(판매 시작)·공연 수정과 차례로 처리하려는 것이다 (의사결정 D12)
+    Concert concert =
+        concertRepository
+            .findByIdAndDeletedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    concertPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    // 공연 status만 본다. 삭제 가능 구간(Figma 5단계)이 확정되면 여기를 고친다
+    if (concert.getStatus() != ConcertStatus.PREPARING) {
+      throw new BusinessException(ConcertErrorCode.SELLING_CONCERT_NOT_DELETABLE);
+    }
+    concert.delete(LocalDateTime.now(clock));
+    eventPublisher.publishEvent(new ConcertDeletedEvent(concertId, concert.getTitle(), userId));
   }
 
   // 둘 다 있거나 둘 다 미정. 종료가 시작보다 이른지는 보지 않는다 (자정을 넘기는 공연)

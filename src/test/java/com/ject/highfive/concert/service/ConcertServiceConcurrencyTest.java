@@ -289,6 +289,62 @@ class ConcertServiceConcurrencyTest {
         .isEqualTo(ConcertTeamStatus.KICKED);
   }
 
+  @Test
+  @DisplayName("판매를 시작하는 중에 삭제하면 삭제는 기다렸다가 CONCERT_009를 받고 공연은 남는다")
+  void concurrentDeleteWaitsForSellingThenRejected() throws Exception {
+    user = userRepository.saveAndFlush(User.signUp());
+    band = bandRepository.saveAndFlush(BandFixture.band());
+    member = bandMemberRepository.saveAndFlush(BandMember.leader(band, user, LocalDateTime.now()));
+    Concert saved = concertRepository.saveAndFlush(ConcertFixture.concert(band.getId()));
+    concertTeamRepository.saveAndFlush(
+        ConcertTeam.builder().concert(saved).bandId(band.getId()).lineupOrder(1).build());
+    final Long userId = user.getId();
+    Long concertId = saved.getId();
+    CountDownLatch firstLocked = new CountDownLatch(1);
+    CountDownLatch releaseFirst = new CountDownLatch(1);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    try {
+      // A: 공연 행을 잠그고 판매를 시작한 뒤(티켓 신청 페이지 생성), 커밋하지 않고 멈춰 있는다
+      final Future<?> first =
+          executor.submit(
+              () ->
+                  transactionTemplate.executeWithoutResult(
+                      status -> {
+                        concertRepository
+                            .findByIdAndDeletedAtIsNull(concertId)
+                            .orElseThrow()
+                            .startSelling();
+                        firstLocked.countDown();
+                        awaitQuietly(releaseFirst);
+                      }));
+      assertThat(firstLocked.await(10, TimeUnit.SECONDS)).isTrue();
+
+      // B: 같은 공연을 삭제하려는 요청
+      Future<?> second = executor.submit(() -> concertService.delete(concertId, userId));
+
+      // 락이 없으면 B는 A를 기다리지 않고 PREPARING으로 보고 삭제해 버린다
+      Thread.sleep(500);
+      assertThat(second.isDone()).as("B는 A의 행 잠금을 기다려야 한다").isFalse();
+
+      releaseFirst.countDown();
+      first.get(10, TimeUnit.SECONDS);
+      assertThatThrownBy(() -> second.get(10, TimeUnit.SECONDS))
+          .isInstanceOf(ExecutionException.class)
+          .cause()
+          .isInstanceOf(BusinessException.class)
+          .extracting("errorCode")
+          .isEqualTo(ConcertErrorCode.SELLING_CONCERT_NOT_DELETABLE);
+    } finally {
+      releaseFirst.countDown();
+      executor.shutdownNow();
+    }
+
+    assertThat(concertRepository.findById(concertId))
+        .get()
+        .extracting(Concert::getDeletedAt)
+        .isNull();
+  }
+
   private static void awaitQuietly(CountDownLatch latch) {
     try {
       latch.await(10, TimeUnit.SECONDS);
