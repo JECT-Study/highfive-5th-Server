@@ -3,6 +3,7 @@ package com.ject.highfive.notification.listener;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.service.BandLeaderDelegatedEvent;
 import com.ject.highfive.booking.service.BookingCanceledEvent;
+import com.ject.highfive.concert.service.ConcertDeletedEvent;
 import com.ject.highfive.feed.service.FeedCommentCreatedEvent;
 import com.ject.highfive.feed.service.FeedNoticePostedEvent;
 import com.ject.highfive.notification.config.NotificationAsyncConfig;
@@ -89,6 +90,12 @@ public class NotificationEventListener {
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void onBookingCanceled(BookingCanceledEvent event) {
     send(event, () -> commandFactory.bookingCanceled(event));
+  }
+
+  @Async(NotificationAsyncConfig.EXECUTOR)
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onConcertDeleted(ConcertDeletedEvent event) {
+    send(event, () -> commandFactory.concertDeleted(event));
   }
 
   // 이벤트 값은 id·상태·공개 범위·글 제목뿐이라 로그에 남겨도 된다(관객 이름·전화번호 없음)

@@ -704,4 +704,41 @@ class ConcertControllerTest {
 
     verifyNoInteractions(concertService);
   }
+
+  private ResultActions deleteConcert(String concertId) throws Exception {
+    return mockMvc.perform(
+        delete(URL + "/" + concertId).header(HttpHeaders.AUTHORIZATION, bearer()));
+  }
+
+  @Test
+  @DisplayName("공연 삭제는 200과 빈 data를 주고 서비스를 부른다")
+  void deleteReturns200() throws Exception {
+    deleteConcert("12")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("COMMON_000"));
+
+    verify(concertService).delete(12L, 7L);
+  }
+
+  @Test
+  @DisplayName("티켓 판매가 시작된 공연은 409 CONCERT_009이다")
+  void deleteSellingConflict() throws Exception {
+    willThrow(new BusinessException(ConcertErrorCode.SELLING_CONCERT_NOT_DELETABLE))
+        .given(concertService)
+        .delete(12L, 7L);
+
+    deleteConcert("12")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CONCERT_009"));
+  }
+
+  @Test
+  @DisplayName("공연 삭제에서 숫자가 아닌 ID는 400 COMMON_004이고 서비스를 부르지 않는다")
+  void deleteRejectsNonNumericId() throws Exception {
+    deleteConcert("abc")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+
+    verifyNoInteractions(concertService);
+  }
 }

@@ -18,7 +18,7 @@ public enum ConcertErrorCode implements ErrorCode {
   SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND, "CONCERT_006", "일정을 찾을 수 없습니다."),
   TEAM_NOT_PARTICIPATING(HttpStatus.NOT_FOUND, "CONCERT_007", "이 공연에 참여 중인 밴드가 아닙니다."),
   HOST_TEAM_NOT_REMOVABLE(HttpStatus.CONFLICT, "CONCERT_008", "주최 팀은 뺄 수 없습니다."),
-  // CONCERT_009(티켓 판매가 시작된 공연은 삭제할 수 없음)는 공연 삭제 API용으로 비워 둔다
+  SELLING_CONCERT_NOT_DELETABLE(HttpStatus.CONFLICT, "CONCERT_009", "티켓 판매가 시작된 공연은 삭제할 수 없습니다."),
   PERFORM_TIME_INCOMPLETE(HttpStatus.BAD_REQUEST, "CONCERT_010", "공연 시작 시간과 종료 시간은 함께 입력해야 합니다."),
   PERFORM_DATE_BEFORE_RECRUIT_DEADLINE(
       HttpStatus.BAD_REQUEST, "CONCERT_011", "공연 날짜는 모집 공고 마감일보다 빠를 수 없습니다."),

@@ -125,6 +125,23 @@ public class ConcertController {
   }
 
   @Operation(
+      summary = "합동공연 삭제",
+      description =
+          "주최 대표자가 공연을 삭제한다. 공연에만 삭제 시각을 기록하고 딸린 모집 공고·피드·일정·라인업은 "
+              + "지우지 않으며, 공연이 삭제되면 조회에서 빠진다. 티켓 판매가 시작된 공연(status가 "
+              + "PREPARING이 아님)은 삭제할 수 없다.\n\n"
+              + "에러: COMMON_004(숫자가 아닌 공연 ID), CONCERT_001(공연 없음), AUTH_005(주최 대표자가 아님), "
+              + "CONCERT_009(티켓 판매가 시작된 공연)\n\n"
+              + "삭제하면 참여 팀 멤버 전원에게(삭제한 사람 제외) 삭제 알림이 간다.")
+  @DeleteMapping("/{concertId}")
+  public ApiResponse<Map<String, Object>> delete(
+      @Parameter(description = "공연 ID") @PathVariable Long concertId,
+      @AuthenticationPrincipal Long userId) {
+    concertService.delete(concertId, userId);
+    return ApiResponse.success();
+  }
+
+  @Operation(
       summary = "참여 밴드 빼기",
       description =
           "주최 대표자가 참여 팀을 합동공연에서 뺀다. 기록은 지우지 않고 참여 상태만 바꾸므로 합류 팀 수는 "

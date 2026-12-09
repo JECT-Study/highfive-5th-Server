@@ -15,6 +15,7 @@ import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
+import com.ject.highfive.concert.service.ConcertDeletedEvent;
 import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.service.FeedCommentCreatedEvent;
 import com.ject.highfive.feed.service.FeedNoticePostedEvent;
@@ -47,7 +48,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 // 다른 도메인 이벤트가 커밋된 뒤 받는 사람·문구·이동 대상대로 알림 페이지에 쌓이는지 확인한다.
@@ -335,10 +335,27 @@ class NotificationTriggerTest {
   }
 
   @Test
+  @DisplayName("공연 삭제 알림은 삭제된 공연이어도 참여 팀 멤버 전원에게, 삭제한 사람은 빼고 보낸다")
+  void concertDeletedToParticipantsExceptDeleter() {
+    concert.delete(LocalDateTime.of(2026, 1, 2, 0, 0));
+    concertRepository.save(concert);
+
+    publish(new ConcertDeletedEvent(concert.getId(), CONCERT_TITLE, hostLeader.getId()));
+
+    for (User receiver : List.of(hostMember, guestLeader, guestMember)) {
+      Notification notification = notificationsOf(receiver).get(0);
+      assertThat(notification.getType()).isEqualTo(NotificationType.CONCERT_DELETED);
+      assertThat(notification.getTitle()).isEqualTo(CONCERT_TITLE + " 공연이 삭제됐어요");
+      assertThat(notification.getTargetType()).isNull();
+      assertThat(notification.getTargetId()).isNull();
+    }
+    assertThat(notificationsOf(hostLeader)).isEmpty();
+  }
+
+  @Test
   @DisplayName("삭제된 공연의 알림은 보내지 않는다")
   void deletedConcertSendsNothing() {
-    // 공연 삭제 기능은 아직 없어 삭제 시각을 직접 넣는다
-    ReflectionTestUtils.setField(concert, "deletedAt", LocalDateTime.of(2026, 1, 2, 0, 0));
+    concert.delete(LocalDateTime.of(2026, 1, 2, 0, 0));
     concertRepository.save(concert);
 
     publish(
