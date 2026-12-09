@@ -9,6 +9,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -648,6 +649,59 @@ class ConcertControllerTest {
                 .content("{\"bandIds\": [3]}"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("AUTH_001"));
+    verifyNoInteractions(concertService);
+  }
+
+  private ResultActions deleteTeam(String concertId, String bandId) throws Exception {
+    return mockMvc.perform(
+        delete(URL + "/" + concertId + "/teams/" + bandId)
+            .header(HttpHeaders.AUTHORIZATION, bearer()));
+  }
+
+  @Test
+  @DisplayName("참여 밴드 빼기는 200과 빈 data를 주고 서비스를 부른다")
+  void removeTeamReturns200() throws Exception {
+    deleteTeam("12", "5")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("COMMON_000"));
+
+    verify(concertService).removeTeam(12L, 5L, 7L);
+  }
+
+  @Test
+  @DisplayName("주최 팀을 빼려 하면 409 CONCERT_008이다")
+  void removeTeamHostTeamConflict() throws Exception {
+    willThrow(new BusinessException(ConcertErrorCode.HOST_TEAM_NOT_REMOVABLE))
+        .given(concertService)
+        .removeTeam(12L, 3L, 7L);
+
+    deleteTeam("12", "3")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CONCERT_008"));
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 아니면 403 AUTH_005이다")
+  void removeTeamForbidden() throws Exception {
+    willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
+        .given(concertService)
+        .removeTeam(12L, 5L, 7L);
+
+    deleteTeam("12", "5")
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("AUTH_005"));
+  }
+
+  @Test
+  @DisplayName("숫자가 아닌 ID는 400 COMMON_004이고 서비스를 부르지 않는다")
+  void removeTeamRejectsNonNumericId() throws Exception {
+    deleteTeam("abc", "5")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+    deleteTeam("12", "abc")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+
     verifyNoInteractions(concertService);
   }
 }

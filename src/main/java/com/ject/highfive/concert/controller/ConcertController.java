@@ -17,6 +17,7 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -120,6 +121,23 @@ public class ConcertController {
       @AuthenticationPrincipal Long userId,
       @RequestBody @Valid LineupReorderRequest request) {
     concertService.reorderLineup(concertId, userId, request);
+    return ApiResponse.success();
+  }
+
+  @Operation(
+      summary = "참여 밴드 빼기",
+      description =
+          "주최 대표자가 참여 팀을 합동공연에서 뺀다. 기록은 지우지 않고 참여 상태만 바꾸므로 합류 팀 수는 "
+              + "1 줄고, 공연 채팅방 참여 밴드에서도 다음 요청부터 빠진다.\n\n"
+              + "에러: COMMON_004(숫자가 아닌 ID), CONCERT_001(공연 없음), AUTH_005(주최 대표자가 아님), "
+              + "CONCERT_008(주최 팀은 뺄 수 없음), CONCERT_007(이 공연에 참여 중인 밴드가 아님)\n\n"
+              + "**아직 하지 않는 일: 밴드 대표자 알림, 실시간 채팅 구독 차단(JECT-303)**")
+  @DeleteMapping("/{concertId}/teams/{bandId}")
+  public ApiResponse<Map<String, Object>> removeTeam(
+      @Parameter(description = "공연 ID") @PathVariable Long concertId,
+      @Parameter(description = "뺄 밴드 ID") @PathVariable Long bandId,
+      @AuthenticationPrincipal Long userId) {
+    concertService.removeTeam(concertId, bandId, userId);
     return ApiResponse.success();
   }
 }
