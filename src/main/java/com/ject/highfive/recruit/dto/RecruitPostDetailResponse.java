@@ -124,6 +124,7 @@ public record RecruitPostDetailResponse(
     }
   }
 
+  @Schema(name = "RecruitPostDetailResponseBandInfo")
   public record BandInfo(
       Long bandId,
       String name,

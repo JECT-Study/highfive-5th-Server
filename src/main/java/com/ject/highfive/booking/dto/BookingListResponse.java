@@ -29,6 +29,7 @@ public record BookingListResponse(
         bookings.stream().map(booking -> Item.of(booking, bandNames)).toList());
   }
 
+  @Schema(name = "BookingListResponseItem")
   public record Item(
       Long bookingId,
       String name,

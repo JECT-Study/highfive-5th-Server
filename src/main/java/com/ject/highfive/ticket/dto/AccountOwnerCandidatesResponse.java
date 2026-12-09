@@ -14,6 +14,7 @@ public record AccountOwnerCandidatesResponse(
       @Schema(description = "밴드 칩 인원 수. 두 팀에 속한 사람도 양쪽에서 센다") int memberCount,
       @Schema(description = "대표자 먼저, 그다음 합류한 순서") List<Member> members) {}
 
+  @Schema(name = "AccountOwnerCandidatesResponseMember")
   public record Member(
       Long userId,
       @Schema(nullable = true) String nickname,

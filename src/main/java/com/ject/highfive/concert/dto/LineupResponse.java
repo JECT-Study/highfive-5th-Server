@@ -71,6 +71,7 @@ public record LineupResponse(
     }
   }
 
+  @Schema(name = "LineupResponseBandInfo")
   public record BandInfo(
       Long bandId,
       String name,

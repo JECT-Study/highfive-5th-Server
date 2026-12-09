@@ -1,6 +1,7 @@
 package com.ject.highfive.concert.dto;
 
 import com.ject.highfive.concert.music.SpotifyTrack;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 public record SongSearchResponse(List<Song> songs) {
@@ -9,6 +10,7 @@ public record SongSearchResponse(List<Song> songs) {
     return new SongSearchResponse(tracks.stream().map(Song::from).toList());
   }
 
+  @Schema(name = "SongSearchResponseSong")
   public record Song(
       String trackId, String songTitle, String artist, int durationSeconds, String albumImageUrl) {
 
