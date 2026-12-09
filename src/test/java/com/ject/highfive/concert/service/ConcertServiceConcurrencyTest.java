@@ -17,9 +17,12 @@ import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.recruit.entity.RecruitPost;
+import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.MySqlIntegrationTest;
+import com.ject.highfive.support.RecruitPostFixture;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.time.LocalDate;
@@ -46,6 +49,7 @@ class ConcertServiceConcurrencyTest {
   @Autowired ConcertService concertService;
   @Autowired ConcertRepository concertRepository;
   @Autowired ConcertTeamRepository concertTeamRepository;
+  @Autowired RecruitPostRepository recruitPostRepository;
   @Autowired TransactionTemplate transactionTemplate;
 
   @Autowired UserRepository userRepository;
@@ -60,6 +64,7 @@ class ConcertServiceConcurrencyTest {
   // 같은 컨테이너를 쓰는 다른 테스트의 회원·밴드는 남겨 두고 이 테스트가 만든 것만 지운다
   @AfterEach
   void cleanUp() {
+    recruitPostRepository.deleteAll();
     concertTeamRepository.deleteAll();
     concertRepository.deleteAll();
     if (member != null) {
@@ -77,12 +82,16 @@ class ConcertServiceConcurrencyTest {
   }
 
   private ConcertUpdateRequest request(String title, Long version) {
+    return request(title, PERFORM_DATE, version);
+  }
+
+  private ConcertUpdateRequest request(String title, LocalDate performDate, Long version) {
     return new ConcertUpdateRequest(
         title,
         List.of(Genre.ROCK),
         null,
         3,
-        PERFORM_DATE,
+        performDate,
         null,
         null,
         null,
@@ -343,6 +352,73 @@ class ConcertServiceConcurrencyTest {
         .get()
         .extracting(Concert::getDeletedAt)
         .isNull();
+  }
+
+  @Test
+  @DisplayName("공고 수정이 끝나기 전에 보낸 공연 날짜 변경은 기다렸다가 바뀐 마감일과 비교해 CONCERT_011을 받는다")
+  void concertUpdateWaitsForRecruitPostUpdateThenRejected() throws Exception {
+    user = userRepository.saveAndFlush(User.signUp());
+    band = bandRepository.saveAndFlush(BandFixture.band());
+    member = bandMemberRepository.saveAndFlush(BandMember.leader(band, user, LocalDateTime.now()));
+    Concert saved = concertRepository.saveAndFlush(ConcertFixture.concert(band.getId()));
+    concertTeamRepository.saveAndFlush(
+        ConcertTeam.builder().concert(saved).bandId(band.getId()).build());
+    // 마감일 12/1, 공연 12/20
+    RecruitPost post = recruitPostRepository.saveAndFlush(RecruitPostFixture.recruitPost(saved));
+    final Long userId = user.getId();
+    Long concertId = saved.getId();
+    Long postId = post.getId();
+    LocalDate newDeadline = LocalDate.of(2999, 12, 18);
+    CountDownLatch firstLocked = new CountDownLatch(1);
+    CountDownLatch releaseFirst = new CountDownLatch(1);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    try {
+      // A: 공고 수정. 공고 행을 잠그고 마감일을 12/18로 고친 뒤 커밋하지 않고 멈춰 있는다
+      final Future<?> first =
+          executor.submit(
+              () ->
+                  transactionTemplate.executeWithoutResult(
+                      status -> {
+                        RecruitPost locked =
+                            recruitPostRepository.findByIdAndDeletedAtIsNull(postId).orElseThrow();
+                        locked.update(
+                            locked.getWantedCareerLevel(),
+                            locked.getTeamTypes(),
+                            newDeadline,
+                            locked.getDescription());
+                        firstLocked.countDown();
+                        awaitQuietly(releaseFirst);
+                      }));
+      assertThat(firstLocked.await(10, TimeUnit.SECONDS)).isTrue();
+
+      // B: 공연 날짜를 12/12로 당긴다. 옛 마감일(12/1)만 보면 통과하지만 A가 끝난 뒤의 12/18로는 거절돼야 한다
+      Future<?> second =
+          executor.submit(
+              () ->
+                  concertService.update(
+                      concertId, userId, request("제목", LocalDate.of(2999, 12, 12), 0L)));
+
+      // 락이 없으면 B는 A를 기다리지 않고 바로 끝난다
+      Thread.sleep(500);
+      assertThat(second.isDone()).as("B는 A의 공고 행 잠금을 기다려야 한다").isFalse();
+
+      releaseFirst.countDown();
+      first.get(10, TimeUnit.SECONDS);
+      assertThatThrownBy(() -> second.get(10, TimeUnit.SECONDS))
+          .isInstanceOf(ExecutionException.class)
+          .cause()
+          .isInstanceOf(BusinessException.class)
+          .extracting("errorCode")
+          .isEqualTo(ConcertErrorCode.PERFORM_DATE_BEFORE_RECRUIT_DEADLINE);
+    } finally {
+      releaseFirst.countDown();
+      executor.shutdownNow();
+    }
+
+    assertThat(concertRepository.findById(concertId).orElseThrow().getPerformDate())
+        .isEqualTo(PERFORM_DATE);
+    assertThat(recruitPostRepository.findById(postId).orElseThrow().getDeadline())
+        .isEqualTo(newDeadline);
   }
 
   private static void awaitQuietly(CountDownLatch latch) {

@@ -242,7 +242,7 @@ class ConcertServiceTest {
             .deadline(deadline)
             .description("함께할 팀을 찾습니다.")
             .build();
-    given(recruitPostRepository.findByConcertIdAndDeletedAtIsNull(CONCERT_ID))
+    given(recruitPostRepository.findForUpdateByConcertIdAndDeletedAtIsNull(CONCERT_ID))
         .willReturn(Optional.of(post));
     return post;
   }
@@ -590,7 +590,7 @@ class ConcertServiceTest {
 
     service.update(CONCERT_ID, USER_ID, updateRequest(DEADLINE.minusDays(1)));
 
-    verify(recruitPostRepository).findByConcertIdAndDeletedAtIsNull(CONCERT_ID);
+    verify(recruitPostRepository).findForUpdateByConcertIdAndDeletedAtIsNull(CONCERT_ID);
     assertThat(concert.getPerformDate()).isEqualTo(DEADLINE.minusDays(1));
   }
 
