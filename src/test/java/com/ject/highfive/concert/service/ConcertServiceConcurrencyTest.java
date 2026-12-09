@@ -11,6 +11,7 @@ import com.ject.highfive.concert.dto.ConcertUpdateRequest;
 import com.ject.highfive.concert.dto.LineupReorderRequest;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
+import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
@@ -224,6 +225,68 @@ class ConcertServiceConcurrencyTest {
         .filteredOn(team -> team.getBandId().equals(hostBandId))
         .extracting(ConcertTeam::getLineupOrder)
         .containsExactly(1);
+  }
+
+  @Test
+  @DisplayName("같은 팀을 동시에 빼면 뒤 요청은 앞 요청이 끝날 때까지 기다렸다가 CONCERT_007을 받는다")
+  void concurrentRemoveSameTeamWaitsThenNotParticipating() throws Exception {
+    user = userRepository.saveAndFlush(User.signUp());
+    band = bandRepository.saveAndFlush(BandFixture.band());
+    guestBand = bandRepository.saveAndFlush(BandFixture.band());
+    member = bandMemberRepository.saveAndFlush(BandMember.leader(band, user, LocalDateTime.now()));
+    Concert saved = concertRepository.saveAndFlush(ConcertFixture.concert(band.getId()));
+    concertTeamRepository.saveAndFlush(
+        ConcertTeam.builder().concert(saved).bandId(band.getId()).lineupOrder(1).build());
+    concertTeamRepository.saveAndFlush(
+        ConcertTeam.builder().concert(saved).bandId(guestBand.getId()).lineupOrder(2).build());
+    final Long userId = user.getId();
+    final Long guestBandId = guestBand.getId();
+    Long concertId = saved.getId();
+    CountDownLatch firstLocked = new CountDownLatch(1);
+    CountDownLatch releaseFirst = new CountDownLatch(1);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    try {
+      // A: 공연 행을 잠그고 게스트 팀을 뺀 뒤, 커밋하지 않고 멈춰 있는다
+      final Future<?> first =
+          executor.submit(
+              () ->
+                  transactionTemplate.executeWithoutResult(
+                      status -> {
+                        concertRepository.findByIdAndDeletedAtIsNull(concertId).orElseThrow();
+                        concertTeamRepository
+                            .findByConcertIdAndBandId(concertId, guestBandId)
+                            .orElseThrow()
+                            .kick();
+                        firstLocked.countDown();
+                        awaitQuietly(releaseFirst);
+                      }));
+      assertThat(firstLocked.await(10, TimeUnit.SECONDS)).isTrue();
+
+      // B: 같은 팀을 빼려는 요청
+      Future<?> second =
+          executor.submit(() -> concertService.removeTeam(concertId, guestBandId, userId));
+
+      // 락이 없으면 B는 A를 기다리지 않고 바로 끝난다
+      Thread.sleep(500);
+      assertThat(second.isDone()).as("B는 A의 행 잠금을 기다려야 한다").isFalse();
+
+      releaseFirst.countDown();
+      first.get(10, TimeUnit.SECONDS);
+      assertThatThrownBy(() -> second.get(10, TimeUnit.SECONDS))
+          .isInstanceOf(ExecutionException.class)
+          .cause()
+          .isInstanceOf(BusinessException.class)
+          .extracting("errorCode")
+          .isEqualTo(ConcertErrorCode.TEAM_NOT_PARTICIPATING);
+    } finally {
+      releaseFirst.countDown();
+      executor.shutdownNow();
+    }
+
+    assertThat(concertTeamRepository.findByConcertIdAndBandId(concertId, guestBandId))
+        .get()
+        .extracting(ConcertTeam::getStatus)
+        .isEqualTo(ConcertTeamStatus.KICKED);
   }
 
   private static void awaitQuietly(CountDownLatch latch) {
