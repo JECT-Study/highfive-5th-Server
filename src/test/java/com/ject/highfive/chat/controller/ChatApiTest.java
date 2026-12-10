@@ -242,24 +242,22 @@ class ChatApiTest {
   }
 
   @Test
-  @DisplayName("대표자가 아닌 팀원은 방과 메시지를 볼 수 있지만 메시지를 보낼 수 없다")
-  void memberCanReadButNotWrite() throws Exception {
+  @DisplayName("문의방은 대표자끼리의 1대1이라 팀원은 메시지함에도 없고, 방·메시지를 볼 수도 보낼 수도 없다 (#19)")
+  void memberCannotSeeInquiryRoom() throws Exception {
     Long roomId = newRoomId();
 
+    listRooms(inquirerMember).andExpect(jsonPath("$.data.totalElements").value(0));
+    listRooms(inquirerMember, "SENT").andExpect(jsonPath("$.data.totalElements").value(0));
     mockMvc
         .perform(
             get("/api/v1/chat-rooms/{roomId}", roomId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(inquirerMember)))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.myBandIds[0]").value(inquirerBand))
-        .andExpect(jsonPath("$.data.canWrite").value(false))
-        .andExpect(jsonPath("$.data.canAnswer").value(false));
+        .andExpect(status().isForbidden());
     mockMvc
         .perform(
             get("/api/v1/chat-rooms/{roomId}/messages", roomId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(inquirerMember)))
-        .andExpect(status().isOk());
-
+        .andExpect(status().isForbidden());
     send(inquirerMember, roomId, "팀원입니다").andExpect(status().isForbidden());
   }
 
@@ -530,15 +528,17 @@ class ChatApiTest {
   }
 
   @Test
-  @DisplayName("읽음은 사람마다 따로다. 대표자가 읽어도 팀원의 안 읽은 수는 그대로다")
+  @DisplayName("읽음은 사람마다 따로다. 공연 채팅방에서 대표자가 읽어도 팀원의 안 읽은 수는 그대로다")
   void readIsPerUser() throws Exception {
-    Long roomId = newRoomId();
+    Long roomId = newConcertRoomId(FAR_FUTURE);
     Long hostMessage = sentMessageId(hostUser, roomId, "안녕하세요");
 
     read(inquirerUser, roomId, hostMessage).andExpect(status().isOk());
 
-    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].unreadCount").value(0));
-    listRooms(inquirerMember).andExpect(jsonPath("$.data.content[0].unreadCount").value(1));
+    listRooms(inquirerUser, "CONCERT")
+        .andExpect(jsonPath("$.data.content[0].unreadCount").value(0));
+    listRooms(inquirerMember, "CONCERT")
+        .andExpect(jsonPath("$.data.content[0].unreadCount").value(1));
   }
 
   @Test
@@ -635,13 +635,12 @@ class ChatApiTest {
   }
 
   @Test
-  @DisplayName("나가기는 사람마다 따로다. 대표자가 나가도 팀원과 상대에게는 그대로 보이고, 방도 열 수 있다")
+  @DisplayName("나가기는 사람마다 따로다. 대표자가 나가도 상대에게는 그대로 보이고, 방도 열 수 있다")
   void leaveIsPerUser() throws Exception {
     Long roomId = newRoomId();
 
     leave(inquirerUser, roomId).andExpect(status().isOk());
 
-    listRooms(inquirerMember).andExpect(jsonPath("$.data.totalElements").value(1));
     listRooms(hostUser).andExpect(jsonPath("$.data.totalElements").value(1));
     mockMvc
         .perform(
@@ -878,6 +877,10 @@ class ChatApiTest {
         .andExpect(jsonPath("$.data.content[0].chatRoomId").value(inquiry.roomId()));
     // 문의 밴드의 팀원도 공연 채팅방을 본다 (보기만 가능)
     listRooms(inquirerMember, "CONCERT").andExpect(jsonPath("$.data.totalElements").value(1));
+
+    // 전체 탭에도 공연 채팅방만 있다. 문의방은 대표자끼리라 팀원에게 보이지 않는다
+    listRooms(inquirerMember, "ALL").andExpect(jsonPath("$.data.totalElements").value(1));
+
     // 참여 팀이 아닌 밴드에는 보이지 않는다
     listRooms(outsiderUser, "CONCERT").andExpect(jsonPath("$.data.totalElements").value(0));
   }
@@ -975,9 +978,10 @@ class ChatApiTest {
   }
 
   @Test
-  @DisplayName("대표자를 위임하면 그 밴드의 문의방에 대표자 변경 안내가 남고, 입력 권한이 새 대표자로 넘어간다")
+  @DisplayName("대표자를 위임하면 문의방에 안내가 남고 방이 새 대표자에게 넘어간다. 이전 대표자는 더 볼 수 없다 (#20)")
   void leaderDelegatedInInquiryRoom() throws Exception {
     Long roomId = newRoomId();
+    sentMessageId(hostUser, roomId, "위임 전 메시지");
 
     delegateLeader(inquirerUser, inquirerBand, inquirerMember).andExpect(status().isOk());
 
@@ -991,15 +995,26 @@ class ChatApiTest {
         .andExpect(jsonPath("$.data.messages[0].subjectBandId").value(inquirerBand))
         .andExpect(jsonPath("$.data.messages[0].senderUserId").doesNotExist());
 
-    // 새 대표자는 보낼 수 있고, 기존 대표자는 보기만 된다
+    // 새 대표자는 메시지함에서 방을 보고, 위임 전 대화까지 읽고, 보낼 수 있다
+    listRooms(inquirerMember)
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(roomId));
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}/messages", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerMember)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.messages[1].content").value("위임 전 메시지"));
     send(inquirerMember, roomId, "새 대표자입니다").andExpect(status().isCreated());
-    send(inquirerUser, roomId, "아직 보낼 수 있나요").andExpect(status().isForbidden());
+
+    // 이전 대표자는 팀원이 되어 방이 사라진다
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.totalElements").value(0));
     mockMvc
         .perform(
             get("/api/v1/chat-rooms/{roomId}", roomId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.canWrite").value(false));
+        .andExpect(status().isForbidden());
+    send(inquirerUser, roomId, "아직 보낼 수 있나요").andExpect(status().isForbidden());
   }
 
   @Test
@@ -1060,17 +1075,17 @@ class ChatApiTest {
   }
 
   @Test
-  @DisplayName("알림 끄기는 사람마다 따로이고, 팀원도 끌 수 있다. 끈 방도 안 읽은 수는 센다")
+  @DisplayName("알림 끄기는 사람마다 따로이고, 공연 채팅방 팀원도 끌 수 있다. 끈 방도 안 읽은 수는 센다")
   void muteIsPerUser() throws Exception {
-    Long roomId = newRoomId();
+    Long roomId = newConcertRoomId(FAR_FUTURE);
 
     changeNotification(inquirerMember, roomId, true).andExpect(status().isOk());
     sentMessageId(hostUser, roomId, "알림 꺼도 안 읽은 수는 올라가요");
 
-    listRooms(inquirerMember)
+    listRooms(inquirerMember, "CONCERT")
         .andExpect(jsonPath("$.data.content[0].muted").value(true))
         .andExpect(jsonPath("$.data.content[0].unreadCount").value(1));
-    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].muted").value(false));
+    listRooms(inquirerUser, "CONCERT").andExpect(jsonPath("$.data.content[0].muted").value(false));
   }
 
   @Test
@@ -1138,12 +1153,17 @@ class ChatApiTest {
   }
 
   @Test
-  @DisplayName("팀원도 신고할 수 있고, 방의 멤버가 아니면 403")
+  @DisplayName("공연 채팅방은 팀원도 신고할 수 있고, 문의방 팀원과 방의 밴드가 아니면 403")
   void reportPermission() throws Exception {
-    Long roomId = newRoomId();
+    Long inquiryRoomId = newRoomId();
+    Long concertRoomId = newConcertRoomId(FAR_FUTURE);
 
-    report(inquirerMember, roomId, "{\"reason\": \"SPAM_AD\"}").andExpect(status().isCreated());
-    report(outsiderUser, roomId, "{\"reason\": \"SPAM_AD\"}").andExpect(status().isForbidden());
+    report(inquirerMember, concertRoomId, "{\"reason\": \"SPAM_AD\"}")
+        .andExpect(status().isCreated());
+    report(inquirerMember, inquiryRoomId, "{\"reason\": \"SPAM_AD\"}")
+        .andExpect(status().isForbidden());
+    report(outsiderUser, inquiryRoomId, "{\"reason\": \"SPAM_AD\"}")
+        .andExpect(status().isForbidden());
   }
 
   @Test

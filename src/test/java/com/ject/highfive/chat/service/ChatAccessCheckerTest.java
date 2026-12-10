@@ -29,13 +29,15 @@ class ChatAccessCheckerTest {
   private final ChatRoom room = ChatRoom.inquiry(100L, 200L, TARGET_BAND, INQUIRER_BAND);
 
   @Test
-  @DisplayName("방의 밴드 멤버는 볼 수 있고, 아니면 FORBIDDEN")
+  @DisplayName("문의방은 양쪽 대표자만 볼 수 있다. 팀원과 다른 밴드는 FORBIDDEN (#19)")
   void checkReadable() {
-    reader.member(10L, INQUIRER_BAND);
+    reader.leader(10L, INQUIRER_BAND);
     reader.member(11L, OTHER_BAND);
+    reader.member(12L, INQUIRER_BAND);
 
     assertThatCode(() -> checker.checkReadable(room, 10L)).doesNotThrowAnyException();
     assertForbidden(() -> checker.checkReadable(room, 11L));
+    assertForbidden(() -> checker.checkReadable(room, 12L));
   }
 
   @Test
@@ -129,12 +131,19 @@ class ChatAccessCheckerTest {
     public Set<Long> findMemberUserIds(Collection<Long> bandIds) {
       return Set.of();
     }
+
+    // 권한 확인 테스트에서는 메시지함을 보지 않는다
+    @Override
+    public Set<Long> findLeaderBandIds(Long userId, Collection<Long> bandIds) {
+      return Set.of();
+    }
   }
 
   @Test
-  @DisplayName("방의 두 밴드 중 내가 속한 밴드만 myBandIds로 돌려준다")
+  @DisplayName("문의방: 방의 두 밴드 중 내가 대표자인 밴드만 myBandIds로 돌려준다")
   void findMyBandIds() {
-    reader.member(10L, INQUIRER_BAND);
+    reader.leader(10L, INQUIRER_BAND);
+    reader.member(10L, TARGET_BAND);
     reader.member(10L, OTHER_BAND);
 
     assertThat(checker.findMyBandIds(room, 10L)).containsExactly(INQUIRER_BAND);

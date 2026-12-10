@@ -62,6 +62,9 @@ public class ChatRoomService {
   private final ChatBlockService chatBlockService;
   private final UserBlockRepository userBlockRepository;
 
+  // 빈 IN ()은 쿼리 오류라, 대표자인 밴드가 없으면 어떤 밴드와도 맞지 않는 id를 넣는다
+  private static final Set<Long> NO_BAND = Set.of(-1L);
+
   @Transactional
   public InquiryCreateResponse createInquiry(Long userId, InquiryCreateRequest request) {
     checkLeader(userId, request.bandId());
@@ -189,15 +192,16 @@ public class ChatRoomService {
   public PageResponse<ChatRoomSummaryResponse> list(
       Long userId, ChatRoomTab tab, int page, int size) {
     PageRequest pageable = PageRequest.of(page - 1, size);
+
     Set<Long> myBandIds = chatBandReader.findBandIds(userId);
-    // 밴드가 없으면 볼 방도 없다. 빈 IN ()은 쿼리 오류라 미리 돌려준다
-    if (myBandIds.isEmpty()) {
-      return PageResponse.from(Page.empty(pageable));
-    }
+
+    // 문의방은 대표자인 밴드로만, 공연 채팅방은 속한 밴드 전부로 찾는다
+    Set<Long> leaderBandIds = chatBandReader.findLeaderBandIds(userId, myBandIds);
 
     Page<ChatRoom> rooms =
         chatRoomRepository.findVisibleRooms(
             userId,
+            leaderBandIds.isEmpty() ? NO_BAND : leaderBandIds,
             myBandIds,
             tab.includesReceived(),
             tab.includesSent(),
