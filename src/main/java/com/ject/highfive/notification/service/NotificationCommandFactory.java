@@ -1,13 +1,9 @@
 package com.ject.highfive.notification.service;
 
-import com.ject.highfive.band.entity.Band;
-import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.entity.BookingStatus;
 import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.booking.service.BookingCanceledEvent;
-import com.ject.highfive.chat.service.ConcertTeamJoinedEvent;
-import com.ject.highfive.chat.service.InquiryCreatedEvent;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.service.ConcertDeletedEvent;
@@ -42,7 +38,6 @@ public class NotificationCommandFactory {
   private final ConcertRepository concertRepository;
   private final TicketPageRepository ticketPageRepository;
   private final UserRepository userRepository;
-  private final BandRepository bandRepository;
   private final BookingRepository bookingRepository;
   private final NotificationRecipientFinder recipientFinder;
 
@@ -169,20 +164,6 @@ public class NotificationCommandFactory {
                     concert.getId()));
   }
 
-  // 합류한 밴드의 멤버 전원에게 "{공연명} 합동 공연에 함께하게 됐어요" (#21, #57). 수락한 사람은 뺀다
-  public Optional<NotificationCommand> teamJoined(ConcertTeamJoinedEvent event) {
-    return concert(event.concertId())
-        .flatMap(
-            concert ->
-                command(
-                    NotificationType.CONCERT_INVITED,
-                    exclude(recipientFinder.bandMembers(event.bandId()), event.acceptedByUserId()),
-                    concert.getTitle() + " 합동 공연에 함께하게 됐어요",
-                    null,
-                    NotificationTargetType.CONCERT,
-                    concert.getId()));
-  }
-
   // 내보내진 밴드의 멤버 전원에게 "{공연명} 참여 팀에서 빠졌어요" (#24). 이제 공연을 볼 수 없으므로
   // 누르면 밴드 화면으로 간다
   public Optional<NotificationCommand> teamRemoved(ConcertTeamRemovedEvent event) {
@@ -196,32 +177,6 @@ public class NotificationCommandFactory {
                     null,
                     NotificationTargetType.BAND,
                     event.bandId()));
-  }
-
-  // 문의를 받은 밴드의 대표자에게 "{닉네임}님이 문의를 보냈어요" (#57, #59). 본문은 문의한 밴드 이름.
-  // 문의 채팅방이 처음 생길 때 한 번만 온다
-  public Optional<NotificationCommand> inquiryReceived(InquiryCreatedEvent event) {
-    // 받을 대표자가 없으면(대표자 탈퇴 등) 닉네임·밴드 이름을 조회하지 않는다
-    List<Long> receivers =
-        exclude(
-            receivers(recipientFinder.bandLeader(event.targetBandId())), event.inquirerUserId());
-    if (receivers.isEmpty()) {
-      return Optional.empty();
-    }
-    String nickname =
-        userRepository
-            .findById(event.inquirerUserId())
-            .map(User::getNickname)
-            .orElse(UNKNOWN_NICKNAME);
-    String inquirerBandName =
-        bandRepository.findById(event.inquirerBandId()).map(Band::getName).orElse(null);
-    return command(
-        NotificationType.INQUIRY_RECEIVED,
-        receivers,
-        nickname + "님이 문의를 보냈어요",
-        inquirerBandName,
-        NotificationTargetType.CHAT_ROOM,
-        event.roomId());
   }
 
   // 주최 대표자·계좌 주인에게 (#42, #57). 기획 기준: 입금 후 취소(환불 필요)와 입금 대기 중 취소

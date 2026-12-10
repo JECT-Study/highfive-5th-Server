@@ -22,7 +22,13 @@ import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.moderation.entity.BannedWord;
+import com.ject.highfive.moderation.repository.BannedWordRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.report.entity.Report;
+import com.ject.highfive.report.entity.ReportTargetType;
+import com.ject.highfive.report.repository.ReportRepository;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ChatParticipants;
 import com.ject.highfive.support.RecruitPostFixture;
 import com.ject.highfive.user.entity.User;
@@ -31,6 +37,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -64,6 +71,8 @@ class ChatApiTest {
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired Clock clock;
   @Autowired ApplicationEvents events;
+  @Autowired ReportRepository reportRepository;
+  @Autowired BannedWordRepository bannedWordRepository;
 
   private Long hostUser;
   private Long hostBand;
@@ -1031,6 +1040,214 @@ class ChatApiTest {
         .andExpect(jsonPath("$.data.messages").isEmpty());
   }
 
+  @Test
+  @DisplayName("채팅방 알림을 끄면 메시지함·방 상세에 muted로 보이고, 다시 켤 수 있다")
+  void muteAndUnmute() throws Exception {
+    Long roomId = newRoomId();
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].muted").value(false));
+
+    changeNotification(inquirerUser, roomId, true).andExpect(status().isOk());
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].muted").value(true));
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(jsonPath("$.data.muted").value(true));
+
+    changeNotification(inquirerUser, roomId, false).andExpect(status().isOk());
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].muted").value(false));
+  }
+
+  @Test
+  @DisplayName("알림 끄기는 사람마다 따로이고, 팀원도 끌 수 있다. 끈 방도 안 읽은 수는 센다")
+  void muteIsPerUser() throws Exception {
+    Long roomId = newRoomId();
+
+    changeNotification(inquirerMember, roomId, true).andExpect(status().isOk());
+    sentMessageId(hostUser, roomId, "알림 꺼도 안 읽은 수는 올라가요");
+
+    listRooms(inquirerMember)
+        .andExpect(jsonPath("$.data.content[0].muted").value(true))
+        .andExpect(jsonPath("$.data.content[0].unreadCount").value(1));
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].muted").value(false));
+  }
+
+  @Test
+  @DisplayName("방의 멤버가 아니면 알림을 끌 수 없고(403), muted가 없으면 400")
+  void muteRejected() throws Exception {
+    Long roomId = newRoomId();
+
+    changeNotification(outsiderUser, roomId, true).andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            patch("/api/v1/chat-rooms/{roomId}/notification", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+  }
+
+  @Test
+  @DisplayName("두 팀 모두의 대표자가 보내면 메시지에 두 팀이 같이 표시된다 (#30)")
+  void bothLeadersShowBothBands() throws Exception {
+    Band secondBand = bandRepository.save(BandFixture.band());
+    bandMemberRepository.save(
+        BandMember.leader(
+            secondBand, userRepository.findById(inquirerUser).orElseThrow(), LocalDateTime.now()));
+    Long roomId =
+        longAt(
+            bandInquire(inquirerUser, secondBand.getId(), inquirerBand).andReturn(),
+            "$.data.chatRoomId");
+
+    sentMessageId(inquirerUser, roomId, "두 팀 대표로 보내요");
+
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}/messages", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(jsonPath("$.data.messages[0].senderBands.length()").value(2))
+        .andExpect(
+            jsonPath("$.data.messages[0].senderBands[*].bandId")
+                .value(
+                    Matchers.containsInAnyOrder(
+                        inquirerBand.intValue(), secondBand.getId().intValue())));
+  }
+
+  @Test
+  @DisplayName("채팅방을 신고하면 상대 밴드와 신고 시점의 마지막 메시지가 저장되고, 같은 방도 다시 신고할 수 있다")
+  void reportChatRoom() throws Exception {
+    Long roomId = newRoomId();
+    Long lastMessageId = sentMessageId(hostUser, roomId, "문제의 메시지");
+
+    MvcResult first =
+        report(inquirerUser, roomId, "{\"reason\": \"ABUSE_HARASSMENT\"}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.reportId").exists())
+            .andReturn();
+    report(inquirerUser, roomId, "{\"reason\": \"ETC\", \"detail\": \"계좌이체 요구\"}")
+        .andExpect(status().isCreated());
+
+    Report saved = reportRepository.findById(longAt(first, "$.data.reportId")).orElseThrow();
+    assertThat(saved.getReporterUserId()).isEqualTo(inquirerUser);
+    assertThat(saved.getTargetType()).isEqualTo(ReportTargetType.CHAT_ROOM);
+    assertThat(saved.getTargetId()).isEqualTo(roomId);
+    assertThat(saved.getReportedBandId()).isEqualTo(hostBand);
+    assertThat(saved.getChatLastMessageId()).isEqualTo(lastMessageId);
+  }
+
+  @Test
+  @DisplayName("팀원도 신고할 수 있고, 방의 멤버가 아니면 403")
+  void reportPermission() throws Exception {
+    Long roomId = newRoomId();
+
+    report(inquirerMember, roomId, "{\"reason\": \"SPAM_AD\"}").andExpect(status().isCreated());
+    report(outsiderUser, roomId, "{\"reason\": \"SPAM_AD\"}").andExpect(status().isForbidden());
+  }
+
+  @Test
+  @DisplayName("기타에 내용이 없으면 400 REPORT_001, 사유가 없으면 400 COMMON_004")
+  void reportValidation() throws Exception {
+    Long roomId = newRoomId();
+
+    report(inquirerUser, roomId, "{\"reason\": \"ETC\"}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("REPORT_001"));
+    report(inquirerUser, roomId, "{}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+  }
+
+  @Test
+  @DisplayName("금지어가 들어 있으면 400 MODERATION_001이고 메시지가 저장되지 않는다")
+  void bannedWordRejected() throws Exception {
+    Long roomId = newRoomId();
+    BannedWord word = bannedWordRepository.save(BannedWord.of("채팅금지어테스트"));
+    try {
+      mockMvc
+          .perform(
+              post("/api/v1/chat-rooms/{roomId}/messages", roomId)
+                  .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"content\": \"이건 채팅 금지어 테스트예요\"}"))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("MODERATION_001"));
+
+      mockMvc
+          .perform(
+              get("/api/v1/chat-rooms/{roomId}/messages", roomId)
+                  .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+          .andExpect(jsonPath("$.data.messages").isEmpty());
+    } finally {
+      bannedWordRepository.delete(word);
+    }
+  }
+
+  @Test
+  @DisplayName("방 상세에 차단 대상(상대 밴드 대표자)이 보인다")
+  void blockTargetInDetail() throws Exception {
+    Long roomId = newRoomId();
+
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(jsonPath("$.data.blockTarget.bandId").value(hostBand))
+        .andExpect(jsonPath("$.data.blockTarget.userId").value(hostUser));
+  }
+
+  @Test
+  @DisplayName("차단하면 차단한 사람의 메시지함에서 방이 사라지고, 상대가 보내도 다시 나타나지 않는다. 상대 쪽은 그대로")
+  void blockHidesRoom() throws Exception {
+    Long roomId = newRoomId();
+
+    block(inquirerUser, roomId).andExpect(status().isOk());
+    sentMessageId(hostUser, roomId, "차단된 줄 모르고 보내요");
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content").isEmpty());
+    listRooms(hostUser).andExpect(jsonPath("$.data.content[0].chatRoomId").value(roomId));
+  }
+
+  @Test
+  @DisplayName("차단한 사이에는 서로 새 문의를 보낼 수 없다")
+  void blockedPairCannotInquire() throws Exception {
+    Long roomId = newRoomId();
+    block(inquirerUser, roomId).andExpect(status().isOk());
+
+    // 차단한 쪽: 같은 밴드에 다시 문의
+    bandInquire(inquirerUser, hostBand, inquirerBand)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("CHAT_012"));
+    // 차단당한 쪽: 차단한 사람의 밴드에 문의
+    bandInquire(hostUser, inquirerBand, hostBand)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("CHAT_013"));
+  }
+
+  @Test
+  @DisplayName("방의 멤버가 아니면 차단할 수 없다 (403)")
+  void blockRejected() throws Exception {
+    Long roomId = newRoomId();
+
+    block(outsiderUser, roomId).andExpect(status().isForbidden());
+  }
+
+  @Test
+  @DisplayName("공연 채팅방은 차단할 수 없고 (400 CHAT_010), 방 상세에 차단 대상도 없다")
+  void concertRoomNotBlockable() throws Exception {
+    Long roomId = newConcertRoomId(FAR_FUTURE);
+
+    block(hostUser, roomId)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("CHAT_010"));
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(hostUser)))
+        .andExpect(jsonPath("$.data.blockTarget").doesNotExist());
+  }
+
   private record Inquiry(Long roomId, Long concertId) {}
 
   private Inquiry newInquiry() throws Exception {
@@ -1103,5 +1320,28 @@ class ChatApiTest {
             .header(HttpHeaders.AUTHORIZATION, bearer(leaderUserId))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"userId\": %d}".formatted(nextLeaderUserId)));
+  }
+
+  private ResultActions changeNotification(Long userId, Long roomId, boolean muted)
+      throws Exception {
+    return mockMvc.perform(
+        patch("/api/v1/chat-rooms/{roomId}/notification", roomId)
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"muted\": %s}".formatted(muted)));
+  }
+
+  private ResultActions report(Long userId, Long roomId, String body) throws Exception {
+    return mockMvc.perform(
+        post("/api/v1/chat-rooms/{roomId}/reports", roomId)
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body));
+  }
+
+  private ResultActions block(Long userId, Long roomId) throws Exception {
+    return mockMvc.perform(
+        post("/api/v1/chat-rooms/{roomId}/block", roomId)
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId)));
   }
 }

@@ -4,18 +4,23 @@ import com.ject.highfive.chat.dto.BandInquiryCreateRequest;
 import com.ject.highfive.chat.dto.ChatMessageListResponse;
 import com.ject.highfive.chat.dto.ChatMessageResponse;
 import com.ject.highfive.chat.dto.ChatMessageSendRequest;
+import com.ject.highfive.chat.dto.ChatNotificationRequest;
 import com.ject.highfive.chat.dto.ChatReadRequest;
 import com.ject.highfive.chat.dto.ChatRoomDetailResponse;
 import com.ject.highfive.chat.dto.ChatRoomSummaryResponse;
 import com.ject.highfive.chat.dto.ChatRoomTab;
 import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.dto.InquiryCreateResponse;
+import com.ject.highfive.chat.service.ChatBlockService;
 import com.ject.highfive.chat.service.ChatInquiryAnswerService;
 import com.ject.highfive.chat.service.ChatMessageService;
+import com.ject.highfive.chat.service.ChatRoomReportService;
 import com.ject.highfive.chat.service.ChatRoomService;
 import com.ject.highfive.chat.service.ChatRoomUserStateService;
 import com.ject.highfive.global.common.response.ApiResponse;
 import com.ject.highfive.global.common.response.PageResponse;
+import com.ject.highfive.report.dto.ReportCreateRequest;
+import com.ject.highfive.report.dto.ReportCreateResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -52,6 +57,8 @@ public class ChatRoomController {
   private final ChatInquiryAnswerService chatInquiryAnswerService;
   private final ChatRoomUserStateService chatReadService;
   private final ChatRoomUserStateService chatRoomUserStateService;
+  private final ChatRoomReportService chatRoomReportService;
+  private final ChatBlockService chatBlockService;
 
   @Operation(
       summary = "공고 문의하기",
@@ -120,7 +127,8 @@ public class ChatRoomController {
       summary = "메시지 보내기",
       description =
           "두 밴드의 대표자만 보낼 수 있다. 양쪽 밴드의 대표자면 bandId로 보낼 밴드를 고른다.\n\n"
-              + "에러: CHAT_001(없는 방), AUTH_005(대표자가 아님), CHAT_005(bandId 필요), "
+              + "에러: CHAT_001(없는 방), AUTH_005(대표자가 아님), MODERATION_001(금지어 포함), "
+              + "- 내가 대표자인 팀이 모두 보낸 팀(senderBands)으로 표시된다. 두 팀 모두의 대표자면 두 팀 (#30)\n"
               + "입력값 오류(빈 메시지, 1000자 초과)")
   @PostMapping("/{roomId}/messages")
   @ResponseStatus(HttpStatus.CREATED)
@@ -185,7 +193,7 @@ public class ChatRoomController {
       description =
           "문의한 밴드를 공연의 참여 팀으로 추가하고, 채팅방에 수락 시스템 메시지(ACCEPTED)를 남긴다. "
               + "응답은 그 시스템 메시지다. 클라이언트는 합동공연 페이지 바로가기를 함께 보여 준다.\n\n"
-              + "에러: CHAT_001(없는 방), AUTH_005(공고 밴드의 대표자가 아님), "
+              + "에러: CHAT_001(없는 방), AUTH_005(공고 밴드의 대표자가 아님), CHAT_012(차단한 상대), CHAT_013(차단당함), "
               + "CHAT_003(이미 수락·거절함), CONCERT_001(공연이 삭제됨)")
   @PostMapping("/{roomId}/accept")
   public ApiResponse<ChatMessageResponse> accept(
@@ -228,6 +236,57 @@ public class ChatRoomController {
       @AuthenticationPrincipal Long userId) {
     return ApiResponse.success(
         chatRoomService.list(userId, tab, Math.max(page, 1), roomPageSize(size)));
+  }
+
+  @Operation(
+      summary = "채팅방 알림 끄기·켜기",
+      description =
+          "이 방의 새 메시지 알림을 끄거나 켠다. 사람마다 따로 저장되고, 방을 볼 수 있으면 팀원도 할 수 있다.\n\n"
+              + "- 끈 방도 메시지함에 그대로 보이고 안 읽은 수도 센다 (앱은 이름 옆 알림 꺼짐 표시, 안 읽은 수 회색)\n"
+              + "- 방 상세·메시지함의 muted로 지금 상태를 알 수 있다\n\n"
+              + "에러: CHAT_001(없는 방), AUTH_005(방의 멤버가 아님), COMMON_004(muted 누락)")
+  @PatchMapping("/{roomId}/notification")
+  public ApiResponse<Map<String, Object>> changeNotification(
+      @PathVariable Long roomId,
+      @AuthenticationPrincipal Long userId,
+      @RequestBody @Valid ChatNotificationRequest request) {
+    chatRoomUserStateService.changeMuted(roomId, userId, request.muted());
+    return ApiResponse.success();
+  }
+
+  @Operation(
+      summary = "채팅방 신고",
+      description =
+          "채팅방을 신고한다 (#60). 문의방·공연 채팅방 모두 가능하고, 같은 방도 여러 번 신고할 수 있다.\n\n"
+              + "- reason은 하나만 고른다. ETC(기타)면 detail이 필수(100자 이하)\n"
+              + "- 신고 시점의 최근 메시지 20개가 운영자에게 함께 전달된다. 신고한 사람은 상대에게 알리지 않는다\n"
+              + "- 앱은 \"신고가 접수됐어요.\" 토스트\n\n"
+              + "에러: CHAT_001(없는 방), AUTH_005(방의 멤버가 아님), REPORT_001(기타 내용 없음), "
+              + "COMMON_004(사유 누락·내용 100자 초과)")
+  @PostMapping("/{roomId}/reports")
+  @ResponseStatus(HttpStatus.CREATED)
+  public ApiResponse<ReportCreateResponse> report(
+      @PathVariable Long roomId,
+      @AuthenticationPrincipal Long userId,
+      @RequestBody @Valid ReportCreateRequest request) {
+    return ApiResponse.success(chatRoomReportService.report(roomId, userId, request));
+  }
+
+  @Operation(
+      summary = "문의 채팅방 차단",
+      description =
+          "상대 밴드의 지금 대표자를 차단한다 (#60). 계정 단위라 대표자를 위임해도 넘어가지 않는다.\n\n"
+              + "- 이 방은 내 메시지함에서 사라지고, 상대가 메시지를 보내도 다시 나타나지 않으며 푸시도 오지 않는다\n"
+              + "- 상대에게는 알리지 않고 상대 쪽 방은 그대로다\n"
+              + "- 차단한 사이에는 서로 새 문의를 보낼 수 없다 (CHAT_012, CHAT_013)\n"
+              + "- 팝업 문구는 방 상세의 blockTarget을 쓴다. blockTarget이 null이면 차단하기를 숨긴다\n\n"
+              + "에러: CHAT_001(없는 방), AUTH_005(방의 멤버가 아님), CHAT_010(공연 채팅방), "
+              + "CHAT_011(차단할 수 없는 상대)")
+  @PostMapping("/{roomId}/block")
+  public ApiResponse<Map<String, Object>> block(
+      @PathVariable Long roomId, @AuthenticationPrincipal Long userId) {
+    chatBlockService.block(roomId, userId);
+    return ApiResponse.success();
   }
 
   private static int roomPageSize(int size) {

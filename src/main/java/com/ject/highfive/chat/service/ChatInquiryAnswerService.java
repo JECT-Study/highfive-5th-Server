@@ -49,8 +49,10 @@ public class ChatInquiryAnswerService {
                         .bandId(room.getInquirerBandId())
                         .build()));
     openConcertRoom(concert.getId());
+
     eventPublisher.publishEvent(
         new ConcertTeamJoinedEvent(concert.getId(), room.getInquirerBandId(), userId));
+
     return chatMessageService.saveSystem(room, SystemMessageType.ACCEPTED);
   }
 

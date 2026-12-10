@@ -2,9 +2,11 @@ package com.ject.highfive.chat.websocket;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ject.highfive.auth.repository.RefreshTokenRepository;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.band.service.BandTeamService;
 import com.ject.highfive.chat.dto.ChatMessageSendRequest;
 import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.service.ChatInquiryAnswerService;
@@ -22,6 +24,7 @@ import com.ject.highfive.support.ChatParticipants;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.RecruitPostFixture;
 import com.ject.highfive.user.repository.UserRepository;
+import com.ject.highfive.user.service.UserWithdrawalService;
 import java.lang.reflect.Type;
 import java.time.LocalDateTime;
 import java.util.concurrent.BlockingQueue;
@@ -44,6 +47,7 @@ import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
@@ -70,6 +74,10 @@ class ChatSubscriptionRevokerTest {
   @Autowired UserRepository userRepository;
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
+  @Autowired BandTeamService bandTeamService;
+  @Autowired UserWithdrawalService userWithdrawalService;
+  // 탈퇴는 Redis의 로그인 토큰을 지운다. 테스트 환경에는 Redis가 없어 가짜로 바꾼다
+  @MockitoBean RefreshTokenRepository refreshTokenRepository;
 
   private WebSocketStompClient stompClient;
   private ChatParticipants participants;
@@ -181,6 +189,41 @@ class ChatSubscriptionRevokerTest {
         roomId, participants.hostUser(), new ChatMessageSendRequest("남은 팀", null));
 
     assertThat(received.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isNotNull();
+  }
+
+  @Test
+  @DisplayName("밴드에서 내보낸 팀원은 이미 맺은 구독으로 새 메시지를 받지 못하고, 대표자는 계속 받는다")
+  void removedMemberStopsReceiving() throws Exception {
+    BlockingQueue<String> memberReceived = new LinkedBlockingQueue<>();
+    BlockingQueue<String> leaderReceived = new LinkedBlockingQueue<>();
+    subscribe(connect(participants.inquirerMember()), roomId, memberReceived);
+    subscribe(connect(participants.inquirerUser()), roomId, leaderReceived);
+
+    bandTeamService.removeMember(
+        participants.inquirerUser(), participants.inquirerBand(), participants.inquirerMember());
+    chatMessageService.send(
+        roomId, participants.hostUser(), new ChatMessageSendRequest("내보낸 뒤", null));
+
+    assertThat(leaderReceived.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isNotNull();
+    Thread.sleep(QUIET_MILLIS);
+    assertThat(memberReceived).isEmpty();
+  }
+
+  @Test
+  @DisplayName("탈퇴한 회원은 이미 맺은 구독으로 새 메시지를 받지 못하고, 같은 밴드 대표자는 계속 받는다")
+  void withdrawnUserStopsReceiving() throws Exception {
+    BlockingQueue<String> withdrawnReceived = new LinkedBlockingQueue<>();
+    BlockingQueue<String> leaderReceived = new LinkedBlockingQueue<>();
+    subscribe(connect(participants.inquirerMember()), roomId, withdrawnReceived);
+    subscribe(connect(participants.inquirerUser()), roomId, leaderReceived);
+
+    userWithdrawalService.withdraw(participants.inquirerMember());
+    chatMessageService.send(
+        roomId, participants.hostUser(), new ChatMessageSendRequest("탈퇴한 뒤", null));
+
+    assertThat(leaderReceived.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isNotNull();
+    Thread.sleep(QUIET_MILLIS);
+    assertThat(withdrawnReceived).isEmpty();
   }
 
   @Test

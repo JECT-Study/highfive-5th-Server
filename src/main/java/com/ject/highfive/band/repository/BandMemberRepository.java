@@ -138,4 +138,15 @@ public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
   @Modifying(flushAutomatically = true)
   @Query("delete from BandMember m where m.user.id = :userId")
   void deleteAllByUserId(@Param("userId") Long userId);
+
+  // 채팅 새 메시지 푸시 (JECT-82): 여러 밴드의 지금 대표자 id. 삭제된 밴드는 뺀다. 두 밴드의 대표자는 한 번만
+  @Query(
+      "select distinct m.user.id from BandMember m"
+          + " where m.band.id in :bandIds and m.role = :role"
+          + " and m.status = :status and m.band.status = :bandStatus")
+  Set<Long> findUserIdsByBandIdInAndRole(
+      @Param("bandIds") Collection<Long> bandIds,
+      @Param("role") BandRole role,
+      @Param("status") BandMemberStatus status,
+      @Param("bandStatus") BandStatus bandStatus);
 }

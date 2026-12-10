@@ -2,7 +2,9 @@ package com.ject.highfive.chat.repository;
 
 import com.ject.highfive.chat.entity.ChatRoomUserState;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -35,4 +37,42 @@ public interface ChatRoomUserStateRepository extends JpaRepository<ChatRoomUserS
           + " where s.roomId = :roomId and s.userId = :userId")
   int markLeft(
       @Param("roomId") Long roomId, @Param("userId") Long userId, @Param("now") LocalDateTime now);
+
+  // 알림 끄기·켜기. 행이 없으면 0을 돌려준다. 그때는 서비스가 새 행을 만든다
+  @Transactional
+  @Modifying
+  @Query(
+      "update ChatRoomUserState s set s.muted = :muted"
+          + " where s.roomId = :roomId and s.userId = :userId")
+  int markMuted(
+      @Param("roomId") Long roomId, @Param("userId") Long userId, @Param("muted") boolean muted);
+
+  // 메시지함 한 페이지에서 내가 알림을 끈 방
+  @Query(
+      "select s.roomId from ChatRoomUserState s"
+          + " where s.userId = :userId and s.roomId in :roomIds and s.muted = true")
+  Set<Long> findMutedRoomIds(
+      @Param("userId") Long userId, @Param("roomIds") Collection<Long> roomIds);
+
+  // 새 메시지 푸시: 이 방의 알림을 끈 사람 (#22)
+  @Query(
+      "select s.userId from ChatRoomUserState s"
+          + " where s.roomId = :roomId and s.userId in :userIds and s.muted = true")
+  Set<Long> findMutedUserIds(
+      @Param("roomId") Long roomId, @Param("userIds") Collection<Long> userIds);
+
+  // 차단한 방 숨기기. 행이 없으면 0을 돌려준다. 그때는 서비스가 새 행을 만든다
+  @Transactional
+  @Modifying
+  @Query(
+      "update ChatRoomUserState s set s.blocked = true"
+          + " where s.roomId = :roomId and s.userId = :userId")
+  int markBlocked(@Param("roomId") Long roomId, @Param("userId") Long userId);
+
+  // 새 메시지 푸시: 이 방에서 상대를 차단한 사람
+  @Query(
+      "select s.userId from ChatRoomUserState s"
+          + " where s.roomId = :roomId and s.userId in :userIds and s.blocked = true")
+  Set<Long> findBlockedUserIds(
+      @Param("roomId") Long roomId, @Param("userIds") Collection<Long> userIds);
 }

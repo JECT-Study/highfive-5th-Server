@@ -111,3 +111,13 @@ sms:
   api-secret: ${SMS_API_SECRET:}
   sender: ${SMS_SENDER:}
   base-url: https://api.solapi.com
+
+# 신고 운영 메일 (JECT-82, #60). 비어 있으면 메일을 보내지 않고 로그만 남긴다 (신고는 DB에 저장된다)
+# 운영 Gmail 계정과 앱 비밀번호(2단계 인증 후 Google 계정 > 보안 > 앱 비밀번호)
+report:
+  mail:
+    host: ${REPORT_MAIL_HOST:smtp.gmail.com}
+    port: ${REPORT_MAIL_PORT:587}
+    username: ${REPORT_MAIL_USERNAME:}
+    password: ${REPORT_MAIL_PASSWORD:}
+    to: ${REPORT_MAIL_TO:}

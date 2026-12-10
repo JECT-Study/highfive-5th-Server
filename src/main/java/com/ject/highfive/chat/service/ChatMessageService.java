@@ -3,15 +3,20 @@ package com.ject.highfive.chat.service;
 import com.ject.highfive.chat.dto.ChatMessageListResponse;
 import com.ject.highfive.chat.dto.ChatMessageResponse;
 import com.ject.highfive.chat.dto.ChatMessageSendRequest;
+import com.ject.highfive.chat.dto.ChatRoomDetailResponse;
 import com.ject.highfive.chat.entity.ChatMessage;
+import com.ject.highfive.chat.entity.ChatMessageSenderBand;
 import com.ject.highfive.chat.entity.ChatRoom;
 import com.ject.highfive.chat.entity.SystemMessageType;
 import com.ject.highfive.chat.exception.ChatErrorCode;
 import com.ject.highfive.chat.repository.ChatMessageRepository;
+import com.ject.highfive.chat.repository.ChatMessageSenderBandRepository;
 import com.ject.highfive.chat.repository.ChatRoomRepository;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.moderation.service.BannedWordChecker;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,17 +39,34 @@ public class ChatMessageService {
   private final ChatAccessChecker chatAccessChecker;
   private final UserRepository userRepository;
   private final ApplicationEventPublisher eventPublisher;
+  private final ChatMessageSenderBandRepository chatMessageSenderBandRepository;
+  private final ChatBandReader chatBandReader;
+  private final BannedWordChecker bannedWordChecker;
 
   @Transactional
   public ChatMessageResponse send(Long roomId, Long userId, ChatMessageSendRequest request) {
     ChatRoom room = findRoom(roomId);
-    Long bandId = chatAccessChecker.resolveWritableBand(room, userId, request.bandId());
+    List<Long> senderBandIds = chatAccessChecker.resolveSenderBands(room, userId);
+    bannedWordChecker.check(request.content());
+    // 대표 팀 하나는 기존 sender_band_id에도 남긴다 (이전 클라이언트 호환)
     // IDENTITY라 save에서 바로 INSERT되어 id와 생성 시각이 채워진다
     ChatMessage message =
-        chatMessageRepository.save(ChatMessage.text(room, userId, bandId, request.content()));
+        chatMessageRepository.save(
+            ChatMessage.text(room, userId, senderBandIds.get(0), request.content()));
+    chatMessageSenderBandRepository.saveAll(
+        senderBandIds.stream()
+            .map(bandId -> ChatMessageSenderBand.of(message.getId(), bandId))
+            .toList());
     chatRoomRepository.updateLastMessage(room.getId(), message.getId(), message.getCreatedAt());
+    Map<Long, ChatBandSummary> bands = chatBandReader.findSummaries(senderBandIds);
     ChatMessageResponse response =
-        ChatMessageResponse.of(message, userRepository.findById(userId).orElse(null));
+        ChatMessageResponse.of(
+            message,
+            userRepository.findById(userId).orElse(null),
+            null,
+            senderBandIds.stream()
+                .map(id -> ChatRoomDetailResponse.BandResponse.of(id, bands.get(id)))
+                .toList());
     eventPublisher.publishEvent(new ChatMessageCreatedEvent(response));
     return response;
   }
@@ -65,12 +87,17 @@ public class ChatMessageService {
 
     Map<Long, User> users = findUsers(page);
 
+    Map<Long, List<ChatRoomDetailResponse.BandResponse>> senderBands = findSenderBands(page);
+
     List<ChatMessageResponse> messages =
         page.stream()
             .map(
                 m ->
                     ChatMessageResponse.of(
-                        m, users.get(m.getSenderUserId()), users.get(m.getSubjectUserId())))
+                        m,
+                        users.get(m.getSenderUserId()),
+                        users.get(m.getSubjectUserId()),
+                        senderBands.getOrDefault(m.getId(), List.of())))
             .toList();
     Long nextCursor = hasNext ? page.get(page.size() - 1).getId() : null;
 
@@ -93,6 +120,30 @@ public class ChatMessageService {
             .toList();
     return userRepository.findAllById(userIds).stream()
         .collect(Collectors.toMap(User::getId, Function.identity()));
+  }
+
+  // 페이지 메시지들의 보낸 팀을 한 번에 읽는다. 시스템 메시지는 보낸 팀이 없다
+  private Map<Long, List<ChatRoomDetailResponse.BandResponse>> findSenderBands(
+      List<ChatMessage> messages) {
+    if (messages.isEmpty()) {
+      return Map.of();
+    }
+    List<ChatMessageSenderBand> rows =
+        chatMessageSenderBandRepository.findAllByMessageIdIn(
+            messages.stream().map(ChatMessage::getId).toList());
+    Map<Long, ChatBandSummary> bands =
+        chatBandReader.findSummaries(
+            rows.stream().map(ChatMessageSenderBand::getBandId).distinct().toList());
+    return rows.stream()
+        .sorted(Comparator.comparing(ChatMessageSenderBand::getBandId))
+        .collect(
+            Collectors.groupingBy(
+                ChatMessageSenderBand::getMessageId,
+                Collectors.mapping(
+                    row ->
+                        ChatRoomDetailResponse.BandResponse.of(
+                            row.getBandId(), bands.get(row.getBandId())),
+                    Collectors.toList())));
   }
 
   // 수락·거절 안내 같은 시스템 메시지. 부른 쪽 트랜잭션 안에서 저장한다

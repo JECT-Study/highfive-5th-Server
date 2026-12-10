@@ -10,4 +10,5 @@ public record ChatMessageSendRequest(
         @NotBlank(message = "메시지를 입력해 주세요.")
         @Size(max = ChatMessage.CONTENT_MAX_LENGTH, message = "메시지는 1000자 이하여야 합니다.")
         String content,
-    @Schema(description = "보낼 밴드 ID. 양쪽 밴드의 대표자일 때만 필요", example = "2") Long bandId) {}
+    @Schema(description = "더 이상 쓰지 않는다. 보내도 무시하고, 내가 대표자인 팀이 모두 표시된다", deprecated = true)
+        Long bandId) {}

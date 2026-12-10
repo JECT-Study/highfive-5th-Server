@@ -22,7 +22,10 @@ public record ChatRoomDetailResponse(
     @Schema(description = "false면 입력창 대신 \"대표자만 메시지를 보낼 수 있어요\" 안내") boolean canWrite,
     @Schema(description = "수락하기·거절하기 버튼을 보여 줄지") boolean canAnswer,
     @Schema(description = "나가기를 보여 줄지. 공연 채팅방은 공연이 끝난 뒤에만 true") boolean canLeave,
-    @Schema(description = "내가 마지막으로 읽은 메시지 ID. 아직 읽지 않았으면 null") Long myLastReadMessageId) {
+    @Schema(description = "내가 마지막으로 읽은 메시지 ID. 아직 읽지 않았으면 null") Long myLastReadMessageId,
+    @Schema(description = "내가 이 방의 알림을 껐는지") boolean muted,
+    @Schema(description = "차단하기 대상 (\"OO밴드의 OO님을 차단할까요?\"). 공연 채팅방 등 차단할 수 없으면 null")
+        BlockTargetResponse blockTarget) {
 
   public record BandResponse(Long bandId, String name, String profileImageUrl) {
 
@@ -34,4 +37,6 @@ public record ChatRoomDetailResponse(
       return new BandResponse(bandId, summary.name(), summary.profileImageUrl());
     }
   }
+
+  public record BlockTargetResponse(Long bandId, String bandName, Long userId, String nickname) {}
 }

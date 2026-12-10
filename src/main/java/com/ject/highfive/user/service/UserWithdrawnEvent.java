@@ -8,7 +8,7 @@ import java.util.List;
 //   (구독자: 기기 토큰·받은 알림 삭제 UserCleanupNotificationListener, 찜 삭제 UserCleanupRecruitListener)
 // - DB 밖 부수효과는 커밋된 뒤(@TransactionalEventListener AFTER_COMMIT) 처리한다
 //   (구독자: S3 프로필 사진 삭제 UserCleanupUploadListener, 애플 토큰 폐기 AppleWithdrawalRevokeListener,
-//    예정: 열린 WebSocket 구독 정리)
+//    열린 채팅 구독 끊기 ChatSubscriptionRevoker)
 // 공연·채팅 권한은 소속(ACTIVE)으로 판단하므로 이벤트 없이도 빠진다
 public record UserWithdrawnEvent(
     Long userId,

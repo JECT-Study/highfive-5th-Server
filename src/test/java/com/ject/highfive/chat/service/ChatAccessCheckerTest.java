@@ -43,7 +43,7 @@ class ChatAccessCheckerTest {
   void memberCannotWrite() {
     reader.member(10L, INQUIRER_BAND);
 
-    assertForbidden(() -> checker.resolveWritableBand(room, 10L, null));
+    assertForbidden(() -> checker.resolveSenderBands(room, 10L));
   }
 
   @Test
@@ -51,23 +51,17 @@ class ChatAccessCheckerTest {
   void oneLeaderBand() {
     reader.leader(10L, INQUIRER_BAND);
 
-    assertThat(checker.resolveWritableBand(room, 10L, null)).isEqualTo(INQUIRER_BAND);
-    assertThat(checker.resolveWritableBand(room, 10L, INQUIRER_BAND)).isEqualTo(INQUIRER_BAND);
-    assertForbidden(() -> checker.resolveWritableBand(room, 10L, TARGET_BAND));
+    assertThat(checker.resolveSenderBands(room, 10L)).containsExactly(INQUIRER_BAND);
   }
 
   @Test
-  @DisplayName("양쪽 밴드의 대표자면 bandId로 골라야 한다")
+  @DisplayName("양쪽 밴드의 대표자면 두 팀 모두로 보낸다 (#30)")
   void bothLeaderBands() {
     reader.leader(10L, TARGET_BAND);
     reader.leader(10L, INQUIRER_BAND);
 
-    assertThat(checker.resolveWritableBand(room, 10L, TARGET_BAND)).isEqualTo(TARGET_BAND);
-    assertThatThrownBy(() -> checker.resolveWritableBand(room, 10L, null))
-        .isInstanceOf(BusinessException.class)
-        .extracting("errorCode")
-        .isEqualTo(ChatErrorCode.SENDER_BAND_REQUIRED);
-    assertForbidden(() -> checker.resolveWritableBand(room, 10L, OTHER_BAND));
+    assertThat(checker.resolveSenderBands(room, 10L))
+        .containsExactlyInAnyOrder(TARGET_BAND, INQUIRER_BAND);
   }
 
   @Test
@@ -123,6 +117,18 @@ class ChatAccessCheckerTest {
     public boolean isActiveBand(Long bandId) {
       return true;
     }
+
+    // 권한 확인 테스트에서는 푸시 받는 사람을 보지 않는다
+    @Override
+    public Set<Long> findLeaderUserIds(Collection<Long> bandIds) {
+      return Set.of();
+    }
+
+    // 권한 확인 테스트에서는 알림 받는 사람을 보지 않는다
+    @Override
+    public Set<Long> findMemberUserIds(Collection<Long> bandIds) {
+      return Set.of();
+    }
   }
 
   @Test
@@ -164,7 +170,7 @@ class ChatAccessCheckerTest {
     assertThatCode(() -> checker.checkReadable(concertRoom, 11L)).doesNotThrowAnyException();
     assertForbidden(() -> checker.checkReadable(concertRoom, 12L));
 
-    assertThat(checker.resolveWritableBand(concertRoom, 10L, null)).isEqualTo(TARGET_BAND);
+    assertThat(checker.resolveSenderBands(concertRoom, 10L)).containsExactly(TARGET_BAND);
     assertThat(checker.canWrite(concertRoom, 11L)).isFalse();
     assertThat(checker.canAnswer(concertRoom, 10L)).isFalse();
   }
@@ -183,18 +189,15 @@ class ChatAccessCheckerTest {
   }
 
   @Test
-  @DisplayName("공연 채팅방: 참여 팀 여러 곳의 대표자면 보낼 밴드를 골라야 한다")
+  @DisplayName("공연 채팅방: 참여 팀 여러 곳의 대표자면 그 팀들 모두로 보낸다")
   void concertRoomMultipleLeaderBands() {
     final ChatRoom concertRoom = ChatRoom.concertRoom(300L);
     participants.joined(300L, TARGET_BAND, INQUIRER_BAND, OTHER_BAND);
     reader.leader(10L, TARGET_BAND);
     reader.leader(10L, OTHER_BAND);
 
-    assertThatThrownBy(() -> checker.resolveWritableBand(concertRoom, 10L, null))
-        .isInstanceOf(BusinessException.class)
-        .extracting("errorCode")
-        .isEqualTo(ChatErrorCode.SENDER_BAND_REQUIRED);
-    assertThat(checker.resolveWritableBand(concertRoom, 10L, OTHER_BAND)).isEqualTo(OTHER_BAND);
+    assertThat(checker.resolveSenderBands(concertRoom, 10L))
+        .containsExactlyInAnyOrder(TARGET_BAND, OTHER_BAND);
   }
 
   @Test

@@ -1,8 +1,11 @@
 package com.ject.highfive.chat.websocket;
 
+import com.ject.highfive.band.service.BandMemberRemovedEvent;
 import com.ject.highfive.chat.service.ChatRoomService;
 import com.ject.highfive.concert.service.ConcertTeamRemovedEvent;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.user.service.UserWithdrawnEvent;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.Message;
@@ -16,11 +19,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-// 공연에서 팀이 빠지면 그 공연 채팅방을 이미 구독 중인 회원의 권한을 다시 확인해, 권한이 없어진 구독을 끊는다.
-// 구독 권한은 SUBSCRIBE 때 한 번만 확인하므로, 이게 없으면 빠진 팀이 계속 메시지를 받는다.
-// 남은 팀과 빠진 팀에 함께 속한 회원은 확인을 통과하므로 구독이 유지된다.
-// 커밋 직전에 들어온 SUBSCRIBE가 아직 JOINED로 보이고 이 확인이 끝난 뒤에 등록되면 구독이 남을 수 있다.
-// 막으려면 수신자별 전송으로 바꿔야 해서 하지 않는다. 서비스는 WebSocket을 모른다
+// 권한이 없어진 채팅방 구독을 끊는다 (JECT-82, 기획서 #20·#22 "공연에서 빠지면 공연 채팅방에서도 자동으로 나가진다").
+// 구독 권한은 SUBSCRIBE 때 한 번만 확인하므로, 이게 없으면 이미 열어 둔 채팅방에서 메시지를 계속 받는다.
+// REST 조회와 새 구독은 매번 권한을 확인하므로 이 클래스 없이도 막힌다.
+// 이벤트마다 관련된 구독만 골라 권한을 다시 확인하고, 없으면 끊는다.
+// - 참여 밴드 빼기: 그 공연 채팅방의 구독 전체. 남은 팀에도 속한 회원은 확인을 통과해 유지된다
+// - 팀원 내보내기: 내보낸 회원의 채팅 구독 전체
+// - 탈퇴: 탈퇴 회원의 구독 전체. 탈퇴로 삭제된 밴드가 있으면 그 밴드 멤버도 빠지므로 모든 채팅 구독
+// 커밋 직전에 들어온 SUBSCRIBE가 이 확인이 끝난 뒤에 등록되면 구독이 남을 수 있다.
+// 막으려면 수신자별 전송으로 바꿔야 해서 하지 않는다 (심화). 서비스는 WebSocket을 모른다
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -31,28 +38,67 @@ public class ChatSubscriptionRevoker {
   private final MessageChannel clientInboundChannel;
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-  public void revokeRemovedTeamSubscriptions(ConcertTeamRemovedEvent event) {
+  public void onTeamRemoved(ConcertTeamRemovedEvent event) {
+    run(
+        "concertId=" + event.concertId() + ", bandId=" + event.bandId(),
+        () ->
+            chatRoomService
+                .findConcertRoomId(event.concertId())
+                .ifPresent(roomId -> revoke(s -> roomId.equals(roomIdOf(s)))));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onMemberRemoved(BandMemberRemovedEvent event) {
+    run(
+        "bandId=" + event.bandId() + ", userId=" + event.removedUserId(),
+        () -> revoke(s -> isUser(s, event.removedUserId())));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onUserWithdrawn(UserWithdrawnEvent event) {
+    // 탈퇴로 삭제된 밴드의 다른 멤버도 그 밴드의 방에서 빠진다. 누가 멤버였는지는 이벤트에 없어 모두 확인한다
+    Predicate<SimpSubscription> target =
+        event.deletedBandIds().isEmpty() ? s -> isUser(s, event.userId()) : s -> true;
+    run("userId=" + event.userId(), () -> revoke(target));
+  }
+
+  // 본 작업(팀 빼기·내보내기·탈퇴)은 이미 끝났다. 구독이 남는 것보다 그 API가 실패로 보이는 게 더 나쁘므로 기록만 남긴다
+  private void run(String target, Runnable action) {
     try {
-      chatRoomService
-          .findConcertRoomId(event.concertId())
-          .ifPresent(
-              roomId -> {
-                String topic = ChatMessageBroadcaster.ROOM_TOPIC_PREFIX + roomId;
-                for (SimpSubscription subscription :
-                    userRegistry.findSubscriptions(s -> topic.equals(s.getDestination()))) {
-                  if (!canSubscribe(roomId, subscription)) {
-                    unsubscribe(subscription);
-                  }
-                }
-              });
+      action.run();
     } catch (RuntimeException e) {
-      // 팀 빼기는 이미 끝났다. 구독이 남는 것보다 빼기 API가 실패로 보이는 게 더 나쁘므로 기록만 남긴다
-      log.error(
-          "빠진 팀의 채팅 구독을 끊지 못했습니다. concertId={}, bandId={}", event.concertId(), event.bandId(), e);
+      log.error("권한이 없어진 채팅 구독을 끊지 못했습니다. {}", target, e);
+    }
+  }
+
+  // 채팅방 구독 중 target에 해당하는 구독의 권한을 다시 확인하고, 없으면 끊는다
+  private void revoke(Predicate<SimpSubscription> target) {
+    for (SimpSubscription subscription :
+        userRegistry.findSubscriptions(s -> roomIdOf(s) != null && target.test(s))) {
+      if (!canSubscribe(roomIdOf(subscription), subscription)) {
+        unsubscribe(subscription);
+      }
+    }
+  }
+
+  // /topic/chat-rooms/{roomId}가 아니면 null
+  private static Long roomIdOf(SimpSubscription subscription) {
+    String destination = subscription.getDestination();
+    if (destination == null || !destination.startsWith(ChatMessageBroadcaster.ROOM_TOPIC_PREFIX)) {
+      return null;
+    }
+    try {
+      return Long.valueOf(destination.substring(ChatMessageBroadcaster.ROOM_TOPIC_PREFIX.length()));
+    } catch (NumberFormatException e) {
+      return null;
     }
   }
 
   // CONNECT에서 회원 id를 Principal 이름으로 넣었다 (StompAuthChannelInterceptor)
+  private static boolean isUser(SimpSubscription subscription, Long userId) {
+    return String.valueOf(userId).equals(subscription.getSession().getUser().getName());
+  }
+
   private boolean canSubscribe(Long roomId, SimpSubscription subscription) {
     try {
       chatRoomService.checkSubscribable(

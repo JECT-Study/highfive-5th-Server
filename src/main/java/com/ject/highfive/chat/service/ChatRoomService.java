@@ -22,6 +22,7 @@ import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.exception.ConstraintViolations;
+import com.ject.highfive.moderation.repository.UserBlockRepository;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
@@ -58,6 +59,8 @@ public class ChatRoomService {
   private final ChatRoomParticipants chatRoomParticipants;
   private final ChatLeavePolicy chatLeavePolicy;
   private final ApplicationEventPublisher eventPublisher;
+  private final ChatBlockService chatBlockService;
+  private final UserBlockRepository userBlockRepository;
 
   @Transactional
   public InquiryCreateResponse createInquiry(Long userId, InquiryCreateRequest request) {
@@ -66,22 +69,31 @@ public class ChatRoomService {
     Optional<ChatRoom> existing =
         chatRoomRepository.findByRecruitPostIdAndInquirerBandId(
             request.recruitPostId(), request.bandId());
+
     if (existing.isPresent()) {
+      checkNotBlocked(userId, existing.get().getTargetBandId());
       return reopen(existing.get(), userId);
     }
+
     RecruitPost post =
         recruitPostRepository
             .findWithConcertByIdAndDeletedAtIsNullAndConcertDeletedAtIsNull(request.recruitPostId())
             .orElseThrow(() -> new BusinessException(RecruitErrorCode.RECRUIT_POST_NOT_FOUND));
+
     if (post.isClosed(LocalDate.now(clock))) {
       throw new BusinessException(ChatErrorCode.POST_NOT_INQUIRABLE);
     }
+
     Concert concert = post.getConcert();
+
+    checkNotBlocked(userId, concert.getHostBandId());
     // 같은 밴드끼리면 ChatRoom.inquiry가 CHAT_002를 던진다
     ChatRoom room =
         ChatRoom.inquiry(post.getId(), concert.getId(), concert.getHostBandId(), request.bandId());
+
     saveNew(room, ChatRoom.POST_INQUIRER_UNIQUE_CONSTRAINT);
     publishInquiryCreated(room, userId);
+
     return InquiryCreateResponse.created(room);
   }
 
@@ -89,6 +101,8 @@ public class ChatRoomService {
   @Transactional
   public InquiryCreateResponse createBandInquiry(Long userId, BandInquiryCreateRequest request) {
     checkLeader(userId, request.bandId());
+    checkLeader(userId, request.bandId());
+    checkNotBlocked(userId, request.targetBandId());
     // 이미 같은 밴드 프로필에 문의했으면 기존 방으로 보낸다. 상대 밴드가 그 뒤에 삭제됐어도 대화는 남는다
     Optional<ChatRoom> existing =
         chatRoomRepository.findByProfileTargetBandIdAndInquirerBandId(
@@ -101,8 +115,10 @@ public class ChatRoomService {
     }
     // 우리 밴드 프로필이면 ChatRoom.bandInquiry가 CHAT_002를 던진다
     ChatRoom room = ChatRoom.bandInquiry(request.targetBandId(), request.bandId());
+
     saveNew(room, ChatRoom.PROFILE_INQUIRER_UNIQUE_CONSTRAINT);
     publishInquiryCreated(room, userId);
+
     return InquiryCreateResponse.created(room);
   }
 
@@ -133,6 +149,10 @@ public class ChatRoomService {
         room.getConcertId() == null
             ? null
             : concertRepository.findById(room.getConcertId()).map(Concert::getTitle).orElse(null);
+
+    Optional<ChatRoomUserState> myState =
+        chatRoomUserStateRepository.findByRoomIdAndUserId(room.getId(), userId);
+
     Long myLastReadMessageId =
         chatRoomUserStateRepository
             .findByRoomIdAndUserId(room.getId(), userId)
@@ -152,7 +172,9 @@ public class ChatRoomService {
         chatAccessChecker.canWrite(room, userId),
         chatAccessChecker.canAnswer(room, userId),
         chatLeavePolicy.canLeave(room),
-        myLastReadMessageId);
+        myState.map(ChatRoomUserState::getLastReadMessageId).orElse(null),
+        myState.map(ChatRoomUserState::isMuted).orElse(false),
+        chatBlockService.findBlockTarget(room, userId));
   }
 
   // 공연 채팅방에는 문의를 받은 밴드·문의한 밴드가 없다.
@@ -206,7 +228,10 @@ public class ChatRoomService {
     Map<Long, ChatBandSummary> bands =
         chatBandReader.findSummaries(
             content.stream().flatMap(room -> room.getBandIds().stream()).distinct().toList());
+
     Map<Long, Long> unreadCounts = countUnread(content, userId);
+
+    Set<Long> mutedRoomIds = findMutedRoomIds(content, userId);
 
     return PageResponse.from(
         rooms.map(
@@ -219,14 +244,8 @@ public class ChatRoomService {
                     lastMessages,
                     unreadCounts,
                     !room.isConcertRoom()
-                        || chatLeavePolicy.canLeaveConcertRoom(
-                            concerts.get(room.getConcertId())))));
-  }
-
-  // 공연 채팅방 id. 합류한 팀이 없어 방이 아직 없으면 비어 있다
-  @Transactional(readOnly = true)
-  public Optional<Long> findConcertRoomId(Long concertId) {
-    return chatRoomRepository.findByConcertRoomConcertId(concertId).map(ChatRoom::getId);
+                        || chatLeavePolicy.canLeaveConcertRoom(concerts.get(room.getConcertId())),
+                    mutedRoomIds.contains(room.getId()))));
   }
 
   // WebSocket 구독(/topic/chat-rooms/{roomId}) 권한. REST 조회와 같은 기준(두 밴드의 멤버)
@@ -246,6 +265,19 @@ public class ChatRoomService {
     }
   }
 
+  // 차단한 사이에는 서로 새 문의를 보낼 수 없다 (#60). 문의를 받는 밴드의 지금 대표자와 비교한다.
+  // 계정 단위라 그 밴드의 대표자가 바뀌면 막히지 않는다
+  private void checkNotBlocked(Long userId, Long targetBandId) {
+    for (Long leaderId : chatBandReader.findLeaderUserIds(List.of(targetBandId))) {
+      if (userBlockRepository.existsByBlockerUserIdAndBlockedUserId(userId, leaderId)) {
+        throw new BusinessException(ChatErrorCode.BLOCKED_TARGET);
+      }
+      if (userBlockRepository.existsByBlockerUserIdAndBlockedUserId(leaderId, userId)) {
+        throw new BusinessException(ChatErrorCode.BLOCKED_BY_TARGET);
+      }
+    }
+  }
+
   // 기존 문의방으로 보낸다. 내가 나간 방이었다면 메시지함에 다시 보이게 한다
   private InquiryCreateResponse reopen(ChatRoom room, Long userId) {
     chatRoomUserStateRepository
@@ -254,7 +286,6 @@ public class ChatRoomService {
     return InquiryCreateResponse.existing(room);
   }
 
-  // 기존 방 확인과 저장 사이에 같은 문의가 먼저 저장되면 UNIQUE에 걸린다. 다시 요청하면 기존 방을 돌려준다
   // 새 문의 알림은 방이 처음 생길 때 한 번만 보낸다 (기획 기준). 기존 방으로 다시 들어가면 보내지 않는다
   private void publishInquiryCreated(ChatRoom room, Long userId) {
     eventPublisher.publishEvent(
@@ -262,6 +293,7 @@ public class ChatRoomService {
             room.getId(), room.getTargetBandId(), room.getInquirerBandId(), userId));
   }
 
+  // 기존 방 확인과 저장 사이에 같은 문의가 먼저 저장되면 UNIQUE에 걸린다. 다시 요청하면 기존 방을 돌려준다
   private void saveNew(ChatRoom room, String uniqueConstraint) {
     try {
       chatRoomRepository.saveAndFlush(room);
@@ -283,5 +315,20 @@ public class ChatRoomService {
         .countUnreadByRoomIds(rooms.stream().map(ChatRoom::getId).toList(), userId)
         .stream()
         .collect(Collectors.toMap(UnreadCount::getRoomId, UnreadCount::getUnreadCount));
+  }
+
+  // 페이지에서 내가 알림을 끈 방. 페이지 범위를 넘으면 방이 없어 빈 IN ()이 되므로 쿼리하지 않는다
+  private Set<Long> findMutedRoomIds(List<ChatRoom> rooms, Long userId) {
+    if (rooms.isEmpty()) {
+      return Set.of();
+    }
+    return chatRoomUserStateRepository.findMutedRoomIds(
+        userId, rooms.stream().map(ChatRoom::getId).toList());
+  }
+
+  // 공연 채팅방 id. 합류한 팀이 없어 방이 아직 없으면 비어 있다
+  @Transactional(readOnly = true)
+  public Optional<Long> findConcertRoomId(Long concertId) {
+    return chatRoomRepository.findByConcertRoomConcertId(concertId).map(ChatRoom::getId);
   }
 }
