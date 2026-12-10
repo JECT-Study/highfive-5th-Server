@@ -46,10 +46,9 @@ public class ChatRoomUserStateService {
         state -> state.markRead(messageId));
   }
 
-  // 나가기 (#22)
-  // - 문의방: 방에서 내 밴드 쪽이 나간다. 메시지함에 다시 나타나지 않고 방도 열 수 없다.
-  //   대표자를 위임해도 그 밴드에는 다시 나타나지 않는다
-  // - 공연 채팅방: 사람마다 메시지함에서 숨긴다. 공연이 끝난 뒤에만 나갈 수 있다 (CHAT_009)
+  // 나가기 (#22). 나간 방은 다시 나타나지 않고 열 수도 없다
+  // - 문의방: 방에서 내 밴드 쪽이 나간다. 대표자를 위임해도 그 밴드에는 다시 나타나지 않는다
+  // - 공연 채팅방: 사람마다 나간다. 공연이 끝난 뒤에만 나갈 수 있다 (CHAT_009)
   public void leave(Long roomId, Long userId) {
     ChatRoom room = findReadableRoom(roomId, userId);
     chatLeavePolicy.checkLeavable(room);
@@ -60,14 +59,14 @@ public class ChatRoomUserStateService {
           userId,
           repository -> repository.markLeft(roomId, userId, now),
           state -> state.leave(now));
-      return;
-    }
-    // 내가 대표자이고 아직 나가지 않은 쪽. 두 쪽 모두의 대표자면 두 쪽 다 나간다
-    for (Long bandId : chatAccessChecker.findMyBandIds(room, userId)) {
-      if (room.isTargetBand(bandId)) {
-        chatRoomRepository.markTargetLeft(roomId, now);
-      } else {
-        chatRoomRepository.markInquirerLeft(roomId, now);
+    } else {
+      // 내가 대표자이고 아직 나가지 않은 쪽. 두 쪽 모두의 대표자면 두 쪽 다 나간다
+      for (Long bandId : chatAccessChecker.findMyBandIds(room, userId)) {
+        if (room.isTargetBand(bandId)) {
+          chatRoomRepository.markTargetLeft(roomId, now);
+        } else {
+          chatRoomRepository.markInquirerLeft(roomId, now);
+        }
       }
     }
     // 저장은 위에서 각자 커밋됐다. 열어 둔 화면의 구독을 끊도록 알린다

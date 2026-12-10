@@ -3,9 +3,11 @@ package com.ject.highfive.chat.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import com.ject.highfive.chat.entity.ChatRoom;
 import com.ject.highfive.chat.exception.ChatErrorCode;
+import com.ject.highfive.chat.repository.ChatRoomUserStateRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import java.util.Collection;
@@ -25,7 +27,9 @@ class ChatAccessCheckerTest {
 
   private final FakeChatBandReader reader = new FakeChatBandReader();
   private final FakeParticipants participants = new FakeParticipants();
-  private final ChatAccessChecker checker = new ChatAccessChecker(reader, participants);
+  // 나가기 기록은 ChatApiTest에서 실제 DB로 확인한다. 여기서는 늘 나가지 않은 상태
+  private final ChatAccessChecker checker =
+      new ChatAccessChecker(reader, participants, mock(ChatRoomUserStateRepository.class));
   private final ChatRoom room = ChatRoom.inquiry(100L, 200L, TARGET_BAND, INQUIRER_BAND);
 
   @Test

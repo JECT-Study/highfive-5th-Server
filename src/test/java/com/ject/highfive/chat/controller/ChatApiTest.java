@@ -968,7 +968,7 @@ class ChatApiTest {
   }
 
   @Test
-  @DisplayName("공연일이 지나면 공연 채팅방을 나갈 수 있고, 메시지함에서 사라진다")
+  @DisplayName("공연일이 지나면 공연 채팅방을 나갈 수 있고, 나간 뒤 새 메시지가 와도 다시 나타나지 않는다 (#22)")
   void concertRoomLeavableAfterConcert() throws Exception {
     Long roomId = newConcertRoomId(LocalDate.now(clock).minusDays(1));
 
@@ -983,6 +983,15 @@ class ChatApiTest {
     leave(inquirerUser, roomId).andExpect(status().isOk());
 
     listRooms(inquirerUser, "CONCERT").andExpect(jsonPath("$.data.totalElements").value(0));
+    send(hostUser, roomId, "나간 뒤 공지").andExpect(status().isCreated());
+    listRooms(inquirerUser, "CONCERT").andExpect(jsonPath("$.data.totalElements").value(0));
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(status().isForbidden());
+    // 나가기는 사람마다라 같은 팀의 팀원에게는 그대로 보인다
+    listRooms(inquirerMember, "CONCERT").andExpect(jsonPath("$.data.totalElements").value(1));
   }
 
   @Test

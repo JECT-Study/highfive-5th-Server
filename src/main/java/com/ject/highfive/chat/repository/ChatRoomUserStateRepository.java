@@ -75,4 +75,14 @@ public interface ChatRoomUserStateRepository extends JpaRepository<ChatRoomUserS
           + " where s.roomId = :roomId and s.userId in :userIds and s.blocked = true")
   Set<Long> findBlockedUserIds(
       @Param("roomId") Long roomId, @Param("userIds") Collection<Long> userIds);
+
+  // 공연 채팅방을 나갔는지 (#22). 나간 사람은 방을 다시 볼 수 없다
+  boolean existsByRoomIdAndUserIdAndLeftAtIsNotNull(Long roomId, Long userId);
+
+  // 새 메시지 푸시: 이 공연 채팅방을 나간 사람 (#22)
+  @Query(
+      "select s.userId from ChatRoomUserState s"
+          + " where s.roomId = :roomId and s.userId in :userIds and s.leftAt is not null")
+  Set<Long> findLeftUserIds(
+      @Param("roomId") Long roomId, @Param("userIds") Collection<Long> userIds);
 }

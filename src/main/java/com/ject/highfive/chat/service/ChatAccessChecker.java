@@ -3,6 +3,7 @@ package com.ject.highfive.chat.service;
 import com.ject.highfive.chat.entity.ChatRoom;
 import com.ject.highfive.chat.entity.InquiryStatus;
 import com.ject.highfive.chat.exception.ChatErrorCode;
+import com.ject.highfive.chat.repository.ChatRoomUserStateRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import java.util.List;
@@ -18,6 +19,7 @@ public class ChatAccessChecker {
 
   private final ChatBandReader chatBandReader;
   private final ChatRoomParticipants chatRoomParticipants;
+  private final ChatRoomUserStateRepository chatRoomUserStateRepository;
 
   // 볼 수 있는 참여 밴드가 있어야 한다 (findMyBandIds)
   public void checkReadable(ChatRoom room, Long userId) {
@@ -27,10 +29,16 @@ public class ChatAccessChecker {
   }
 
   // 방의 참여 밴드 중 내가 볼 수 있는 밴드. 방 상세의 myBandIds
-  // - 공연 채팅방: 내가 속한 참여 팀. 대표자는 입력하고 팀원은 보기만 한다 (#30)
+  // - 공연 채팅방: 내가 속한 참여 팀. 대표자는 입력하고 팀원은 보기만 한다 (#30).
+  //   사람마다 나가며, 내가 나간 방은 다시 볼 수 없다 (#22)
   // - 문의방: 내가 대표자인 밴드만. 문의는 양쪽 대표자끼리의 1대1 대화라 팀원은 볼 수 없다 (#19).
   //   대표자를 위임하면 방도 새 대표자에게 넘어간다 (#20). 그 밴드 쪽이 나간 방은 볼 수 없다 (#22)
   public List<Long> findMyBandIds(ChatRoom room, Long userId) {
+    if (room.isConcertRoom()
+        && chatRoomUserStateRepository.existsByRoomIdAndUserIdAndLeftAtIsNotNull(
+            room.getId(), userId)) {
+      return List.of();
+    }
     Set<Long> myBandIds = chatBandReader.findBandIds(userId);
     if (myBandIds.isEmpty()) {
       return List.of();
