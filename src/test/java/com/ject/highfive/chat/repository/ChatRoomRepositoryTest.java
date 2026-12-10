@@ -16,6 +16,7 @@ import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.support.RecruitPostFixture;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -61,20 +62,22 @@ class ChatRoomRepositoryTest {
   }
 
   @Test
-  @DisplayName("공고와 문의 밴드로 기존 문의방을 찾는다")
-  void findByRecruitPostIdAndInquirerBandId() {
+  @DisplayName("공고와 문의 밴드로 열린 문의방을 찾는다")
+  void findByOpenRecruitPostIdAndInquirerBandId() {
     RecruitPost post = savedPost();
     ChatRoom saved = chatRoomRepository.saveAndFlush(inquiry(post, inquirerBandId));
     em.clear();
 
     assertThat(
-            chatRoomRepository.findByRecruitPostIdAndInquirerBandId(post.getId(), inquirerBandId))
+            chatRoomRepository.findByOpenRecruitPostIdAndInquirerBandId(
+                post.getId(), inquirerBandId))
         .get()
         .extracting(ChatRoom::getId)
         .isEqualTo(saved.getId());
     // 조회만 하므로 없는 밴드 id여도 된다 (FK는 저장할 때만 본다)
     assertThat(
-            chatRoomRepository.findByRecruitPostIdAndInquirerBandId(post.getId(), Long.MAX_VALUE))
+            chatRoomRepository.findByOpenRecruitPostIdAndInquirerBandId(
+                post.getId(), Long.MAX_VALUE))
         .isEmpty();
   }
 
@@ -236,5 +239,30 @@ class ChatRoomRepositoryTest {
     assertThat(found.getSystemType()).isEqualTo(SystemMessageType.LEADER_CHANGED);
     assertThat(found.getSubjectBandId()).isEqualTo(inquirerBandId);
     assertThat(found.getSubjectUserId()).isEqualTo(SENDER_USER_ID);
+  }
+
+  @Test
+  @DisplayName("한쪽이 나간 문의방은 찾지 않고, 같은 공고·프로필에 새 문의방을 만들 수 있다 (V43)")
+  void closedRoomAllowsNewRoom() {
+    RecruitPost post = savedPost();
+    ChatRoom postRoom = chatRoomRepository.saveAndFlush(inquiry(post, inquirerBandId));
+    ChatRoom profileRoom =
+        chatRoomRepository.saveAndFlush(ChatRoom.bandInquiry(hostBandId, inquirerBandId));
+
+    chatRoomRepository.markInquirerLeft(postRoom.getId(), LocalDateTime.now());
+    chatRoomRepository.markTargetLeft(profileRoom.getId(), LocalDateTime.now());
+    em.clear();
+
+    assertThat(
+            chatRoomRepository.findByOpenRecruitPostIdAndInquirerBandId(
+                post.getId(), inquirerBandId))
+        .isEmpty();
+    assertThat(
+            chatRoomRepository.findByProfileTargetBandIdAndInquirerBandId(
+                hostBandId, inquirerBandId))
+        .isEmpty();
+    chatRoomRepository.saveAndFlush(inquiry(post, inquirerBandId));
+    chatRoomRepository.saveAndFlush(ChatRoom.bandInquiry(hostBandId, inquirerBandId));
+    assertThat(chatRoomRepository.count()).isEqualTo(4);
   }
 }

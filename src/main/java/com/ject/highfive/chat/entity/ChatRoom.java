@@ -33,7 +33,7 @@ import lombok.NoArgsConstructor;
     uniqueConstraints = {
       @UniqueConstraint(
           name = ChatRoom.POST_INQUIRER_UNIQUE_CONSTRAINT,
-          columnNames = {"recruit_post_id", "inquirer_band_id"}),
+          columnNames = {"open_recruit_post_id", "inquirer_band_id"}),
       @UniqueConstraint(
           name = ChatRoom.PROFILE_INQUIRER_UNIQUE_CONSTRAINT,
           columnNames = {"profile_target_band_id", "inquirer_band_id"}),
@@ -44,9 +44,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChatRoom extends BaseTimeEntity {
 
-  // 같은 공고에 같은 밴드가 두 번 문의하면 이 제약에 걸린다. 동시 요청 처리에서 이름으로 구분한다
-  public static final String POST_INQUIRER_UNIQUE_CONSTRAINT = "uk_chat_rooms_post_inquirer";
-  // 같은 밴드 프로필에 같은 밴드가 두 번 문의하면 이 제약에 걸린다
+  // 같은 공고에 같은 밴드의 열린 문의방이 두 개 생기면 이 제약에 걸린다. 동시 요청 처리에서 이름으로 구분한다
+  public static final String POST_INQUIRER_UNIQUE_CONSTRAINT = "uk_chat_rooms_open_post_inquirer";
+  // 같은 밴드 프로필에 같은 밴드의 열린 문의방이 두 개 생기면 이 제약에 걸린다
   public static final String PROFILE_INQUIRER_UNIQUE_CONSTRAINT = "uk_chat_rooms_profile_inquirer";
   // 같은 공연에 공연 채팅방을 두 번 만들면 이 제약에 걸린다
   public static final String CONCERT_ROOM_UNIQUE_CONSTRAINT = "uk_chat_rooms_concert_room";
@@ -63,6 +63,12 @@ public class ChatRoom extends BaseTimeEntity {
   @Column(name = "recruit_post_id")
   private Long recruitPostId;
 
+  // 열린 공고 문의방만 recruit_post_id와 같은 값을 갖고, 한쪽이라도 나가면(닫힌 방) NULL이 된다 (#22).
+  // MySQL에 부분 UNIQUE가 없어 이 컬럼의 UNIQUE로 같은 공고·같은 밴드의 열린 방을 하나로 막는다.
+  // 닫힌 방은 여럿이어도 되므로 다시 문의하면 새 방을 만들 수 있다 (recruit_posts.active_concert_id와 같은 방식)
+  @Column(name = "open_recruit_post_id")
+  private Long openRecruitPostId;
+
   // 공고 문의(공고의 공연)와 공연 채팅방에 값이 있다
   @Column(name = "concert_id")
   private Long concertId;
@@ -75,8 +81,8 @@ public class ChatRoom extends BaseTimeEntity {
   @Column(name = "inquirer_band_id")
   private Long inquirerBandId;
 
-  // 밴드 프로필 문의만 target_band_id와 같은 값을 갖는다.
-  // MySQL에 부분 UNIQUE가 없어 이 컬럼의 UNIQUE로 같은 프로필 문의를 하나로 막는다 (Band.activeName과 같은 방식)
+  // 열린 밴드 프로필 문의방만 target_band_id와 같은 값을 갖고, 한쪽이라도 나가면 NULL이 된다 (#22).
+  // MySQL에 부분 UNIQUE가 없어 이 컬럼의 UNIQUE로 같은 프로필의 열린 문의를 하나로 막는다 (Band.activeName과 같은 방식)
   @Column(name = "profile_target_band_id")
   private Long profileTargetBandId;
 
@@ -121,6 +127,7 @@ public class ChatRoom extends BaseTimeEntity {
       InquiryStatus inquiryStatus) {
     this.type = type;
     this.recruitPostId = recruitPostId;
+    this.openRecruitPostId = recruitPostId;
     this.concertId = concertId;
     this.targetBandId = targetBandId;
     this.inquirerBandId = inquirerBandId;

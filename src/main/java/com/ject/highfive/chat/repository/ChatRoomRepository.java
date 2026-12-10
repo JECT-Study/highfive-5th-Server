@@ -17,8 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
 
-  // 이미 문의한 공고면 기존 방으로 보낸다 (문의 채팅 비고)
-  Optional<ChatRoom> findByRecruitPostIdAndInquirerBandId(Long recruitPostId, Long inquirerBandId);
+  // 이미 문의한 공고면 열린 방으로 보낸다 (문의 채팅 비고). 닫힌 방(한쪽이 나간 방)은 찾지 않아 새 방을 만든다 (#22)
+  Optional<ChatRoom> findByOpenRecruitPostIdAndInquirerBandId(
+      Long openRecruitPostId, Long inquirerBandId);
 
   // 벌크 UPDATE는 @Version을 확인하지도 올리지도 않아, 같은 방에 동시에 보낸 메시지끼리 충돌하지 않는다.
   // 늦게 커밋된 이전 메시지가 더 최근 메시지를 덮어쓰지 않도록 id가 더 클 때만 바꾼다
@@ -32,19 +33,22 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
       @Param("createdAt") LocalDateTime createdAt);
 
   // 문의방 나가기 (#22). 이미 나갔으면 처음 나간 시각을 그대로 둔다.
+  // 한쪽이라도 나가면 닫힌 방이라, 같은 공고·프로필에 다시 문의할 수 있도록 열린 방 표시를 지운다.
   // 나가기 서비스는 트랜잭션 없이 부르므로 각자 트랜잭션에서 끝낸다.
-  // 수락·거절은 비관적 락(findForUpdateById)으로 읽으므로 이 값을 이전 값으로 덮어쓰지 않는다
+  // 수락·거절은 비관적 락(findForUpdateById)으로 읽으므로 이 값들을 이전 값으로 덮어쓰지 않는다
   @Transactional
   @Modifying
   @Query(
-      "update ChatRoom r set r.targetLeftAt = :now"
+      "update ChatRoom r set r.targetLeftAt = :now,"
+          + " r.openRecruitPostId = null, r.profileTargetBandId = null"
           + " where r.id = :roomId and r.targetLeftAt is null")
   int markTargetLeft(@Param("roomId") Long roomId, @Param("now") LocalDateTime now);
 
   @Transactional
   @Modifying
   @Query(
-      "update ChatRoom r set r.inquirerLeftAt = :now"
+      "update ChatRoom r set r.inquirerLeftAt = :now,"
+          + " r.openRecruitPostId = null, r.profileTargetBandId = null"
           + " where r.id = :roomId and r.inquirerLeftAt is null")
   int markInquirerLeft(@Param("roomId") Long roomId, @Param("now") LocalDateTime now);
 
@@ -103,7 +107,7 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
       @Param("concert") boolean concert,
       Pageable pageable);
 
-  // 이미 같은 밴드 프로필에 문의했으면 기존 방으로 보낸다
+  // 이미 같은 밴드 프로필에 문의했으면 열린 방으로 보낸다. 닫힌 방은 profile_target_band_id가 NULL이라 찾지 않는다 (#22)
   Optional<ChatRoom> findByProfileTargetBandIdAndInquirerBandId(
       Long profileTargetBandId, Long inquirerBandId);
 

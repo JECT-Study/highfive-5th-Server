@@ -1299,6 +1299,63 @@ class ChatApiTest {
         .andExpect(jsonPath("$.data.blockTarget").doesNotExist());
   }
 
+  @Test
+  @DisplayName("문의방을 나간 뒤 같은 공고에 다시 문의하면 새 채팅방이 생기고 새 문의 알림이 간다 (#22)")
+  void inquireAgainAfterLeave() throws Exception {
+    Long postId = savedPostId();
+    Long oldRoomId =
+        longAt(inquire(inquirerUser, postId, inquirerBand).andReturn(), "$.data.chatRoomId");
+    leave(inquirerUser, oldRoomId).andExpect(status().isOk());
+
+    MvcResult again =
+        inquire(inquirerUser, postId, inquirerBand)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.created").value(true))
+            .andReturn();
+    Long againRoomId = longAt(again, "$.data.chatRoomId");
+
+    assertThat(againRoomId).isNotEqualTo(oldRoomId);
+    listRooms(inquirerUser)
+        .andExpect(jsonPath("$.data.totalElements").value(1))
+        .andExpect(jsonPath("$.data.content[0].chatRoomId").value(againRoomId));
+    // 받은 쪽에는 상대가 나간 이전 방과 새 방이 함께 보인다
+    listRooms(hostUser, "RECEIVED").andExpect(jsonPath("$.data.totalElements").value(2));
+    assertThat(events.stream(InquiryCreatedEvent.class)).hasSize(2);
+  }
+
+  @Test
+  @DisplayName("받은 쪽이 나간 뒤 같은 공고에 다시 문의해도 새 채팅방이 생긴다 (#22)")
+  void inquireAgainAfterCounterpartLeft() throws Exception {
+    Long postId = savedPostId();
+    Long oldRoomId =
+        longAt(inquire(inquirerUser, postId, inquirerBand).andReturn(), "$.data.chatRoomId");
+    leave(hostUser, oldRoomId).andExpect(status().isOk());
+
+    MvcResult again =
+        inquire(inquirerUser, postId, inquirerBand).andExpect(status().isCreated()).andReturn();
+
+    assertThat(longAt(again, "$.data.chatRoomId")).isNotEqualTo(oldRoomId);
+    // 문의한 쪽에는 상대가 나간 이전 방과 새 방이 함께 보인다
+    listRooms(inquirerUser, "SENT").andExpect(jsonPath("$.data.totalElements").value(2));
+    listRooms(hostUser).andExpect(jsonPath("$.data.totalElements").value(1));
+  }
+
+  @Test
+  @DisplayName("나간 밴드 프로필 문의방은 같은 프로필에 다시 문의하면 새 채팅방이 생긴다 (#22)")
+  void bandInquiryAgainAfterLeave() throws Exception {
+    Long oldRoomId = newBandInquiryRoomId();
+    leave(inquirerUser, oldRoomId).andExpect(status().isOk());
+
+    MvcResult again =
+        bandInquire(inquirerUser, hostBand, inquirerBand)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.created").value(true))
+            .andReturn();
+
+    assertThat(longAt(again, "$.data.chatRoomId")).isNotEqualTo(oldRoomId);
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.totalElements").value(1));
+  }
+
   private record Inquiry(Long roomId, Long concertId) {}
 
   private Inquiry newInquiry() throws Exception {
