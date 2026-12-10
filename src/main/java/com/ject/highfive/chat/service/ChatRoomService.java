@@ -299,4 +299,10 @@ public class ChatRoomService {
     return chatRoomUserStateRepository.findMutedRoomIds(
         userId, rooms.stream().map(ChatRoom::getId).toList());
   }
+
+  // 공연 채팅방 id. 합류한 팀이 없어 방이 아직 없으면 비어 있다
+  @Transactional(readOnly = true)
+  public Optional<Long> findConcertRoomId(Long concertId) {
+    return chatRoomRepository.findByConcertRoomConcertId(concertId).map(ChatRoom::getId);
+  }
 }
