@@ -83,6 +83,7 @@ class ChatSubscriptionRevokerTest {
   private ChatParticipants participants;
   private Long concertId;
   private Long roomId;
+  private Long inquiryRoomId;
 
   @BeforeEach
   void setUp() {
@@ -97,7 +98,8 @@ class ChatSubscriptionRevokerTest {
             .lineupOrder(1)
             .build());
     Long postId = recruitPostRepository.save(RecruitPostFixture.recruitPost(concert)).getId();
-    Long inquiryRoomId =
+
+    inquiryRoomId =
         chatRoomService
             .createInquiry(
                 participants.inquirerUser(),
@@ -261,5 +263,31 @@ class ChatSubscriptionRevokerTest {
         .get()
         .extracting(ConcertTeam::getStatus)
         .isEqualTo(ConcertTeamStatus.KICKED);
+  }
+
+  @Test
+  @DisplayName("대표자를 위임하면 이전 대표자의 문의방 구독은 끊기고, 팀원으로 남은 공연 채팅방은 계속 받는다")
+  void previousLeaderStopsReceivingInquiryRoom() throws Exception {
+    BlockingQueue<String> inquiryReceived = new LinkedBlockingQueue<>();
+    BlockingQueue<String> concertReceived = new LinkedBlockingQueue<>();
+    StompSession session = connect(participants.inquirerUser());
+    subscribe(session, inquiryRoomId, inquiryReceived);
+    subscribe(session, roomId, concertReceived);
+
+    bandTeamService.delegateLeader(
+        participants.inquirerUser(), participants.inquirerBand(), participants.inquirerMember());
+    // 위임 안내 메시지는 구독이 끊기기 전에 도착할 수 있어 비우고 확인한다
+    Thread.sleep(QUIET_MILLIS);
+    inquiryReceived.clear();
+    concertReceived.clear();
+
+    chatMessageService.send(
+        inquiryRoomId, participants.hostUser(), new ChatMessageSendRequest("위임 뒤 문의방", null));
+    chatMessageService.send(
+        roomId, participants.hostUser(), new ChatMessageSendRequest("위임 뒤 공연 채팅방", null));
+
+    assertThat(concertReceived.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isNotNull();
+    Thread.sleep(QUIET_MILLIS);
+    assertThat(inquiryReceived).isEmpty();
   }
 }

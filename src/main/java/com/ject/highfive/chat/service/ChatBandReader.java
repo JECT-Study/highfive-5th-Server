@@ -25,4 +25,7 @@ public interface ChatBandReader {
 
   // 밴드들의 지금 멤버 전원 (합류 알림 받는 사람). 두 밴드에 속한 사람은 한 번만
   Set<Long> findMemberUserIds(Collection<Long> bandIds);
+
+  // 이 밴드들 중 사용자가 지금 대표자인 밴드 (메시지함의 문의방)
+  Set<Long> findLeaderBandIds(Long userId, Collection<Long> bandIds);
 }

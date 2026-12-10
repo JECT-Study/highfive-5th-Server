@@ -1,5 +1,6 @@
 package com.ject.highfive.chat.websocket;
 
+import com.ject.highfive.band.service.BandLeaderDelegatedEvent;
 import com.ject.highfive.band.service.BandMemberRemovedEvent;
 import com.ject.highfive.chat.service.ChatRoomService;
 import com.ject.highfive.concert.service.ConcertTeamRemovedEvent;
@@ -25,6 +26,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 // 이벤트마다 관련된 구독만 골라 권한을 다시 확인하고, 없으면 끊는다.
 // - 참여 밴드 빼기: 그 공연 채팅방의 구독 전체. 남은 팀에도 속한 회원은 확인을 통과해 유지된다
 // - 팀원 내보내기: 내보낸 회원의 채팅 구독 전체
+// - 대표자 위임: 이전 대표자의 채팅 구독 전체. 문의방은 끊기고, 팀원으로 남는 공연 채팅방은 확인을 통과해 유지된다
 // - 탈퇴: 탈퇴 회원의 구독 전체. 탈퇴로 삭제된 밴드가 있으면 그 밴드 멤버도 빠지므로 모든 채팅 구독
 // 커밋 직전에 들어온 SUBSCRIBE가 이 확인이 끝난 뒤에 등록되면 구독이 남을 수 있다.
 // 막으려면 수신자별 전송으로 바꿔야 해서 하지 않는다 (심화). 서비스는 WebSocket을 모른다
@@ -52,6 +54,13 @@ public class ChatSubscriptionRevoker {
     run(
         "bandId=" + event.bandId() + ", userId=" + event.removedUserId(),
         () -> revoke(s -> isUser(s, event.removedUserId())));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onLeaderDelegated(BandLeaderDelegatedEvent event) {
+    run(
+        "bandId=" + event.bandId() + ", userId=" + event.previousLeaderUserId(),
+        () -> revoke(s -> isUser(s, event.previousLeaderUserId())));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

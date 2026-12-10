@@ -36,7 +36,7 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
   Optional<ChatRoom> findForUpdateById(Long id);
 
   // 메시지함. 탭이 고른 방만.
-  // - 받은 문의·보낸 문의: 내 밴드가 문의를 받은 밴드·문의한 밴드인 문의방
+  // - 받은 문의·보낸 문의: 내가 대표자인 밴드가 문의를 받은 밴드·문의한 밴드인 문의방 (팀원은 볼 수 없다, #19)
   // - 공연 채팅: 내 밴드가 그 공연의 JOINED 참여 팀인 공연 채팅방 (공연에서 빠지면 바로 안 보인다)
   // 내가 나간 방은 나간 뒤 활동(새 메시지)이 있을 때만 보인다. 메시지가 없는 방은 만든 시각으로 정렬한다
   // 내가 차단한 방은 보이지 않는다
@@ -46,13 +46,13 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
               + " left join ChatRoomUserState s on s.roomId = r.id and s.userId = :userId"
               + " where (("
               + "r.type = com.ject.highfive.chat.entity.ChatRoomType.INQUIRY"
-              + " and ((:received = true and r.targetBandId in :bandIds)"
-              + " or (:sent = true and r.inquirerBandId in :bandIds)))"
+              + " and ((:received = true and r.targetBandId in :inquiryBandIds)"
+              + " or (:sent = true and r.inquirerBandId in :inquiryBandIds)))"
               + " or (:concert = true"
               + " and r.type = com.ject.highfive.chat.entity.ChatRoomType.CONCERT"
               + " and exists (select 1 from ConcertTeam t where t.concert.id = r.concertId"
               + " and t.status = com.ject.highfive.concert.entity.ConcertTeamStatus.JOINED"
-              + " and t.bandId in :bandIds)))"
+              + " and t.bandId in :concertBandIds)))"
               + " and (s.leftAt is null or coalesce(r.lastMessageAt, r.createdAt) > s.leftAt)"
               + " and (s.id is null or s.blocked = false)"
               + " order by coalesce(r.lastMessageAt, r.createdAt) desc, r.id desc",
@@ -61,18 +61,19 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
               + " left join ChatRoomUserState s on s.roomId = r.id and s.userId = :userId"
               + " where (("
               + "r.type = com.ject.highfive.chat.entity.ChatRoomType.INQUIRY"
-              + " and ((:received = true and r.targetBandId in :bandIds)"
-              + " or (:sent = true and r.inquirerBandId in :bandIds)))"
+              + " and ((:received = true and r.targetBandId in :inquiryBandIds)"
+              + " or (:sent = true and r.inquirerBandId in :inquiryBandIds)))"
               + " or (:concert = true"
               + " and r.type = com.ject.highfive.chat.entity.ChatRoomType.CONCERT"
               + " and exists (select 1 from ConcertTeam t where t.concert.id = r.concertId"
               + " and t.status = com.ject.highfive.concert.entity.ConcertTeamStatus.JOINED"
-              + " and t.bandId in :bandIds)))"
+              + " and t.bandId in :concertBandIds)))"
               + " and (s.leftAt is null or coalesce(r.lastMessageAt, r.createdAt) > s.leftAt)"
               + " and (s.id is null or s.blocked = false)")
   Page<ChatRoom> findVisibleRooms(
       @Param("userId") Long userId,
-      @Param("bandIds") Collection<Long> bandIds,
+      @Param("inquiryBandIds") Collection<Long> inquiryBandIds,
+      @Param("concertBandIds") Collection<Long> concertBandIds,
       @Param("received") boolean received,
       @Param("sent") boolean sent,
       @Param("concert") boolean concert,

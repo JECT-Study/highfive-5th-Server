@@ -167,18 +167,26 @@ class ChatWebSocketTest {
   }
 
   @Test
-  @DisplayName("대표자가 아닌 팀원도 구독해서 메시지를 실시간으로 받는다")
-  void memberReceivesMessage() throws Exception {
+  @DisplayName("문의방은 대표자끼리라 팀원은 구독할 수 없고 ERROR 프레임에 권한 오류 코드가 온다 (#19)")
+  void memberCannotSubscribeInquiryRoom() throws Exception {
     Long roomId = newRoomId();
-    BlockingQueue<String> received = new LinkedBlockingQueue<>();
-    StompSession session = connect(inquirerMember, new LinkedBlockingQueue<>());
-    subscribe(session, roomId, received);
+    BlockingQueue<String> errors = new LinkedBlockingQueue<>();
+    StompSession session = connect(inquirerMember, errors);
 
-    chatMessageService.send(roomId, hostUser, new ChatMessageSendRequest("팀원도 보이나요", null));
+    session.subscribe(
+        "/topic/chat-rooms/" + roomId,
+        new StompFrameHandler() {
+          @Override
+          public Type getPayloadType(StompHeaders headers) {
+            return String.class;
+          }
 
-    String json = received.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
-    assertThat(json).isNotNull();
-    assertThat((String) JsonPath.read(json, "$.content")).isEqualTo("팀원도 보이나요");
+          @Override
+          public void handleFrame(StompHeaders headers, Object payload) {}
+        });
+
+    assertThat(errors.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+        .isEqualTo(AuthErrorCode.FORBIDDEN.getCode());
   }
 
   @Test
