@@ -8,13 +8,15 @@ import com.ject.highfive.report.dto.ReportCreateRequest;
 import com.ject.highfive.report.dto.ReportCreateResponse;
 import com.ject.highfive.report.entity.Report;
 import com.ject.highfive.report.repository.ReportRepository;
+import com.ject.highfive.report.service.ReportCreatedEvent;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 채팅방 신고 (JECT-82, 기획서 #30·#60). 방을 볼 수 있는 사람이면 문의방·공연 채팅방 모두 신고할 수 있고,
-// 같은 방에서 새 문제가 생길 수 있어 횟수 제한이 없다. 운영 메일 발송은 따로 붙인다
+// 같은 방에서 새 문제가 생길 수 있어 횟수 제한이 없다. 저장이 커밋되면 운영 메일을 보낸다 (ReportMailListener)
 @Service
 @RequiredArgsConstructor
 public class ChatRoomReportService {
@@ -22,6 +24,7 @@ public class ChatRoomReportService {
   private final ChatRoomRepository chatRoomRepository;
   private final ChatAccessChecker chatAccessChecker;
   private final ReportRepository reportRepository;
+  private final ApplicationEventPublisher eventPublisher;
 
   @Transactional
   public ReportCreateResponse report(Long roomId, Long userId, ReportCreateRequest request) {
@@ -39,6 +42,9 @@ public class ChatRoomReportService {
                 request.reason(),
                 request.detail(),
                 room.getLastMessageId()));
+
+    eventPublisher.publishEvent(new ReportCreatedEvent(report.getId()));
+
     return new ReportCreateResponse(report.getId());
   }
 
