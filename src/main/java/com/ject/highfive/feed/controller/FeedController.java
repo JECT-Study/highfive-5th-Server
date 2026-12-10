@@ -35,8 +35,10 @@ public class FeedController {
       description =
           "참여 팀 멤버가 합동공연 피드에 글을 쓴다. 공개 범위는 ALL(전체 참여 팀) 또는 TEAM(고른 내 밴드만)이다. "
               + "ALL이면 bandIds를 보내도 무시하고 서버가 내 참여 밴드 전부로 채운다. "
-              + "사진·파일은 업로드한 fileKey로 받는다.\n\n"
-              + "에러: COMMON_004(필수값·길이·개수, TEAM인데 bandIds 없음), "
+              + "사진·파일은 업로드 URL 발급 API(POST /api/v1/uploads/presigned-url)가 준 fileKey로 받는다. "
+              + "사진(imageFileKeys, 최대 10장)은 용도 FEED_IMAGE, "
+              + "첨부(attachments, 최대 5개)는 용도 FEED_FILE로 올린 키만 쓸 수 있다.\n\n"
+              + "에러: COMMON_004(필수값·길이·개수, TEAM인데 bandIds 없음, 다른 용도로 올린 fileKey), "
               + "CONCERT_001(공연 없음), AUTH_005(참여 팀 멤버가 아님, TEAM에 내 밴드가 아닌 id)")
   @PostMapping("/concerts/{concertId}/feeds")
   @ResponseStatus(HttpStatus.CREATED)
@@ -51,8 +53,9 @@ public class FeedController {
   @Operation(
       summary = "피드 글 수정",
       description =
-          "작성자가 글을 고친다. 본문은 작성과 같고 전체 교체다. 유지할 사진·첨부도 fileKey를 다시 보낸다.\n\n"
-              + "에러: COMMON_004(검증 실패), CONCERT_004(글 없음), CONCERT_001(공연 없음·삭제됨), "
+          "작성자가 글을 고친다. 본문은 작성과 같고 전체 교체다. 유지할 사진·첨부도 fileKey를 다시 보낸다. "
+              + "fileKey 규칙은 작성과 같다.\n\n"
+              + "에러: COMMON_004(검증 실패, 다른 용도로 올린 fileKey),CONCERT_004(글 없음), CONCERT_001(공연 없음·삭제됨), "
               + "AUTH_005(작성자가 아님, 지금은 참여 팀 멤버가 아님, TEAM에 내 밴드가 아닌 id)")
   @PutMapping("/feeds/{feedId}")
   public ApiResponse<Map<String, Object>> update(
