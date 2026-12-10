@@ -10,15 +10,25 @@ import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.chat.dto.BandInquiryCreateRequest;
 import com.ject.highfive.chat.dto.ChatMessageSendRequest;
+import com.ject.highfive.chat.dto.InquiryCreateRequest;
+import com.ject.highfive.concert.entity.Concert;
+import com.ject.highfive.concert.entity.ConcertTeam;
+import com.ject.highfive.concert.entity.Genre;
+import com.ject.highfive.concert.repository.ConcertRepository;
+import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.notification.entity.DevicePlatform;
 import com.ject.highfive.notification.entity.DeviceToken;
 import com.ject.highfive.notification.repository.DeviceTokenRepository;
 import com.ject.highfive.notification.repository.NotificationRepository;
 import com.ject.highfive.notification.service.PushMessage;
 import com.ject.highfive.notification.service.PushSender;
+import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.support.ChatParticipants;
+import com.ject.highfive.support.RecruitPostFixture;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -47,6 +57,11 @@ class ChatMessagePushTest {
   @Autowired NotificationRepository notificationRepository;
   @MockitoBean PushSender pushSender;
   @Autowired ChatBlockService chatBlockService;
+  @Autowired ConcertRepository concertRepository;
+  @Autowired ConcertTeamRepository concertTeamRepository;
+  @Autowired RecruitPostRepository recruitPostRepository;
+  @Autowired ChatInquiryAnswerService chatInquiryAnswerService;
+  @Autowired Clock clock;
 
   private ChatParticipants participants;
   private Long roomId;
@@ -161,6 +176,47 @@ class ChatMessagePushTest {
 
     send(participants.inquirerUser(), "차단된 줄 모르고 보내요");
 
+    verify(pushSender, never()).send(any());
+  }
+
+  @Test
+  @DisplayName("공연 채팅방을 나간 대표자에게는 새 메시지 푸시를 보내지 않는다 (#22)")
+  void leftConcertRoomGetsNoPush() {
+    // 끝난 공연의 공연 채팅방: 주최 팀 + 문의 → 수락으로 합류한 팀
+    Concert concert =
+        concertRepository.save(
+            Concert.builder()
+                .hostBandId(participants.hostBand())
+                .createdBy(participants.hostUser())
+                .title("지난 합동공연")
+                .recruitTeamCount(3)
+                .performDate(LocalDate.now(clock).minusDays(1))
+                .genres(List.of(Genre.ROCK))
+                .build());
+    concertTeamRepository.save(
+        ConcertTeam.builder()
+            .concert(concert)
+            .bandId(participants.hostBand())
+            .lineupOrder(1)
+            .build());
+    Long postId = recruitPostRepository.save(RecruitPostFixture.recruitPost(concert)).getId();
+    Long inquiryRoomId =
+        chatRoomService
+            .createInquiry(
+                participants.inquirerUser(),
+                new InquiryCreateRequest(postId, participants.inquirerBand()))
+            .chatRoomId();
+    chatInquiryAnswerService.accept(inquiryRoomId, participants.hostUser());
+    Long concertRoomId =
+        chatRoomService.getConcertRoom(concert.getId(), participants.hostUser()).chatRoomId();
+    chatRoomUserStateService.leave(concertRoomId, participants.inquirerUser());
+    // 수락할 때 가는 합류 알림은 이 테스트에서 보지 않는다
+    clearInvocations(pushSender);
+
+    chatMessageService.send(
+        concertRoomId, participants.hostUser(), new ChatMessageSendRequest("나간 뒤 공지", null));
+
+    // 받을 사람은 보낸 주최자와 나간 문의 밴드 대표자뿐이라 아무에게도 가지 않는다
     verify(pushSender, never()).send(any());
   }
 }

@@ -68,9 +68,11 @@ public class ChatRoomService {
   @Transactional
   public InquiryCreateResponse createInquiry(Long userId, InquiryCreateRequest request) {
     checkLeader(userId, request.bandId());
-    // 이미 문의한 공고면 기존 방으로 보낸다. 공고가 그 뒤에 마감·삭제됐어도 대화는 이어간다
+
+    // 이미 문의한 공고에 열린 방이 있으면 그 방으로 보낸다. 공고가 그 뒤에 마감·삭제됐어도 대화는 이어간다.
+    // 나간 방(닫힌 방)은 찾지 않으므로 새 방을 만든다 (#22)
     Optional<ChatRoom> existing =
-        chatRoomRepository.findByRecruitPostIdAndInquirerBandId(
+        chatRoomRepository.findByOpenRecruitPostIdAndInquirerBandId(
             request.recruitPostId(), request.bandId());
 
     if (existing.isPresent()) {
@@ -104,9 +106,11 @@ public class ChatRoomService {
   @Transactional
   public InquiryCreateResponse createBandInquiry(Long userId, BandInquiryCreateRequest request) {
     checkLeader(userId, request.bandId());
-    checkLeader(userId, request.bandId());
+
     checkNotBlocked(userId, request.targetBandId());
-    // 이미 같은 밴드 프로필에 문의했으면 기존 방으로 보낸다. 상대 밴드가 그 뒤에 삭제됐어도 대화는 남는다
+
+    // 이미 같은 밴드 프로필에 열린 방이 있으면 그 방으로 보낸다. 상대 밴드가 그 뒤에 삭제됐어도 대화는 남는다.
+    // 나간 방(닫힌 방)은 찾지 않으므로 새 방을 만든다 (#22)
     Optional<ChatRoom> existing =
         chatRoomRepository.findByProfileTargetBandIdAndInquirerBandId(
             request.targetBandId(), request.bandId());
@@ -156,11 +160,6 @@ public class ChatRoomService {
     Optional<ChatRoomUserState> myState =
         chatRoomUserStateRepository.findByRoomIdAndUserId(room.getId(), userId);
 
-    Long myLastReadMessageId =
-        chatRoomUserStateRepository
-            .findByRoomIdAndUserId(room.getId(), userId)
-            .map(ChatRoomUserState::getLastReadMessageId)
-            .orElse(null);
     return new ChatRoomDetailResponse(
         room.getId(),
         room.getType(),
@@ -173,6 +172,8 @@ public class ChatRoomService {
         participantBandIds.stream().map(id -> BandResponse.of(id, bands.get(id))).toList(),
         chatAccessChecker.findMyBandIds(room, userId),
         chatAccessChecker.canWrite(room, userId),
+        // 볼 수 있다면 우리 쪽은 나가지 않았으므로, 닫힌 방이면 상대가 나간 것이다
+        room.isClosed(),
         chatAccessChecker.canAnswer(room, userId),
         chatLeavePolicy.canLeave(room),
         myState.map(ChatRoomUserState::getLastReadMessageId).orElse(null),

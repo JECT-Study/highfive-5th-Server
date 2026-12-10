@@ -2,6 +2,7 @@ package com.ject.highfive.chat.websocket;
 
 import com.ject.highfive.band.service.BandLeaderDelegatedEvent;
 import com.ject.highfive.band.service.BandMemberRemovedEvent;
+import com.ject.highfive.chat.service.ChatRoomLeftEvent;
 import com.ject.highfive.chat.service.ChatRoomService;
 import com.ject.highfive.concert.service.ConcertTeamRemovedEvent;
 import com.ject.highfive.global.exception.BusinessException;
@@ -9,6 +10,7 @@ import com.ject.highfive.user.service.UserWithdrawnEvent;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -27,6 +29,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 // - 참여 밴드 빼기: 그 공연 채팅방의 구독 전체. 남은 팀에도 속한 회원은 확인을 통과해 유지된다
 // - 팀원 내보내기: 내보낸 회원의 채팅 구독 전체
 // - 대표자 위임: 이전 대표자의 채팅 구독 전체. 문의방은 끊기고, 팀원으로 남는 공연 채팅방은 확인을 통과해 유지된다
+// - 채팅방 나가기: 그 방의 구독 전체. 나간 쪽은 끊기고 남은 쪽은 확인을 통과해 유지된다
 // - 탈퇴: 탈퇴 회원의 구독 전체. 탈퇴로 삭제된 밴드가 있으면 그 밴드 멤버도 빠지므로 모든 채팅 구독
 // 커밋 직전에 들어온 SUBSCRIBE가 이 확인이 끝난 뒤에 등록되면 구독이 남을 수 있다.
 // 막으려면 수신자별 전송으로 바꿔야 해서 하지 않는다 (심화). 서비스는 WebSocket을 모른다
@@ -63,6 +66,13 @@ public class ChatSubscriptionRevoker {
         () -> revoke(s -> isUser(s, event.previousLeaderUserId())));
   }
 
+  // 나가기는 트랜잭션 없이 저장을 끝낸 뒤 발행하므로 커밋을 기다리지 않고 바로 받는다.
+  // @TransactionalEventListener는 트랜잭션 밖에서 발행된 이벤트를 받지 않는다
+  @EventListener
+  public void onRoomLeft(ChatRoomLeftEvent event) {
+    run("roomId=" + event.roomId(), () -> revoke(s -> event.roomId().equals(roomIdOf(s))));
+  }
+
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void onUserWithdrawn(UserWithdrawnEvent event) {
     // 탈퇴로 삭제된 밴드의 다른 멤버도 그 밴드의 방에서 빠진다. 누가 멤버였는지는 이벤트에 없어 모두 확인한다
@@ -71,7 +81,7 @@ public class ChatSubscriptionRevoker {
     run("userId=" + event.userId(), () -> revoke(target));
   }
 
-  // 본 작업(팀 빼기·내보내기·탈퇴)은 이미 끝났다. 구독이 남는 것보다 그 API가 실패로 보이는 게 더 나쁘므로 기록만 남긴다
+  // 본 작업(팀 빼기·내보내기·위임·탈퇴·나가기)은 이미 끝났다. 구독이 남는 것보다 그 API가 실패로 보이는 게 더 나쁘므로 기록만 남긴다
   private void run(String target, Runnable action) {
     try {
       action.run();
