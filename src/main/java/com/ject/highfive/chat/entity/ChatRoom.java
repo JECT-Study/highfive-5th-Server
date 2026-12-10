@@ -97,6 +97,14 @@ public class ChatRoom extends BaseTimeEntity {
   @Column(name = "last_message_at")
   private LocalDateTime lastMessageAt;
 
+  // 문의방에서 그 밴드 쪽이 나간 시각 (#22). 사람이 아니라 밴드 쪽에 저장해 대표자가 바뀌어도 이어진다.
+  // ChatRoomRepository.markTargetLeft·markInquirerLeft로만 바꾼다. 공연 채팅방은 사람마다 나가므로 늘 null
+  @Column(name = "target_left_at")
+  private LocalDateTime targetLeftAt;
+
+  @Column(name = "inquirer_left_at")
+  private LocalDateTime inquirerLeftAt;
+
   // 수락·거절이 동시에 두 번 처리되지 않게 막는다
   @Version
   @Column(name = "version", nullable = false)
@@ -183,6 +191,20 @@ public class ChatRoom extends BaseTimeEntity {
 
   public boolean isTargetBand(Long bandId) {
     return Objects.equals(targetBandId, bandId);
+  }
+
+  // 문의방에서 그 밴드 쪽이 나갔는지. 공연 채팅방은 사람마다 나가므로 늘 false
+  public boolean hasLeft(Long bandId) {
+    if (isConcertRoom()) {
+      return false;
+    }
+    if (Objects.equals(targetBandId, bandId)) {
+      return targetLeftAt != null;
+    }
+    if (Objects.equals(inquirerBandId, bandId)) {
+      return inquirerLeftAt != null;
+    }
+    return false;
   }
 
   private static void checkDifferentBands(Long targetBandId, Long inquirerBandId) {

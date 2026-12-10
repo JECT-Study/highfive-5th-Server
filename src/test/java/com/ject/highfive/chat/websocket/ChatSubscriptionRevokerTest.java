@@ -12,6 +12,7 @@ import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.service.ChatInquiryAnswerService;
 import com.ject.highfive.chat.service.ChatMessageService;
 import com.ject.highfive.chat.service.ChatRoomService;
+import com.ject.highfive.chat.service.ChatRoomUserStateService;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
@@ -78,6 +79,7 @@ class ChatSubscriptionRevokerTest {
   @Autowired UserWithdrawalService userWithdrawalService;
   // 탈퇴는 Redis의 로그인 토큰을 지운다. 테스트 환경에는 Redis가 없어 가짜로 바꾼다
   @MockitoBean RefreshTokenRepository refreshTokenRepository;
+  @Autowired ChatRoomUserStateService chatRoomUserStateService;
 
   private WebSocketStompClient stompClient;
   private ChatParticipants participants;
@@ -289,5 +291,22 @@ class ChatSubscriptionRevokerTest {
     assertThat(concertReceived.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isNotNull();
     Thread.sleep(QUIET_MILLIS);
     assertThat(inquiryReceived).isEmpty();
+  }
+
+  @Test
+  @DisplayName("문의방을 나가면 나간 쪽이 열어 둔 구독은 끊기고, 상대는 계속 받는다 (#22)")
+  void leftSideStopsReceiving() throws Exception {
+    BlockingQueue<String> leftReceived = new LinkedBlockingQueue<>();
+    BlockingQueue<String> hostReceived = new LinkedBlockingQueue<>();
+    subscribe(connect(participants.inquirerUser()), inquiryRoomId, leftReceived);
+    subscribe(connect(participants.hostUser()), inquiryRoomId, hostReceived);
+
+    chatRoomUserStateService.leave(inquiryRoomId, participants.inquirerUser());
+    chatMessageService.send(
+        inquiryRoomId, participants.hostUser(), new ChatMessageSendRequest("나간 뒤", null));
+
+    assertThat(hostReceived.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isNotNull();
+    Thread.sleep(QUIET_MILLIS);
+    assertThat(leftReceived).isEmpty();
   }
 }
