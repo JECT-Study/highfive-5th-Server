@@ -44,34 +44,43 @@ public class ChatAccessChecker {
   }
 
   // 메시지를 보낸 팀. 방의 참여 밴드 중 내가 대표자인 밴드 전부 (#30: 두 팀 모두의 대표자면 두 팀을 같이 표시).
-  // 대표자인 밴드가 없으면 보낼 수 없다. id 순서로 돌려준다
+  // 대표자인 밴드가 없으면 보낼 수 없다(403). 상대가 나간 문의방이면 CHAT_014. id 순서로 돌려준다
   public List<Long> resolveSenderBands(ChatRoom room, Long userId) {
     List<Long> writable = findWritableBandIds(room, userId);
     if (writable.isEmpty()) {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
     }
+    if (room.isClosed()) {
+      throw new BusinessException(ChatErrorCode.COUNTERPART_LEFT);
+    }
     return writable;
   }
 
-  // 입력창을 열지 (아니면 "대표자만 메시지를 보낼 수 있어요" 안내)
+  // 입력창을 열지. 상대가 나간 문의방이면 false (counterpartLeft로 안내)
   public boolean canWrite(ChatRoom room, Long userId) {
-    return !findWritableBandIds(room, userId).isEmpty();
+    return !room.isClosed() && !findWritableBandIds(room, userId).isEmpty();
   }
 
   // 수락·거절 버튼을 보여 줄지
   public boolean canAnswer(ChatRoom room, Long userId) {
     return room.isAnswerable()
+        && !room.isClosed()
         && room.getInquiryStatus() == InquiryStatus.PENDING
         && chatBandReader.isLeader(userId, room.getTargetBandId());
   }
 
-  // 수락·거절은 공고를 올린 밴드의 현재 대표자만 할 수 있다. 수락·거절이 없는 방이면 CHAT_008
+  // 수락·거절은 공고를 올린 밴드의 현재 대표자만 할 수 있다. 수락·거절이 없는 방이면 CHAT_008.
+  // 우리 쪽이 나간 방이면 403(방을 볼 수 없다), 상대가 나간 방이면 CHAT_014
   public void checkTargetLeader(ChatRoom room, Long userId) {
     if (!room.isAnswerable()) {
       throw new BusinessException(ChatErrorCode.NOT_ANSWERABLE);
     }
-    if (!chatBandReader.isLeader(userId, room.getTargetBandId())) {
+    if (!chatBandReader.isLeader(userId, room.getTargetBandId())
+        || room.hasLeft(room.getTargetBandId())) {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
+    }
+    if (room.isClosed()) {
+      throw new BusinessException(ChatErrorCode.COUNTERPART_LEFT);
     }
   }
 

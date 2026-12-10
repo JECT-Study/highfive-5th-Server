@@ -156,11 +156,6 @@ public class ChatRoomService {
     Optional<ChatRoomUserState> myState =
         chatRoomUserStateRepository.findByRoomIdAndUserId(room.getId(), userId);
 
-    Long myLastReadMessageId =
-        chatRoomUserStateRepository
-            .findByRoomIdAndUserId(room.getId(), userId)
-            .map(ChatRoomUserState::getLastReadMessageId)
-            .orElse(null);
     return new ChatRoomDetailResponse(
         room.getId(),
         room.getType(),
@@ -173,6 +168,8 @@ public class ChatRoomService {
         participantBandIds.stream().map(id -> BandResponse.of(id, bands.get(id))).toList(),
         chatAccessChecker.findMyBandIds(room, userId),
         chatAccessChecker.canWrite(room, userId),
+        // 볼 수 있다면 우리 쪽은 나가지 않았으므로, 닫힌 방이면 상대가 나간 것이다
+        room.isClosed(),
         chatAccessChecker.canAnswer(room, userId),
         chatLeavePolicy.canLeave(room),
         myState.map(ChatRoomUserState::getLastReadMessageId).orElse(null),

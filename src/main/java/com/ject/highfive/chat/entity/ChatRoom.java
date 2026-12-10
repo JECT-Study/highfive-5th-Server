@@ -207,6 +207,12 @@ public class ChatRoom extends BaseTimeEntity {
     return false;
   }
 
+  // 문의방에서 한쪽이라도 나갔으면 닫힌 방이다 (#22). 남은 쪽은 이전 대화만 볼 수 있고 보내기·수락·거절은 할 수 없다.
+  // 공연 채팅방은 사람마다 나가므로 늘 false
+  public boolean isClosed() {
+    return targetLeftAt != null || inquirerLeftAt != null;
+  }
+
   private static void checkDifferentBands(Long targetBandId, Long inquirerBandId) {
     Objects.requireNonNull(targetBandId, "targetBandId");
     Objects.requireNonNull(inquirerBandId, "inquirerBandId");

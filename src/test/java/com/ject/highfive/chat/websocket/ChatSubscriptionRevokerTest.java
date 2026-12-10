@@ -44,6 +44,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.messaging.MessageHeaders;
 import org.springframework.messaging.converter.StringMessageConverter;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
@@ -80,6 +81,7 @@ class ChatSubscriptionRevokerTest {
   // 탈퇴는 Redis의 로그인 토큰을 지운다. 테스트 환경에는 Redis가 없어 가짜로 바꾼다
   @MockitoBean RefreshTokenRepository refreshTokenRepository;
   @Autowired ChatRoomUserStateService chatRoomUserStateService;
+  @Autowired SimpMessagingTemplate messagingTemplate;
 
   private WebSocketStompClient stompClient;
   private ChatParticipants participants;
@@ -302,8 +304,10 @@ class ChatSubscriptionRevokerTest {
     subscribe(connect(participants.hostUser()), inquiryRoomId, hostReceived);
 
     chatRoomUserStateService.leave(inquiryRoomId, participants.inquirerUser());
-    chatMessageService.send(
-        inquiryRoomId, participants.hostUser(), new ChatMessageSendRequest("나간 뒤", null));
+    // 구독을 끊는 프레임은 비동기로 브로커에 들어간다. 처리될 때까지 기다린다
+    Thread.sleep(QUIET_MILLIS);
+    // 상대가 나간 방은 보내기가 막히므로(CHAT_014), 서비스를 거치지 않고 토픽에 직접 보내 구독이 남았는지 본다
+    messagingTemplate.convertAndSend("/topic/chat-rooms/" + inquiryRoomId, "나간 뒤");
 
     assertThat(hostReceived.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isNotNull();
     Thread.sleep(QUIET_MILLIS);

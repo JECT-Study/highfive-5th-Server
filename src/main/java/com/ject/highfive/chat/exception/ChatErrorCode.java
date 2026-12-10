@@ -25,7 +25,9 @@ public enum ChatErrorCode implements ErrorCode {
   // 상대 밴드에 대표자가 없거나(탈퇴·밴드 삭제) 내가 두 밴드 모두에 속한 경우
   BLOCK_TARGET_NOT_FOUND(HttpStatus.BAD_REQUEST, "CHAT_011", "차단할 수 없는 상대예요."),
   BLOCKED_TARGET(HttpStatus.FORBIDDEN, "CHAT_012", "차단한 상대에게는 문의할 수 없어요."),
-  BLOCKED_BY_TARGET(HttpStatus.FORBIDDEN, "CHAT_013", "문의를 보낼 수 없어요.");
+  BLOCKED_BY_TARGET(HttpStatus.FORBIDDEN, "CHAT_013", "문의를 보낼 수 없어요."),
+  // 문의방에서 상대가 나가 보내기·수락·거절을 할 수 없다 (#22). 다시 문의하면 새 채팅방이 생긴다
+  COUNTERPART_LEFT(HttpStatus.CONFLICT, "CHAT_014", "상대가 채팅방을 나갔어요.");
 
   private final HttpStatus status;
   private final String code;

@@ -650,6 +650,51 @@ class ChatApiTest {
   }
 
   @Test
+  @DisplayName("상대가 나가면 방 상세에 counterpartLeft가 오고 입력·수락 버튼이 사라진다. 보내기·수락은 409 CHAT_014 (#22)")
+  void counterpartLeft() throws Exception {
+    Long roomId = newRoomId();
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(hostUser)))
+        .andExpect(jsonPath("$.data.counterpartLeft").value(false));
+
+    leave(inquirerUser, roomId).andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(hostUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.counterpartLeft").value(true))
+        .andExpect(jsonPath("$.data.canWrite").value(false))
+        .andExpect(jsonPath("$.data.canAnswer").value(false));
+    send(hostUser, roomId, "아직 계세요?")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHAT_014"));
+    answer(hostUser, roomId, "accept")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHAT_014"));
+  }
+
+  @Test
+  @DisplayName("문의를 받은 쪽이 나가면 그 쪽은 수락·거절할 수 없고(403), 문의한 쪽에는 counterpartLeft가 온다")
+  void leftTargetCannotAnswer() throws Exception {
+    Long roomId = newRoomId();
+
+    leave(hostUser, roomId).andExpect(status().isOk());
+
+    answer(hostUser, roomId, "accept").andExpect(status().isForbidden());
+    answer(hostUser, roomId, "reject").andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(jsonPath("$.data.counterpartLeft").value(true))
+        .andExpect(jsonPath("$.data.canWrite").value(false));
+  }
+
+  @Test
   @DisplayName("방의 멤버가 아니면 나갈 수 없고(403), 없는 방은 404")
   void leaveRejected() throws Exception {
     Long roomId = newRoomId();
