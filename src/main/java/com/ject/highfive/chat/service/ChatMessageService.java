@@ -13,6 +13,7 @@ import com.ject.highfive.chat.repository.ChatMessageRepository;
 import com.ject.highfive.chat.repository.ChatMessageSenderBandRepository;
 import com.ject.highfive.chat.repository.ChatRoomRepository;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.moderation.service.BannedWordChecker;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.util.Comparator;
@@ -40,11 +41,13 @@ public class ChatMessageService {
   private final ApplicationEventPublisher eventPublisher;
   private final ChatMessageSenderBandRepository chatMessageSenderBandRepository;
   private final ChatBandReader chatBandReader;
+  private final BannedWordChecker bannedWordChecker;
 
   @Transactional
   public ChatMessageResponse send(Long roomId, Long userId, ChatMessageSendRequest request) {
     ChatRoom room = findRoom(roomId);
     List<Long> senderBandIds = chatAccessChecker.resolveSenderBands(room, userId);
+    bannedWordChecker.check(request.content());
     // 대표 팀 하나는 기존 sender_band_id에도 남긴다 (이전 클라이언트 호환)
     // IDENTITY라 save에서 바로 INSERT되어 id와 생성 시각이 채워진다
     ChatMessage message =

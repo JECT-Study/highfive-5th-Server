@@ -22,7 +22,11 @@ import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.moderation.entity.BannedWord;
+import com.ject.highfive.moderation.repository.BannedWordRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.report.entity.Report;
+import com.ject.highfive.report.entity.ReportTargetType;
 import com.ject.highfive.report.repository.ReportRepository;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ChatParticipants;
@@ -68,6 +72,7 @@ class ChatApiTest {
   @Autowired Clock clock;
   @Autowired ApplicationEvents events;
   @Autowired ReportRepository reportRepository;
+  @Autowired BannedWordRepository bannedWordRepository;
 
   private Long hostUser;
   private Long hostBand;
@@ -1152,6 +1157,31 @@ class ChatApiTest {
     report(inquirerUser, roomId, "{}")
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("COMMON_004"));
+  }
+
+  @Test
+  @DisplayName("금지어가 들어 있으면 400 MODERATION_001이고 메시지가 저장되지 않는다")
+  void bannedWordRejected() throws Exception {
+    Long roomId = newRoomId();
+    BannedWord word = bannedWordRepository.save(BannedWord.of("채팅금지어테스트"));
+    try {
+      mockMvc
+          .perform(
+              post("/api/v1/chat-rooms/{roomId}/messages", roomId)
+                  .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"content\": \"이건 채팅 금지어 테스트예요\"}"))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("MODERATION_001"));
+
+      mockMvc
+          .perform(
+              get("/api/v1/chat-rooms/{roomId}/messages", roomId)
+                  .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+          .andExpect(jsonPath("$.data.messages").isEmpty());
+    } finally {
+      bannedWordRepository.delete(word);
+    }
   }
 
   private record Inquiry(Long roomId, Long concertId) {}
