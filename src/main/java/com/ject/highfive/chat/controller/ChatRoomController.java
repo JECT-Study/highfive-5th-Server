@@ -13,10 +13,13 @@ import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.dto.InquiryCreateResponse;
 import com.ject.highfive.chat.service.ChatInquiryAnswerService;
 import com.ject.highfive.chat.service.ChatMessageService;
+import com.ject.highfive.chat.service.ChatRoomReportService;
 import com.ject.highfive.chat.service.ChatRoomService;
 import com.ject.highfive.chat.service.ChatRoomUserStateService;
 import com.ject.highfive.global.common.response.ApiResponse;
 import com.ject.highfive.global.common.response.PageResponse;
+import com.ject.highfive.report.dto.ReportCreateRequest;
+import com.ject.highfive.report.dto.ReportCreateResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -53,6 +56,7 @@ public class ChatRoomController {
   private final ChatInquiryAnswerService chatInquiryAnswerService;
   private final ChatRoomUserStateService chatReadService;
   private final ChatRoomUserStateService chatRoomUserStateService;
+  private final ChatRoomReportService chatRoomReportService;
 
   @Operation(
       summary = "공고 문의하기",
@@ -246,6 +250,24 @@ public class ChatRoomController {
       @RequestBody @Valid ChatNotificationRequest request) {
     chatRoomUserStateService.changeMuted(roomId, userId, request.muted());
     return ApiResponse.success();
+  }
+
+  @Operation(
+      summary = "채팅방 신고",
+      description =
+          "채팅방을 신고한다 (#60). 문의방·공연 채팅방 모두 가능하고, 같은 방도 여러 번 신고할 수 있다.\n\n"
+              + "- reason은 하나만 고른다. ETC(기타)면 detail이 필수(100자 이하)\n"
+              + "- 신고 시점의 최근 메시지 20개가 운영자에게 함께 전달된다. 신고한 사람은 상대에게 알리지 않는다\n"
+              + "- 앱은 \"신고가 접수됐어요.\" 토스트\n\n"
+              + "에러: CHAT_001(없는 방), AUTH_005(방의 멤버가 아님), REPORT_001(기타 내용 없음), "
+              + "COMMON_004(사유 누락·내용 100자 초과)")
+  @PostMapping("/{roomId}/reports")
+  @ResponseStatus(HttpStatus.CREATED)
+  public ApiResponse<ReportCreateResponse> report(
+      @PathVariable Long roomId,
+      @AuthenticationPrincipal Long userId,
+      @RequestBody @Valid ReportCreateRequest request) {
+    return ApiResponse.success(chatRoomReportService.report(roomId, userId, request));
   }
 
   private static int roomPageSize(int size) {

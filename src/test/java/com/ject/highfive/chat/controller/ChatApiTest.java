@@ -23,6 +23,7 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.report.repository.ReportRepository;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ChatParticipants;
 import com.ject.highfive.support.RecruitPostFixture;
@@ -66,6 +67,7 @@ class ChatApiTest {
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired Clock clock;
   @Autowired ApplicationEvents events;
+  @Autowired ReportRepository reportRepository;
 
   private Long hostUser;
   private Long hostBand;
@@ -1108,6 +1110,50 @@ class ChatApiTest {
                         inquirerBand.intValue(), secondBand.getId().intValue())));
   }
 
+  @Test
+  @DisplayName("채팅방을 신고하면 상대 밴드와 신고 시점의 마지막 메시지가 저장되고, 같은 방도 다시 신고할 수 있다")
+  void reportChatRoom() throws Exception {
+    Long roomId = newRoomId();
+    Long lastMessageId = sentMessageId(hostUser, roomId, "문제의 메시지");
+
+    MvcResult first =
+        report(inquirerUser, roomId, "{\"reason\": \"ABUSE_HARASSMENT\"}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.reportId").exists())
+            .andReturn();
+    report(inquirerUser, roomId, "{\"reason\": \"ETC\", \"detail\": \"계좌이체 요구\"}")
+        .andExpect(status().isCreated());
+
+    Report saved = reportRepository.findById(longAt(first, "$.data.reportId")).orElseThrow();
+    assertThat(saved.getReporterUserId()).isEqualTo(inquirerUser);
+    assertThat(saved.getTargetType()).isEqualTo(ReportTargetType.CHAT_ROOM);
+    assertThat(saved.getTargetId()).isEqualTo(roomId);
+    assertThat(saved.getReportedBandId()).isEqualTo(hostBand);
+    assertThat(saved.getChatLastMessageId()).isEqualTo(lastMessageId);
+  }
+
+  @Test
+  @DisplayName("팀원도 신고할 수 있고, 방의 멤버가 아니면 403")
+  void reportPermission() throws Exception {
+    Long roomId = newRoomId();
+
+    report(inquirerMember, roomId, "{\"reason\": \"SPAM_AD\"}").andExpect(status().isCreated());
+    report(outsiderUser, roomId, "{\"reason\": \"SPAM_AD\"}").andExpect(status().isForbidden());
+  }
+
+  @Test
+  @DisplayName("기타에 내용이 없으면 400 REPORT_001, 사유가 없으면 400 COMMON_004")
+  void reportValidation() throws Exception {
+    Long roomId = newRoomId();
+
+    report(inquirerUser, roomId, "{\"reason\": \"ETC\"}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("REPORT_001"));
+    report(inquirerUser, roomId, "{}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+  }
+
   private record Inquiry(Long roomId, Long concertId) {}
 
   private Inquiry newInquiry() throws Exception {
@@ -1189,5 +1235,13 @@ class ChatApiTest {
             .header(HttpHeaders.AUTHORIZATION, bearer(userId))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"muted\": %s}".formatted(muted)));
+  }
+
+  private ResultActions report(Long userId, Long roomId, String body) throws Exception {
+    return mockMvc.perform(
+        post("/api/v1/chat-rooms/{roomId}/reports", roomId)
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body));
   }
 }
