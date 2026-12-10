@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -56,6 +57,7 @@ public class ChatRoomService {
   private final ChatRoomUserStateRepository chatRoomUserStateRepository;
   private final ChatRoomParticipants chatRoomParticipants;
   private final ChatLeavePolicy chatLeavePolicy;
+  private final ApplicationEventPublisher eventPublisher;
 
   @Transactional
   public InquiryCreateResponse createInquiry(Long userId, InquiryCreateRequest request) {
@@ -78,7 +80,10 @@ public class ChatRoomService {
     // 같은 밴드끼리면 ChatRoom.inquiry가 CHAT_002를 던진다
     ChatRoom room =
         ChatRoom.inquiry(post.getId(), concert.getId(), concert.getHostBandId(), request.bandId());
+
     saveNew(room, ChatRoom.POST_INQUIRER_UNIQUE_CONSTRAINT);
+    publishInquiryCreated(room, userId);
+
     return InquiryCreateResponse.created(room);
   }
 
@@ -98,7 +103,10 @@ public class ChatRoomService {
     }
     // 우리 밴드 프로필이면 ChatRoom.bandInquiry가 CHAT_002를 던진다
     ChatRoom room = ChatRoom.bandInquiry(request.targetBandId(), request.bandId());
+
     saveNew(room, ChatRoom.PROFILE_INQUIRER_UNIQUE_CONSTRAINT);
+    publishInquiryCreated(room, userId);
+
     return InquiryCreateResponse.created(room);
   }
 
@@ -250,6 +258,13 @@ public class ChatRoomService {
         .findByRoomIdAndUserId(room.getId(), userId)
         .ifPresent(ChatRoomUserState::returnToList);
     return InquiryCreateResponse.existing(room);
+  }
+
+  // 새 문의 알림은 방이 처음 생길 때 한 번만 보낸다 (기획 기준). 기존 방으로 다시 들어가면 보내지 않는다
+  private void publishInquiryCreated(ChatRoom room, Long userId) {
+    eventPublisher.publishEvent(
+        new InquiryCreatedEvent(
+            room.getId(), room.getTargetBandId(), room.getInquirerBandId(), userId));
   }
 
   // 기존 방 확인과 저장 사이에 같은 문의가 먼저 저장되면 UNIQUE에 걸린다. 다시 요청하면 기존 방을 돌려준다

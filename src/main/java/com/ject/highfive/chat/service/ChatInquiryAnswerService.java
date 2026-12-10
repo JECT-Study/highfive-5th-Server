@@ -12,6 +12,7 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +26,7 @@ public class ChatInquiryAnswerService {
   private final ConcertTeamRepository concertTeamRepository;
   private final ChatAccessChecker chatAccessChecker;
   private final ChatMessageService chatMessageService;
+  private final ApplicationEventPublisher eventPublisher;
 
   // 수락하면 문의한 밴드가 공연의 참여 팀이 된다. 모집 팀 수가 찼는지는 아직 보지 않는다 (기획 확인 후)
   @Transactional
@@ -47,6 +49,10 @@ public class ChatInquiryAnswerService {
                         .bandId(room.getInquirerBandId())
                         .build()));
     openConcertRoom(concert.getId());
+
+    eventPublisher.publishEvent(
+        new ConcertTeamJoinedEvent(concert.getId(), room.getInquirerBandId(), userId));
+
     return chatMessageService.saveSystem(room, SystemMessageType.ACCEPTED);
   }
 

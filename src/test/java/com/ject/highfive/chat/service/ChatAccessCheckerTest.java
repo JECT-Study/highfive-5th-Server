@@ -129,6 +129,12 @@ class ChatAccessCheckerTest {
     public Set<Long> findLeaderUserIds(Collection<Long> bandIds) {
       return Set.of();
     }
+
+    // 권한 확인 테스트에서는 알림 받는 사람을 보지 않는다
+    @Override
+    public Set<Long> findMemberUserIds(Collection<Long> bandIds) {
+      return Set.of();
+    }
   }
 
   @Test
