@@ -1,6 +1,7 @@
 package com.ject.highfive.chat.service;
 
 import com.ject.highfive.chat.dto.ChatMessageResponse;
+import com.ject.highfive.chat.dto.ChatRoomDetailResponse;
 import com.ject.highfive.chat.entity.ChatMessageType;
 import com.ject.highfive.chat.entity.ChatRoom;
 import com.ject.highfive.chat.repository.ChatRoomRepository;
@@ -12,9 +13,10 @@ import com.ject.highfive.notification.entity.NotificationTargetType;
 import com.ject.highfive.notification.entity.PushToggle;
 import com.ject.highfive.notification.service.NotificationDispatcher;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -72,7 +74,7 @@ public class ChatMessagePushNotifier {
     if (receivers.isEmpty()) {
       return;
     }
-    String senderBandName = bandName(message.senderBandId());
+    String senderBandName = senderBandNames(message);
     notificationDispatcher.pushOnly(
         PushToggle.CHAT,
         receivers,
@@ -103,11 +105,13 @@ public class ChatMessagePushNotifier {
     return content;
   }
 
-  private String bandName(Long bandId) {
-    if (bandId == null) {
-      return null;
-    }
-    ChatBandSummary band = chatBandReader.findSummaries(List.of(bandId)).get(bandId);
-    return band == null ? null : band.name();
+  // 보낸 팀 이름. 두 팀 모두의 대표자면 "A, B"
+  private static String senderBandNames(ChatMessageResponse message) {
+    String names =
+        message.senderBands().stream()
+            .map(ChatRoomDetailResponse.BandResponse::name)
+            .filter(Objects::nonNull)
+            .collect(Collectors.joining(", "));
+    return names.isEmpty() ? null : names;
   }
 }

@@ -38,23 +38,14 @@ public class ChatAccessChecker {
         .toList();
   }
 
-  // 메시지를 보낼 밴드를 정한다. 방의 참여 밴드 중 내가 대표자인 밴드만 보낼 수 있다.
-  // 대표자인 밴드가 여럿이면 requestedBandId로 고른다
-  public Long resolveWritableBand(ChatRoom room, Long userId, Long requestedBandId) {
+  // 메시지를 보낸 팀. 방의 참여 밴드 중 내가 대표자인 밴드 전부 (#30: 두 팀 모두의 대표자면 두 팀을 같이 표시).
+  // 대표자인 밴드가 없으면 보낼 수 없다. id 순서로 돌려준다
+  public List<Long> resolveSenderBands(ChatRoom room, Long userId) {
     List<Long> writable = findWritableBandIds(room, userId);
     if (writable.isEmpty()) {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
     }
-    if (requestedBandId != null) {
-      if (!writable.contains(requestedBandId)) {
-        throw new BusinessException(AuthErrorCode.FORBIDDEN);
-      }
-      return requestedBandId;
-    }
-    if (writable.size() > 1) {
-      throw new BusinessException(ChatErrorCode.SENDER_BAND_REQUIRED);
-    }
-    return writable.get(0);
+    return writable;
   }
 
   // 입력창을 열지 (아니면 "대표자만 메시지를 보낼 수 있어요" 안내)

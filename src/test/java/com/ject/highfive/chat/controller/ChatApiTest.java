@@ -23,6 +23,7 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ChatParticipants;
 import com.ject.highfive.support.RecruitPostFixture;
 import com.ject.highfive.user.entity.User;
@@ -31,6 +32,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -1078,6 +1080,32 @@ class ChatApiTest {
                 .content("{}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("COMMON_004"));
+  }
+
+  @Test
+  @DisplayName("두 팀 모두의 대표자가 보내면 메시지에 두 팀이 같이 표시된다 (#30)")
+  void bothLeadersShowBothBands() throws Exception {
+    Band secondBand = bandRepository.save(BandFixture.band());
+    bandMemberRepository.save(
+        BandMember.leader(
+            secondBand, userRepository.findById(inquirerUser).orElseThrow(), LocalDateTime.now()));
+    Long roomId =
+        longAt(
+            bandInquire(inquirerUser, secondBand.getId(), inquirerBand).andReturn(),
+            "$.data.chatRoomId");
+
+    sentMessageId(inquirerUser, roomId, "두 팀 대표로 보내요");
+
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}/messages", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(jsonPath("$.data.messages[0].senderBands.length()").value(2))
+        .andExpect(
+            jsonPath("$.data.messages[0].senderBands[*].bandId")
+                .value(
+                    Matchers.containsInAnyOrder(
+                        inquirerBand.intValue(), secondBand.getId().intValue())));
   }
 
   private record Inquiry(Long roomId, Long concertId) {}

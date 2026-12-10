@@ -121,7 +121,8 @@ public class ChatRoomController {
       summary = "메시지 보내기",
       description =
           "두 밴드의 대표자만 보낼 수 있다. 양쪽 밴드의 대표자면 bandId로 보낼 밴드를 고른다.\n\n"
-              + "에러: CHAT_001(없는 방), AUTH_005(대표자가 아님), CHAT_005(bandId 필요), "
+              + "에러: CHAT_001(없는 방), AUTH_005(대표자가 아님), "
+              + "- 내가 대표자인 팀이 모두 보낸 팀(senderBands)으로 표시된다. 두 팀 모두의 대표자면 두 팀 (#30)\n"
               + "입력값 오류(빈 메시지, 1000자 초과)")
   @PostMapping("/{roomId}/messages")
   @ResponseStatus(HttpStatus.CREATED)
