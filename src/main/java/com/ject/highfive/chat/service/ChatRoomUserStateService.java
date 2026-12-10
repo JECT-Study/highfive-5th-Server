@@ -101,4 +101,13 @@ public class ChatRoomUserStateService {
         repository -> repository.markMuted(roomId, userId, muted),
         state -> state.changeMuted(muted));
   }
+
+  // 차단한 방을 숨긴다 (#60). 권한 확인은 부른 쪽이 했다
+  public void markBlocked(Long roomId, Long userId) {
+    upsert(
+        roomId,
+        userId,
+        repository -> repository.markBlocked(roomId, userId),
+        ChatRoomUserState::block);
+  }
 }

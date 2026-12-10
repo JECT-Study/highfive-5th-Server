@@ -60,4 +60,19 @@ public interface ChatRoomUserStateRepository extends JpaRepository<ChatRoomUserS
           + " where s.roomId = :roomId and s.userId in :userIds and s.muted = true")
   Set<Long> findMutedUserIds(
       @Param("roomId") Long roomId, @Param("userIds") Collection<Long> userIds);
+
+  // 차단한 방 숨기기. 행이 없으면 0을 돌려준다. 그때는 서비스가 새 행을 만든다
+  @Transactional
+  @Modifying
+  @Query(
+      "update ChatRoomUserState s set s.blocked = true"
+          + " where s.roomId = :roomId and s.userId = :userId")
+  int markBlocked(@Param("roomId") Long roomId, @Param("userId") Long userId);
+
+  // 새 메시지 푸시: 이 방에서 상대를 차단한 사람
+  @Query(
+      "select s.userId from ChatRoomUserState s"
+          + " where s.roomId = :roomId and s.userId in :userIds and s.blocked = true")
+  Set<Long> findBlockedUserIds(
+      @Param("roomId") Long roomId, @Param("userIds") Collection<Long> userIds);
 }

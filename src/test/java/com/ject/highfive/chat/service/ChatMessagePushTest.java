@@ -46,6 +46,7 @@ class ChatMessagePushTest {
   @Autowired DeviceTokenRepository deviceTokenRepository;
   @Autowired NotificationRepository notificationRepository;
   @MockitoBean PushSender pushSender;
+  @Autowired ChatBlockService chatBlockService;
 
   private ChatParticipants participants;
   private Long roomId;
@@ -151,5 +152,15 @@ class ChatMessagePushTest {
     send(participants.inquirerUser(), "알림 페이지에는 안 쌓여요");
 
     assertThat(notificationCount(participants.hostUser())).isEqualTo(before);
+  }
+
+  @Test
+  @DisplayName("이 방에서 상대를 차단한 대표자에게는 새 메시지 푸시를 보내지 않는다")
+  void blockerGetsNoPush() {
+    chatBlockService.block(roomId, participants.hostUser());
+
+    send(participants.inquirerUser(), "차단된 줄 모르고 보내요");
+
+    verify(pushSender, never()).send(any());
   }
 }

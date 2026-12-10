@@ -22,6 +22,7 @@ import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.exception.ConstraintViolations;
+import com.ject.highfive.moderation.repository.UserBlockRepository;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.exception.RecruitErrorCode;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
@@ -58,6 +59,8 @@ public class ChatRoomService {
   private final ChatRoomParticipants chatRoomParticipants;
   private final ChatLeavePolicy chatLeavePolicy;
   private final ApplicationEventPublisher eventPublisher;
+  private final ChatBlockService chatBlockService;
+  private final UserBlockRepository userBlockRepository;
 
   @Transactional
   public InquiryCreateResponse createInquiry(Long userId, InquiryCreateRequest request) {
@@ -66,17 +69,24 @@ public class ChatRoomService {
     Optional<ChatRoom> existing =
         chatRoomRepository.findByRecruitPostIdAndInquirerBandId(
             request.recruitPostId(), request.bandId());
+
     if (existing.isPresent()) {
+      checkNotBlocked(userId, existing.get().getTargetBandId());
       return reopen(existing.get(), userId);
     }
+
     RecruitPost post =
         recruitPostRepository
             .findWithConcertByIdAndDeletedAtIsNullAndConcertDeletedAtIsNull(request.recruitPostId())
             .orElseThrow(() -> new BusinessException(RecruitErrorCode.RECRUIT_POST_NOT_FOUND));
+
     if (post.isClosed(LocalDate.now(clock))) {
       throw new BusinessException(ChatErrorCode.POST_NOT_INQUIRABLE);
     }
+
     Concert concert = post.getConcert();
+
+    checkNotBlocked(userId, concert.getHostBandId());
     // 같은 밴드끼리면 ChatRoom.inquiry가 CHAT_002를 던진다
     ChatRoom room =
         ChatRoom.inquiry(post.getId(), concert.getId(), concert.getHostBandId(), request.bandId());
@@ -91,6 +101,8 @@ public class ChatRoomService {
   @Transactional
   public InquiryCreateResponse createBandInquiry(Long userId, BandInquiryCreateRequest request) {
     checkLeader(userId, request.bandId());
+    checkLeader(userId, request.bandId());
+    checkNotBlocked(userId, request.targetBandId());
     // 이미 같은 밴드 프로필에 문의했으면 기존 방으로 보낸다. 상대 밴드가 그 뒤에 삭제됐어도 대화는 남는다
     Optional<ChatRoom> existing =
         chatRoomRepository.findByProfileTargetBandIdAndInquirerBandId(
@@ -161,7 +173,8 @@ public class ChatRoomService {
         chatAccessChecker.canAnswer(room, userId),
         chatLeavePolicy.canLeave(room),
         myState.map(ChatRoomUserState::getLastReadMessageId).orElse(null),
-        myState.map(ChatRoomUserState::isMuted).orElse(false));
+        myState.map(ChatRoomUserState::isMuted).orElse(false),
+        chatBlockService.findBlockTarget(room, userId));
   }
 
   // 공연 채팅방에는 문의를 받은 밴드·문의한 밴드가 없다.
@@ -249,6 +262,19 @@ public class ChatRoomService {
   private void checkLeader(Long userId, Long bandId) {
     if (!chatBandReader.isLeader(userId, bandId)) {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
+    }
+  }
+
+  // 차단한 사이에는 서로 새 문의를 보낼 수 없다 (#60). 문의를 받는 밴드의 지금 대표자와 비교한다.
+  // 계정 단위라 그 밴드의 대표자가 바뀌면 막히지 않는다
+  private void checkNotBlocked(Long userId, Long targetBandId) {
+    for (Long leaderId : chatBandReader.findLeaderUserIds(List.of(targetBandId))) {
+      if (userBlockRepository.existsByBlockerUserIdAndBlockedUserId(userId, leaderId)) {
+        throw new BusinessException(ChatErrorCode.BLOCKED_TARGET);
+      }
+      if (userBlockRepository.existsByBlockerUserIdAndBlockedUserId(leaderId, userId)) {
+        throw new BusinessException(ChatErrorCode.BLOCKED_BY_TARGET);
+      }
     }
   }
 

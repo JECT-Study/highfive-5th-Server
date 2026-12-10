@@ -50,6 +50,10 @@ public class ChatRoomUserState extends BaseTimeEntity {
   @Column(name = "muted", nullable = false)
   private boolean muted;
 
+  // 이 방에서 상대 대표자를 차단했다 (#60). 메시지함에서 숨기고 새 메시지 푸시도 보내지 않는다. 해제는 MVP 제외
+  @Column(name = "blocked", nullable = false)
+  private boolean blocked;
+
   private ChatRoomUserState(Long roomId, Long userId) {
     this.roomId = Objects.requireNonNull(roomId, "roomId");
     this.userId = Objects.requireNonNull(userId, "userId");
@@ -80,5 +84,9 @@ public class ChatRoomUserState extends BaseTimeEntity {
 
   public void changeMuted(boolean muted) {
     this.muted = muted;
+  }
+
+  public void block() {
+    this.blocked = true;
   }
 }

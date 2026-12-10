@@ -19,7 +19,13 @@ public enum ChatErrorCode implements ErrorCode {
   // 공고 문의가 아닌 방(밴드 프로필 문의, 공연 채팅방)에는 수락·거절이 없다
   NOT_ANSWERABLE(HttpStatus.BAD_REQUEST, "CHAT_008", "수락·거절할 수 없는 문의입니다."),
   // 공연 채팅방은 공연일이 끝난(23:59가 지난) 뒤에만 나갈 수 있다. 공연일이 미정이면 나갈 수 없다
-  CONCERT_ROOM_NOT_LEAVABLE(HttpStatus.BAD_REQUEST, "CHAT_009", "공연이 끝난 뒤에 나갈 수 있어요.");
+  CONCERT_ROOM_NOT_LEAVABLE(HttpStatus.BAD_REQUEST, "CHAT_009", "공연이 끝난 뒤에 나갈 수 있어요."),
+  // 차단은 문의 채팅방에서만 할 수 있다. 공연 채팅방은 신고만 (#60)
+  NOT_BLOCKABLE_ROOM(HttpStatus.BAD_REQUEST, "CHAT_010", "공연 채팅방은 차단할 수 없어요."),
+  // 상대 밴드에 대표자가 없거나(탈퇴·밴드 삭제) 내가 두 밴드 모두에 속한 경우
+  BLOCK_TARGET_NOT_FOUND(HttpStatus.BAD_REQUEST, "CHAT_011", "차단할 수 없는 상대예요."),
+  BLOCKED_TARGET(HttpStatus.FORBIDDEN, "CHAT_012", "차단한 상대에게는 문의할 수 없어요."),
+  BLOCKED_BY_TARGET(HttpStatus.FORBIDDEN, "CHAT_013", "문의를 보낼 수 없어요.");
 
   private final HttpStatus status;
   private final String code;

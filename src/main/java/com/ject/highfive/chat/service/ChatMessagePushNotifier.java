@@ -25,7 +25,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 // 새 메시지 푸시 (JECT-82, 기획서 #19·#30·#57).
-// - 받는 사람: 방에 참여한 밴드들의 지금 대표자. 보낸 사람과 이 방 알림을 끈 사람(#22)은 뺀다
+// - 받는 사람: 방에 참여한 밴드들의 지금 대표자, 이 방에서 상대를 차단한 사람(#60). 보낸 사람과 이 방 알림을 끈 사람(#22)은 뺀다
 // - 채팅 푸시 토글·탈퇴·이용 제한은 NotificationDispatcher가 거른다
 // - 메시지마다 오므로 알림 페이지에는 쌓지 않고 푸시만 보낸다
 // - 시스템 메시지(수락·거절·대표자 변경)는 보내지 않는다. 수락·위임은 따로 알림이 간다
@@ -71,6 +71,7 @@ public class ChatMessagePushNotifier {
       return;
     }
     receivers.removeAll(chatRoomUserStateRepository.findMutedUserIds(room.getId(), receivers));
+    receivers.removeAll(chatRoomUserStateRepository.findBlockedUserIds(room.getId(), receivers));
     if (receivers.isEmpty()) {
       return;
     }

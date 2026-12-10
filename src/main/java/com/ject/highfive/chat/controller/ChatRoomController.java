@@ -11,6 +11,7 @@ import com.ject.highfive.chat.dto.ChatRoomSummaryResponse;
 import com.ject.highfive.chat.dto.ChatRoomTab;
 import com.ject.highfive.chat.dto.InquiryCreateRequest;
 import com.ject.highfive.chat.dto.InquiryCreateResponse;
+import com.ject.highfive.chat.service.ChatBlockService;
 import com.ject.highfive.chat.service.ChatInquiryAnswerService;
 import com.ject.highfive.chat.service.ChatMessageService;
 import com.ject.highfive.chat.service.ChatRoomReportService;
@@ -57,6 +58,7 @@ public class ChatRoomController {
   private final ChatRoomUserStateService chatReadService;
   private final ChatRoomUserStateService chatRoomUserStateService;
   private final ChatRoomReportService chatRoomReportService;
+  private final ChatBlockService chatBlockService;
 
   @Operation(
       summary = "공고 문의하기",
@@ -191,7 +193,7 @@ public class ChatRoomController {
       description =
           "문의한 밴드를 공연의 참여 팀으로 추가하고, 채팅방에 수락 시스템 메시지(ACCEPTED)를 남긴다. "
               + "응답은 그 시스템 메시지다. 클라이언트는 합동공연 페이지 바로가기를 함께 보여 준다.\n\n"
-              + "에러: CHAT_001(없는 방), AUTH_005(공고 밴드의 대표자가 아님), "
+              + "에러: CHAT_001(없는 방), AUTH_005(공고 밴드의 대표자가 아님), CHAT_012(차단한 상대), CHAT_013(차단당함), "
               + "CHAT_003(이미 수락·거절함), CONCERT_001(공연이 삭제됨)")
   @PostMapping("/{roomId}/accept")
   public ApiResponse<ChatMessageResponse> accept(
@@ -268,6 +270,23 @@ public class ChatRoomController {
       @AuthenticationPrincipal Long userId,
       @RequestBody @Valid ReportCreateRequest request) {
     return ApiResponse.success(chatRoomReportService.report(roomId, userId, request));
+  }
+
+  @Operation(
+      summary = "문의 채팅방 차단",
+      description =
+          "상대 밴드의 지금 대표자를 차단한다 (#60). 계정 단위라 대표자를 위임해도 넘어가지 않는다.\n\n"
+              + "- 이 방은 내 메시지함에서 사라지고, 상대가 메시지를 보내도 다시 나타나지 않으며 푸시도 오지 않는다\n"
+              + "- 상대에게는 알리지 않고 상대 쪽 방은 그대로다\n"
+              + "- 차단한 사이에는 서로 새 문의를 보낼 수 없다 (CHAT_012, CHAT_013)\n"
+              + "- 팝업 문구는 방 상세의 blockTarget을 쓴다. blockTarget이 null이면 차단하기를 숨긴다\n\n"
+              + "에러: CHAT_001(없는 방), AUTH_005(방의 멤버가 아님), CHAT_010(공연 채팅방), "
+              + "CHAT_011(차단할 수 없는 상대)")
+  @PostMapping("/{roomId}/block")
+  public ApiResponse<Map<String, Object>> block(
+      @PathVariable Long roomId, @AuthenticationPrincipal Long userId) {
+    chatBlockService.block(roomId, userId);
+    return ApiResponse.success();
   }
 
   private static int roomPageSize(int size) {

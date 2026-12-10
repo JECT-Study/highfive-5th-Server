@@ -39,6 +39,7 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
   // - 받은 문의·보낸 문의: 내 밴드가 문의를 받은 밴드·문의한 밴드인 문의방
   // - 공연 채팅: 내 밴드가 그 공연의 JOINED 참여 팀인 공연 채팅방 (공연에서 빠지면 바로 안 보인다)
   // 내가 나간 방은 나간 뒤 활동(새 메시지)이 있을 때만 보인다. 메시지가 없는 방은 만든 시각으로 정렬한다
+  // 내가 차단한 방은 보이지 않는다
   @Query(
       value =
           "select r from ChatRoom r"
@@ -53,6 +54,7 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
               + " and t.status = com.ject.highfive.concert.entity.ConcertTeamStatus.JOINED"
               + " and t.bandId in :bandIds)))"
               + " and (s.leftAt is null or coalesce(r.lastMessageAt, r.createdAt) > s.leftAt)"
+              + " and (s.id is null or s.blocked = false)"
               + " order by coalesce(r.lastMessageAt, r.createdAt) desc, r.id desc",
       countQuery =
           "select count(r) from ChatRoom r"
@@ -66,7 +68,8 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
               + " and exists (select 1 from ConcertTeam t where t.concert.id = r.concertId"
               + " and t.status = com.ject.highfive.concert.entity.ConcertTeamStatus.JOINED"
               + " and t.bandId in :bandIds)))"
-              + " and (s.leftAt is null or coalesce(r.lastMessageAt, r.createdAt) > s.leftAt)")
+              + " and (s.leftAt is null or coalesce(r.lastMessageAt, r.createdAt) > s.leftAt)"
+              + " and (s.id is null or s.blocked = false)")
   Page<ChatRoom> findVisibleRooms(
       @Param("userId") Long userId,
       @Param("bandIds") Collection<Long> bandIds,
