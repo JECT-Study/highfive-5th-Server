@@ -24,7 +24,7 @@ public record NotificationCommand(
     body = cut(body, Notification.BODY_MAX_LENGTH);
   }
 
-  private static String cut(String text, int maxLength) {
+  static String cut(String text, int maxLength) {
     if (text == null || text.length() <= maxLength) {
       return text;
     }

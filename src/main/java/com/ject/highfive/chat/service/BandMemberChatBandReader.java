@@ -54,4 +54,14 @@ public class BandMemberChatBandReader implements ChatBandReader {
   public boolean isActiveBand(Long bandId) {
     return !bandRepository.findAllByIdInAndStatus(List.of(bandId), BandStatus.ACTIVE).isEmpty();
   }
+
+  // 빈 IN ()은 쿼리 오류라 미리 돌려준다
+  @Override
+  public Set<Long> findLeaderUserIds(Collection<Long> bandIds) {
+    if (bandIds.isEmpty()) {
+      return Set.of();
+    }
+    return bandMemberRepository.findUserIdsByBandIdInAndRole(
+        bandIds, BandRole.LEADER, BandMemberStatus.ACTIVE, BandStatus.ACTIVE);
+  }
 }

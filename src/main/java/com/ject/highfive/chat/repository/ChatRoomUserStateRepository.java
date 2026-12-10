@@ -53,4 +53,11 @@ public interface ChatRoomUserStateRepository extends JpaRepository<ChatRoomUserS
           + " where s.userId = :userId and s.roomId in :roomIds and s.muted = true")
   Set<Long> findMutedRoomIds(
       @Param("userId") Long userId, @Param("roomIds") Collection<Long> roomIds);
+
+  // 새 메시지 푸시: 이 방의 알림을 끈 사람 (#22)
+  @Query(
+      "select s.userId from ChatRoomUserState s"
+          + " where s.roomId = :roomId and s.userId in :userIds and s.muted = true")
+  Set<Long> findMutedUserIds(
+      @Param("roomId") Long roomId, @Param("userIds") Collection<Long> userIds);
 }
