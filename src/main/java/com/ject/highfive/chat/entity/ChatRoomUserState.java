@@ -46,6 +46,10 @@ public class ChatRoomUserState extends BaseTimeEntity {
   @Column(name = "left_at")
   private LocalDateTime leftAt;
 
+  // 이 방의 새 메시지 푸시를 받지 않는다 (#22, #57). 메시지함에는 그대로 보이고 안 읽은 수도 센다
+  @Column(name = "muted", nullable = false)
+  private boolean muted;
+
   private ChatRoomUserState(Long roomId, Long userId) {
     this.roomId = Objects.requireNonNull(roomId, "roomId");
     this.userId = Objects.requireNonNull(userId, "userId");
@@ -72,5 +76,9 @@ public class ChatRoomUserState extends BaseTimeEntity {
   // 같은 공고에 다시 문의하면 메시지함에 다시 보인다
   public void returnToList() {
     this.leftAt = null;
+  }
+
+  public void changeMuted(boolean muted) {
+    this.muted = muted;
   }
 }

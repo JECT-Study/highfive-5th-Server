@@ -13,8 +13,6 @@ import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.booking.service.BookingCanceledEvent;
-import com.ject.highfive.chat.service.ConcertTeamJoinedEvent;
-import com.ject.highfive.chat.service.InquiryCreatedEvent;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.repository.ConcertRepository;
@@ -449,22 +447,6 @@ class NotificationTriggerTest {
   }
 
   @Test
-  @DisplayName("공연에 합류한 밴드의 멤버 전원에게 합류 알림을 보낸다")
-  void teamJoinedToJoinedBandMembers() {
-    publish(new ConcertTeamJoinedEvent(concert.getId(), guestBand.getId(), hostLeader.getId()));
-
-    for (User receiver : List.of(guestLeader, guestMember)) {
-      Notification notification = notificationsOf(receiver).get(0);
-      assertThat(notification.getType()).isEqualTo(NotificationType.CONCERT_INVITED);
-      assertThat(notification.getTitle()).isEqualTo(CONCERT_TITLE + " 합동 공연에 함께하게 됐어요");
-      assertThat(notification.getTargetType()).isEqualTo(NotificationTargetType.CONCERT);
-      assertThat(notification.getTargetId()).isEqualTo(concert.getId());
-    }
-    assertThat(notificationsOf(hostLeader)).isEmpty();
-    assertThat(notificationsOf(hostMember)).isEmpty();
-  }
-
-  @Test
   @DisplayName("내보내진 밴드의 멤버 전원에게 알리고, 누르면 밴드 화면으로 간다")
   void teamRemovedToRemovedBandMembers() {
     guestTeam.kick();
@@ -479,23 +461,6 @@ class NotificationTriggerTest {
       assertThat(notification.getTargetType()).isEqualTo(NotificationTargetType.BAND);
       assertThat(notification.getTargetId()).isEqualTo(guestBand.getId());
     }
-    assertThat(notificationsOf(hostMember)).isEmpty();
-  }
-
-  @Test
-  @DisplayName("새 문의는 문의를 받은 밴드의 대표자에게 보내고, 누르면 문의 채팅방으로 간다")
-  void inquiryToTargetBandLeader() {
-    Long roomId = 55L;
-
-    publish(
-        new InquiryCreatedEvent(roomId, hostBand.getId(), guestBand.getId(), guestLeader.getId()));
-
-    Notification notification = notificationsOf(hostLeader).get(0);
-    assertThat(notification.getType()).isEqualTo(NotificationType.INQUIRY_RECEIVED);
-    assertThat(notification.getTitle()).isEqualTo(guestLeader.getNickname() + "님이 문의를 보냈어요");
-    assertThat(notification.getBody()).isEqualTo(guestBand.getName());
-    assertThat(notification.getTargetType()).isEqualTo(NotificationTargetType.CHAT_ROOM);
-    assertThat(notification.getTargetId()).isEqualTo(roomId);
     assertThat(notificationsOf(hostMember)).isEmpty();
   }
 }

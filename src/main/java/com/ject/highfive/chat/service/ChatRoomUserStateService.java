@@ -91,4 +91,14 @@ public class ChatRoomUserStateService {
       update.applyAsInt(stateRepository);
     }
   }
+
+  // 이 방의 새 메시지 푸시를 끄거나 켠다 (#22). 방을 볼 수 있는 사람이면 팀원도 할 수 있다
+  public void changeMuted(Long roomId, Long userId, boolean muted) {
+    findReadableRoom(roomId, userId);
+    upsert(
+        roomId,
+        userId,
+        repository -> repository.markMuted(roomId, userId, muted),
+        state -> state.changeMuted(muted));
+  }
 }

@@ -25,7 +25,8 @@ public record ChatRoomSummaryResponse(
     @Schema(description = "마지막 메시지. 아직 없으면 null") LastMessage lastMessage,
     @Schema(description = "정렬 기준 시각 (마지막 메시지, 없으면 방을 만든 시각)") LocalDateTime lastActivityAt,
     @Schema(description = "안 읽은 메시지 수 (내가 보낸 메시지 제외, 시스템 메시지 포함)") long unreadCount,
-    @Schema(description = "목록에서 밀어서 나가기를 보여 줄지. 공연 채팅방은 공연이 끝난 뒤에만 true") boolean canLeave) {
+    @Schema(description = "목록에서 밀어서 나가기를 보여 줄지. 공연 채팅방은 공연이 끝난 뒤에만 true") boolean canLeave,
+    @Schema(description = "내가 이 방의 알림을 껐는지. true면 이름 옆 알림 꺼짐 표시, 안 읽은 수 회색") boolean muted) {
 
   public record LastMessage(
       Long messageId,
@@ -56,7 +57,8 @@ public record ChatRoomSummaryResponse(
       Map<Long, String> concertTitles,
       Map<Long, ChatMessage> lastMessages,
       Map<Long, Long> unreadCounts,
-      boolean canLeave) {
+      boolean canLeave,
+      boolean muted) {
     LocalDateTime lastActivityAt =
         room.getLastMessageAt() != null ? room.getLastMessageAt() : room.getCreatedAt();
     if (room.isConcertRoom()) {
@@ -71,7 +73,8 @@ public record ChatRoomSummaryResponse(
           LastMessage.from(lastMessages.get(room.getLastMessageId())),
           lastActivityAt,
           unreadCounts.getOrDefault(room.getId(), 0L),
-          canLeave);
+          canLeave,
+          muted);
     }
     boolean received = myBandIds.contains(room.getTargetBandId());
     Long counterpartBandId = received ? room.getInquirerBandId() : room.getTargetBandId();
@@ -86,6 +89,7 @@ public record ChatRoomSummaryResponse(
         LastMessage.from(lastMessages.get(room.getLastMessageId())),
         lastActivityAt,
         unreadCounts.getOrDefault(room.getId(), 0L),
-        canLeave);
+        canLeave,
+        muted);
   }
 }

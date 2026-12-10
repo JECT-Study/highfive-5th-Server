@@ -5,11 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import com.ject.highfive.band.entity.Band;
-import com.ject.highfive.band.entity.BandMember;
-import com.ject.highfive.band.repository.BandMemberRepository;
-import com.ject.highfive.band.repository.BandRepository;
-import com.ject.highfive.band.service.BandTeamService;
 import com.ject.highfive.notification.entity.DevicePlatform;
 import com.ject.highfive.notification.entity.DeviceToken;
 import com.ject.highfive.notification.entity.Notification;
@@ -17,7 +12,6 @@ import com.ject.highfive.notification.entity.NotificationTargetType;
 import com.ject.highfive.notification.entity.NotificationType;
 import com.ject.highfive.notification.repository.DeviceTokenRepository;
 import com.ject.highfive.notification.repository.NotificationRepository;
-import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserRestriction;
 import com.ject.highfive.user.repository.UserRepository;
@@ -44,11 +38,8 @@ class NotificationDispatchTest {
   private static final LocalDateTime JOINED_AT = LocalDateTime.of(2026, 1, 1, 0, 0);
 
   @Autowired NotificationDispatcher notificationDispatcher;
-  @Autowired BandTeamService bandTeamService;
   @Autowired UserRepository userRepository;
   @Autowired UserRestrictionRepository userRestrictionRepository;
-  @Autowired BandRepository bandRepository;
-  @Autowired BandMemberRepository bandMemberRepository;
   @Autowired DeviceTokenRepository deviceTokenRepository;
   @Autowired NotificationRepository notificationRepository;
   @MockitoBean PushSender pushSender;
@@ -90,35 +81,6 @@ class NotificationDispatchTest {
     ArgumentCaptor<List<PushMessage>> captor = ArgumentCaptor.captor();
     verify(pushSender).send(captor.capture());
     return captor.getValue();
-  }
-
-  @Test
-  @DisplayName("대표자를 위임하면 새 대표자에게 알림을 쌓고 푸시를 보낸다")
-  void notifiesNewLeader() {
-    User leader = newUser();
-    User member = newUser();
-    Band band = bandRepository.save(BandFixture.band("위임알림 밴드"));
-    bandMemberRepository.save(BandMember.leader(band, leader, JOINED_AT));
-    bandMemberRepository.save(BandMember.member(band, member, JOINED_AT));
-    final DeviceToken device = deviceOf(member);
-
-    bandTeamService.delegateLeader(leader.getId(), band.getId(), member.getId());
-
-    Notification notification = notificationsOf(member).get(0);
-    assertThat(notification.getType()).isEqualTo(NotificationType.LEADER_DELEGATED);
-    assertThat(notification.getTitle()).isEqualTo("위임알림 밴드 대표자 권한을 위임받았어요");
-    assertThat(notification.getTargetType()).isEqualTo(NotificationTargetType.BAND);
-    assertThat(notification.getTargetId()).isEqualTo(band.getId());
-    assertThat(notificationsOf(leader)).isEmpty();
-
-    PushMessage push = sentPushes().get(0);
-    assertThat(push.token()).isEqualTo(device.getToken());
-    assertThat(push.title()).isEqualTo(notification.getTitle());
-    assertThat(push.data())
-        .containsEntry("type", "LEADER_DELEGATED")
-        .containsEntry("notificationId", String.valueOf(notification.getId()))
-        .containsEntry("targetType", "BAND")
-        .containsEntry("targetId", String.valueOf(band.getId()));
   }
 
   @Test

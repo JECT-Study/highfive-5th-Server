@@ -2,7 +2,9 @@ package com.ject.highfive.chat.repository;
 
 import com.ject.highfive.chat.entity.ChatRoomUserState;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -35,4 +37,20 @@ public interface ChatRoomUserStateRepository extends JpaRepository<ChatRoomUserS
           + " where s.roomId = :roomId and s.userId = :userId")
   int markLeft(
       @Param("roomId") Long roomId, @Param("userId") Long userId, @Param("now") LocalDateTime now);
+
+  // 알림 끄기·켜기. 행이 없으면 0을 돌려준다. 그때는 서비스가 새 행을 만든다
+  @Transactional
+  @Modifying
+  @Query(
+      "update ChatRoomUserState s set s.muted = :muted"
+          + " where s.roomId = :roomId and s.userId = :userId")
+  int markMuted(
+      @Param("roomId") Long roomId, @Param("userId") Long userId, @Param("muted") boolean muted);
+
+  // 메시지함 한 페이지에서 내가 알림을 끈 방
+  @Query(
+      "select s.roomId from ChatRoomUserState s"
+          + " where s.userId = :userId and s.roomId in :roomIds and s.muted = true")
+  Set<Long> findMutedRoomIds(
+      @Param("userId") Long userId, @Param("roomIds") Collection<Long> roomIds);
 }

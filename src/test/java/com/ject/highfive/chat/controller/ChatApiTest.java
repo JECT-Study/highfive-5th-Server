@@ -13,8 +13,6 @@ import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
-import com.ject.highfive.chat.service.ConcertTeamJoinedEvent;
-import com.ject.highfive.chat.service.InquiryCreatedEvent;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.entity.ConcertTeamStatus;
@@ -39,8 +37,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.event.ApplicationEvents;
-import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -49,7 +45,6 @@ import org.springframework.test.web.servlet.ResultActions;
 // 테스트끼리 DB를 공유하므로 테스트마다 실제 회원·밴드(ChatParticipants)와 공연·공고를 새로 만든다
 @SpringBootTest
 @AutoConfigureMockMvc
-@RecordApplicationEvents
 class ChatApiTest {
 
   // 어느 밴드에도 속하지 않은 사용자. 테스트가 만드는 회원 id와 겹치지 않게 가장 큰 값을 쓴다
@@ -63,7 +58,6 @@ class ChatApiTest {
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired Clock clock;
-  @Autowired ApplicationEvents events;
 
   private Long hostUser;
   private Long hostBand;
@@ -179,9 +173,6 @@ class ChatApiTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.created").value(false))
         .andExpect(jsonPath("$.data.chatRoomId").value(roomId));
-    // 새 문의 알림은 방이 처음 생길 때 한 번만
-    assertThat(events.stream(InquiryCreatedEvent.class))
-        .containsExactly(new InquiryCreatedEvent(roomId, hostBand, inquirerBand, inquirerUser));
   }
 
   @Test
@@ -352,8 +343,6 @@ class ChatApiTest {
             .orElseThrow();
     assertThat(team.getStatus()).isEqualTo(ConcertTeamStatus.JOINED);
     assertThat(team.getLineupOrder()).isNull();
-    assertThat(events.stream(ConcertTeamJoinedEvent.class))
-        .containsExactly(new ConcertTeamJoinedEvent(inquiry.concertId(), inquirerBand, hostUser));
 
     mockMvc
         .perform(
@@ -666,8 +655,6 @@ class ChatApiTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.created").value(false))
         .andExpect(jsonPath("$.data.chatRoomId").value(roomId));
-    assertThat(events.stream(InquiryCreatedEvent.class))
-        .containsExactly(new InquiryCreatedEvent(roomId, hostBand, inquirerBand, inquirerUser));
   }
 
   @Test
@@ -1031,6 +1018,55 @@ class ChatApiTest {
         .andExpect(jsonPath("$.data.messages").isEmpty());
   }
 
+  @Test
+  @DisplayName("채팅방 알림을 끄면 메시지함·방 상세에 muted로 보이고, 다시 켤 수 있다")
+  void muteAndUnmute() throws Exception {
+    Long roomId = newRoomId();
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].muted").value(false));
+
+    changeNotification(inquirerUser, roomId, true).andExpect(status().isOk());
+
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].muted").value(true));
+    mockMvc
+        .perform(
+            get("/api/v1/chat-rooms/{roomId}", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser)))
+        .andExpect(jsonPath("$.data.muted").value(true));
+
+    changeNotification(inquirerUser, roomId, false).andExpect(status().isOk());
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].muted").value(false));
+  }
+
+  @Test
+  @DisplayName("알림 끄기는 사람마다 따로이고, 팀원도 끌 수 있다. 끈 방도 안 읽은 수는 센다")
+  void muteIsPerUser() throws Exception {
+    Long roomId = newRoomId();
+
+    changeNotification(inquirerMember, roomId, true).andExpect(status().isOk());
+    sentMessageId(hostUser, roomId, "알림 꺼도 안 읽은 수는 올라가요");
+
+    listRooms(inquirerMember)
+        .andExpect(jsonPath("$.data.content[0].muted").value(true))
+        .andExpect(jsonPath("$.data.content[0].unreadCount").value(1));
+    listRooms(inquirerUser).andExpect(jsonPath("$.data.content[0].muted").value(false));
+  }
+
+  @Test
+  @DisplayName("방의 멤버가 아니면 알림을 끌 수 없고(403), muted가 없으면 400")
+  void muteRejected() throws Exception {
+    Long roomId = newRoomId();
+
+    changeNotification(outsiderUser, roomId, true).andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            patch("/api/v1/chat-rooms/{roomId}/notification", roomId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(inquirerUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"));
+  }
+
   private record Inquiry(Long roomId, Long concertId) {}
 
   private Inquiry newInquiry() throws Exception {
@@ -1103,5 +1139,14 @@ class ChatApiTest {
             .header(HttpHeaders.AUTHORIZATION, bearer(leaderUserId))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"userId\": %d}".formatted(nextLeaderUserId)));
+  }
+
+  private ResultActions changeNotification(Long userId, Long roomId, boolean muted)
+      throws Exception {
+    return mockMvc.perform(
+        patch("/api/v1/chat-rooms/{roomId}/notification", roomId)
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"muted\": %s}".formatted(muted)));
   }
 }

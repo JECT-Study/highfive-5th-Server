@@ -42,4 +42,17 @@ class ChatRoomUserStateTest {
     state.returnToList();
     assertThat(state.getLeftAt()).isNull();
   }
+
+  @Test
+  @DisplayName("처음에는 알림이 켜져 있고, 끄고 켤 수 있다")
+  void changeMuted() {
+    ChatRoomUserState state = ChatRoomUserState.of(1L, 2L);
+    assertThat(state.isMuted()).isFalse();
+
+    state.changeMuted(true);
+    assertThat(state.isMuted()).isTrue();
+
+    state.changeMuted(false);
+    assertThat(state.isMuted()).isFalse();
+  }
 }

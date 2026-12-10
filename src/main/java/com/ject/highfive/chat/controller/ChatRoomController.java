@@ -4,6 +4,7 @@ import com.ject.highfive.chat.dto.BandInquiryCreateRequest;
 import com.ject.highfive.chat.dto.ChatMessageListResponse;
 import com.ject.highfive.chat.dto.ChatMessageResponse;
 import com.ject.highfive.chat.dto.ChatMessageSendRequest;
+import com.ject.highfive.chat.dto.ChatNotificationRequest;
 import com.ject.highfive.chat.dto.ChatReadRequest;
 import com.ject.highfive.chat.dto.ChatRoomDetailResponse;
 import com.ject.highfive.chat.dto.ChatRoomSummaryResponse;
@@ -228,6 +229,22 @@ public class ChatRoomController {
       @AuthenticationPrincipal Long userId) {
     return ApiResponse.success(
         chatRoomService.list(userId, tab, Math.max(page, 1), roomPageSize(size)));
+  }
+
+  @Operation(
+      summary = "채팅방 알림 끄기·켜기",
+      description =
+          "이 방의 새 메시지 알림을 끄거나 켠다. 사람마다 따로 저장되고, 방을 볼 수 있으면 팀원도 할 수 있다.\n\n"
+              + "- 끈 방도 메시지함에 그대로 보이고 안 읽은 수도 센다 (앱은 이름 옆 알림 꺼짐 표시, 안 읽은 수 회색)\n"
+              + "- 방 상세·메시지함의 muted로 지금 상태를 알 수 있다\n\n"
+              + "에러: CHAT_001(없는 방), AUTH_005(방의 멤버가 아님), COMMON_004(muted 누락)")
+  @PatchMapping("/{roomId}/notification")
+  public ApiResponse<Map<String, Object>> changeNotification(
+      @PathVariable Long roomId,
+      @AuthenticationPrincipal Long userId,
+      @RequestBody @Valid ChatNotificationRequest request) {
+    chatRoomUserStateService.changeMuted(roomId, userId, request.muted());
+    return ApiResponse.success();
   }
 
   private static int roomPageSize(int size) {
