@@ -3,6 +3,7 @@ package com.ject.highfive.ticket.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ConcertFixture;
@@ -10,11 +11,13 @@ import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.support.TicketPageFixture;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.entity.TicketPageStatus;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @MySqlRepositoryTest
 class TicketPageRepositoryTest {
@@ -61,5 +64,29 @@ class TicketPageRepositoryTest {
 
     assertThat(ticketPageRepository.findByConcertIdAndDeactivatedAtIsNull(concertId)).isEmpty();
     assertThat(ticketPageRepository.findBySlugAndDeactivatedAtIsNull(saved.getSlug())).isEmpty();
+  }
+
+  @Test
+  @DisplayName("공연 날짜가 기준일 전이고 아직 파기하지 않은 페이지만 파기 대상이다")
+  void findsPurgeTargets() {
+    Long host = bandRepository.saveAndFlush(BandFixture.band()).getId();
+    Long oldPage = savePage(host, LocalDate.of(2025, 12, 1), false);
+    savePage(host, LocalDate.of(2026, 2, 1), false); // 기준일 이후 공연
+    savePage(host, LocalDate.of(2025, 11, 1), true); // 이미 파기함
+
+    assertThat(ticketPageRepository.findPurgeTargets(LocalDate.of(2026, 1, 1)))
+        .extracting(TicketPageRepository.PurgeTarget::getTicketPageId)
+        .containsExactly(oldPage);
+  }
+
+  private Long savePage(Long hostBandId, LocalDate performDate, boolean purged) {
+    Concert concert = ConcertFixture.concert(hostBandId);
+    ReflectionTestUtils.setField(concert, "performDate", performDate);
+    Long concertId = concertRepository.saveAndFlush(concert).getId();
+    TicketPage page = TicketPageFixture.ticketPage(concertId);
+    if (purged) {
+      page.purgePersonalInfo(LocalDateTime.of(2026, 1, 1, 3, 30));
+    }
+    return ticketPageRepository.saveAndFlush(page).getId();
   }
 }

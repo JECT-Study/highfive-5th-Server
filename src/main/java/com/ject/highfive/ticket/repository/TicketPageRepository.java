@@ -31,4 +31,21 @@ public interface TicketPageRepository extends JpaRepository<TicketPage, Long> {
       "select p from TicketPage p where p.concertSnapshot like '%\"type\":\"SEARCHED\"%'"
           + " and p.concertId in (select c.id from Concert c where c.performDate < :today)")
   List<TicketPage> findEndedConcertPagesWithSearchedSongs(@Param("today") LocalDate today);
+
+  // 개인정보 파기 대상 (#56): 공연 날짜가 기준일 전이고 아직 파기하지 않은 페이지.
+  // 삭제된 공연과 다시 만들기 전의 페이지도 포함한다
+  @Query(
+      "select p.id as ticketPageId, c.id as concertId, c.performDate as performDate"
+          + " from TicketPage p, Concert c"
+          + " where p.concertId = c.id and c.performDate < :cutoff"
+          + " and p.personalInfoPurgedAt is null")
+  List<PurgeTarget> findPurgeTargets(@Param("cutoff") LocalDate cutoff);
+
+  interface PurgeTarget {
+    Long getTicketPageId();
+
+    Long getConcertId();
+
+    LocalDate getPerformDate();
+  }
 }

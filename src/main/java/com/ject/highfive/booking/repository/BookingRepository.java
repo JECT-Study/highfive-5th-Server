@@ -96,4 +96,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
   List<Long> findConcertIdsWithCancelStateIn(
       @Param("concertIds") Collection<Long> concertIds,
       @Param("cancelStates") Collection<BookingCancelState> cancelStates);
+
+  // 개인정보 파기 (#56): 한 페이지의 신청 전체. 취소 건도 포함한다
+  List<Booking> findByTicketPageId(Long ticketPageId);
 }
