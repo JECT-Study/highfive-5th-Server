@@ -17,4 +17,7 @@ public interface BookingPhoneVerificationRepository
   // 하루 발송 횟수 (#39). expiresAt이 기준값보다 뒤면 기준 시각 이후에 보낸 것이다
   long countByTicketPageIdAndPhoneAndExpiresAtAfter(
       Long ticketPageId, String phone, LocalDateTime expiresAt);
+
+  // 개인정보 파기 (#56): 한 페이지의 인증 기록 전체
+  void deleteByTicketPageId(Long ticketPageId);
 }

@@ -1,6 +1,5 @@
 package com.ject.highfive.notification.listener;
 
-import com.ject.highfive.booking.service.BookingCanceledEvent;
 import com.ject.highfive.concert.service.ConcertDeletedEvent;
 import com.ject.highfive.concert.service.ConcertInfoUpdatedEvent;
 import com.ject.highfive.concert.service.ConcertTeamRemovedEvent;
@@ -11,7 +10,6 @@ import com.ject.highfive.notification.service.NotificationCommand;
 import com.ject.highfive.notification.service.NotificationCommandFactory;
 import com.ject.highfive.notification.service.NotificationDispatcher;
 import com.ject.highfive.schedule.service.ScheduleCreatedEvent;
-import com.ject.highfive.ticket.service.AccountOwnerChangedEvent;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -34,12 +32,6 @@ public class NotificationEventListener {
 
   @Async(NotificationAsyncConfig.EXECUTOR)
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-  public void onAccountOwnerChanged(AccountOwnerChangedEvent event) {
-    send(event, () -> commandFactory.accountOwnerAssigned(event));
-  }
-
-  @Async(NotificationAsyncConfig.EXECUTOR)
-  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void onNoticePosted(FeedNoticePostedEvent event) {
     send(event, () -> commandFactory.noticePosted(event));
   }
@@ -54,12 +46,6 @@ public class NotificationEventListener {
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void onScheduleCreated(ScheduleCreatedEvent event) {
     send(event, () -> commandFactory.scheduleCreated(event));
-  }
-
-  @Async(NotificationAsyncConfig.EXECUTOR)
-  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-  public void onBookingCanceled(BookingCanceledEvent event) {
-    send(event, () -> commandFactory.bookingCanceled(event));
   }
 
   @Async(NotificationAsyncConfig.EXECUTOR)

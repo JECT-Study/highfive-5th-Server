@@ -10,9 +10,7 @@ import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.booking.entity.Booking;
-import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.repository.BookingRepository;
-import com.ject.highfive.booking.service.BookingCanceledEvent;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.ConcertTeam;
 import com.ject.highfive.concert.repository.ConcertRepository;
@@ -37,7 +35,6 @@ import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.TicketPageFixture;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
-import com.ject.highfive.ticket.service.AccountOwnerChangedEvent;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.time.LocalDateTime;
@@ -65,7 +62,6 @@ class NotificationTriggerTest {
   private static final AtomicInteger SEQUENCE = new AtomicInteger();
   private static final LocalDateTime JOINED_AT = LocalDateTime.of(2026, 1, 1, 0, 0);
   private static final String CONCERT_TITLE = "겨울 합동공연";
-  private static final Long BOOKING_ID = 777L;
 
   @Autowired ApplicationEventPublisher eventPublisher;
   @Autowired TransactionTemplate transactionTemplate;
@@ -292,66 +288,6 @@ class NotificationTriggerTest {
             Set.of(guestBand.getId())));
 
     assertThat(notificationsOf(guestLeader)).isEmpty();
-  }
-
-  @Test
-  @DisplayName("계좌 주인으로 지정된 사람에게 보내고, 주최 대표자가 자신을 고르면 보내지 않는다")
-  void accountOwnerAssigned() {
-    publish(new AccountOwnerChangedEvent(concert.getId(), guestMember.getId(), hostLeader.getId()));
-    publish(new AccountOwnerChangedEvent(concert.getId(), hostLeader.getId(), hostLeader.getId()));
-
-    Notification notification = notificationsOf(guestMember).get(0);
-    assertThat(notification.getType()).isEqualTo(NotificationType.ACCOUNT_OWNER_ASSIGNED);
-    assertThat(notification.getTitle()).isEqualTo(CONCERT_TITLE + " 계좌 주인으로 지정됐어요");
-    assertThat(notification.getTargetType()).isEqualTo(NotificationTargetType.CONCERT);
-    assertThat(notificationsOf(hostLeader)).isEmpty();
-  }
-
-  @Test
-  @DisplayName("처리할 것이 없는 취소(미입금·무료·현장)는 주최 대표자와 계좌 주인에게 티켓 취소 알림을 보낸다")
-  void cancelDoneToManagers() {
-    TicketPage page = ticketPage(guestMember.getId());
-
-    publish(new BookingCanceledEvent(BOOKING_ID, page.getId(), BookingCancelState.CANCEL_DONE));
-
-    for (User receiver : List.of(hostLeader, guestMember)) {
-      Notification notification = notificationsOf(receiver).get(0);
-      assertThat(notification.getType()).isEqualTo(NotificationType.TICKET_CANCELED);
-      assertThat(notification.getTitle()).isEqualTo(CONCERT_TITLE + " 티켓 신청이 취소됐어요");
-      assertThat(notification.getTargetType()).isEqualTo(NotificationTargetType.TICKET_APPLICATION);
-      assertThat(notification.getTargetId()).isEqualTo(BOOKING_ID);
-    }
-    assertThat(notificationsOf(hostMember)).isEmpty();
-  }
-
-  @Test
-  @DisplayName("입금 대기 중 취소(입금 확인 필요)도 환불 요청 알림을 보낸다")
-  void paymentCheckNeededIsRefundRequest() {
-    TicketPage page = ticketPage(guestMember.getId());
-
-    publish(
-        new BookingCanceledEvent(
-            BOOKING_ID, page.getId(), BookingCancelState.PAYMENT_CHECK_NEEDED));
-
-    for (User receiver : List.of(hostLeader, guestMember)) {
-      Notification notification = notificationsOf(receiver).get(0);
-      assertThat(notification.getType()).isEqualTo(NotificationType.REFUND_REQUESTED);
-      assertThat(notification.getTitle()).isEqualTo(CONCERT_TITLE + " 환불 요청이 들어왔어요");
-    }
-  }
-
-  @Test
-  @DisplayName("입금 후 취소는 환불 요청 알림이고, 계좌 주인이 주최 대표자로 되돌아가면 한 번만 보낸다")
-  void refundRequestedOnceWhenOwnerIsHostLeader() {
-    // 픽스처의 계좌 주인(회원 1)은 참여 팀 멤버가 아니라 주최 대표자로 본다
-    TicketPage page = ticketPage(null);
-
-    publish(new BookingCanceledEvent(BOOKING_ID, page.getId(), BookingCancelState.REFUND_NEEDED));
-
-    List<Notification> notifications = notificationsOf(hostLeader);
-    assertThat(notifications).hasSize(1);
-    assertThat(notifications.get(0).getType()).isEqualTo(NotificationType.REFUND_REQUESTED);
-    assertThat(notifications.get(0).getTitle()).isEqualTo(CONCERT_TITLE + " 환불 요청이 들어왔어요");
   }
 
   @Test

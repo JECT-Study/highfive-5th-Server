@@ -15,6 +15,7 @@ import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
 import com.ject.highfive.ticket.dto.TicketPageResponse;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.entity.TicketPageStatus;
+import com.ject.highfive.ticket.event.AccountOwnerChangedEvent;
 import com.ject.highfive.ticket.exception.TicketErrorCode;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
 import java.time.Clock;
@@ -168,12 +169,14 @@ public class TicketPageService {
     if (concertPermissionChecker.participantBandIds(concertId, request.userId()).isEmpty()) {
       throw new BusinessException(TicketErrorCode.NOT_PARTICIPANT_MEMBER);
     }
-    // 같은 사람을 다시 고르면 알리지 않는다
+
+    // 지금 계좌 주인을 다시 고르면 바꿀 것도, 알릴 것도 없다
     if (!Objects.equals(page.getAccountOwnerUserId(), request.userId())) {
       page.changeAccountOwner(request.userId());
       eventPublisher.publishEvent(
           new AccountOwnerChangedEvent(concertId, request.userId(), userId));
     }
+
     return accountOwnerReader.summary(concertId, request.userId());
   }
 
