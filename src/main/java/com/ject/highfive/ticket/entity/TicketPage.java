@@ -81,6 +81,9 @@ public class TicketPage extends BaseTimeEntity {
   @Column(name = "deactivated_at")
   private LocalDateTime deactivatedAt;
 
+  @Column(name = "personal_info_purged_at")
+  private LocalDateTime personalInfoPurgedAt;
+
   @Builder
   private TicketPage(
       Long concertId,
@@ -157,5 +160,21 @@ public class TicketPage extends BaseTimeEntity {
   // 바꾸기 전에 처리한 입금 확인·입장 기록은 그대로 남는다 (#44)
   public void changeAccountOwner(Long userId) {
     this.accountOwnerUserId = userId;
+  }
+
+  private static final String PURGED = "(파기됨)";
+
+  // 공연 종료 후 6개월이 지나면 사람을 알아볼 수 있는 값만 지운다 (#56, 약관 제32조).
+  // 공연 정보와 거래 조건(표시·광고 기록)은 남겨 공연 화면이 그대로 열린다
+  public void purgePersonalInfo(LocalDateTime now) {
+    this.accountNumber = PURGED;
+    this.accountHolder = PURGED;
+    this.contactPhone = null;
+    this.contactLink = null;
+    this.personalInfoPurgedAt = now;
+  }
+
+  public boolean isPersonalInfoPurged() {
+    return personalInfoPurgedAt != null;
   }
 }
