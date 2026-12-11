@@ -1,9 +1,7 @@
 package com.ject.highfive.notification.service;
 
-import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.entity.BookingStatus;
 import com.ject.highfive.booking.repository.BookingRepository;
-import com.ject.highfive.booking.service.BookingCanceledEvent;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.service.ConcertDeletedEvent;
@@ -16,7 +14,6 @@ import com.ject.highfive.notification.entity.NotificationTargetType;
 import com.ject.highfive.notification.entity.NotificationType;
 import com.ject.highfive.schedule.service.ScheduleCreatedEvent;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
-import com.ject.highfive.ticket.service.AccountOwnerChangedEvent;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.util.ArrayList;
@@ -40,20 +37,6 @@ public class NotificationCommandFactory {
   private final UserRepository userRepository;
   private final BookingRepository bookingRepository;
   private final NotificationRecipientFinder recipientFinder;
-
-  // 지정된 사람에게 "{공연명} 계좌 주인으로 지정됐어요" (#44). 주최 대표자가 자신을 고르면 보내지 않는다
-  public Optional<NotificationCommand> accountOwnerAssigned(AccountOwnerChangedEvent event) {
-    return concert(event.concertId())
-        .flatMap(
-            concert ->
-                command(
-                    NotificationType.ACCOUNT_OWNER_ASSIGNED,
-                    exclude(List.of(event.newOwnerUserId()), event.changedByUserId()),
-                    concert.getTitle() + " 계좌 주인으로 지정됐어요",
-                    null,
-                    NotificationTargetType.CONCERT,
-                    concert.getId()));
-  }
 
   // 공지를 볼 수 있는 멤버에게 "{공연명} 새 공지가 올라왔어요" (#57, #59). 작성자는 뺀다
   public Optional<NotificationCommand> noticePosted(FeedNoticePostedEvent event) {
@@ -177,33 +160,6 @@ public class NotificationCommandFactory {
                     null,
                     NotificationTargetType.BAND,
                     event.bandId()));
-  }
-
-  // 주최 대표자·계좌 주인에게 (#42, #57). 기획 기준: 입금 후 취소(환불 필요)와 입금 대기 중 취소
-  // (입금 확인 필요)는 "환불 요청이 들어왔어요", 처리할 것이 없는 취소(무료·현장·미입금 취소 완료)는
-  // "티켓 신청이 취소됐어요". 같은 사람이면 한 번만 보낸다
-  public Optional<NotificationCommand> bookingCanceled(BookingCanceledEvent event) {
-    // 취소 상태가 늘어나도 환불 요청으로 잘못 분류되지 않게 환불 요청 대상을 직접 적는다
-    boolean refund =
-        event.cancelState() == BookingCancelState.REFUND_NEEDED
-            || event.cancelState() == BookingCancelState.PAYMENT_CHECK_NEEDED;
-    return ticketPageRepository
-        .findById(event.ticketPageId())
-        .flatMap(
-            page ->
-                concert(page.getConcertId())
-                    .flatMap(
-                        concert ->
-                            command(
-                                refund
-                                    ? NotificationType.REFUND_REQUESTED
-                                    : NotificationType.TICKET_CANCELED,
-                                List.copyOf(
-                                    recipientFinder.ticketManagers(page, concert.getHostBandId())),
-                                concert.getTitle() + (refund ? " 환불 요청이 들어왔어요" : " 티켓 신청이 취소됐어요"),
-                                null,
-                                NotificationTargetType.TICKET_APPLICATION,
-                                event.bookingId())));
   }
 
   private boolean hasActiveBookings(Concert concert) {

@@ -21,11 +21,9 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,7 +41,6 @@ public class TicketPageService {
   private final Clock clock;
   private final AccountOwnerReader accountOwnerReader;
   private final BookingRepository bookingRepository;
-  private final ApplicationEventPublisher eventPublisher;
 
   public TicketPageCreateResponse create(
       Long concertId, Long userId, TicketPageCreateRequest request) {
@@ -168,12 +165,10 @@ public class TicketPageService {
     if (concertPermissionChecker.participantBandIds(concertId, request.userId()).isEmpty()) {
       throw new BusinessException(TicketErrorCode.NOT_PARTICIPANT_MEMBER);
     }
-    // 같은 사람을 다시 고르면 알리지 않는다
-    if (!Objects.equals(page.getAccountOwnerUserId(), request.userId())) {
-      page.changeAccountOwner(request.userId());
-      eventPublisher.publishEvent(
-          new AccountOwnerChangedEvent(concertId, request.userId(), userId));
-    }
+
+    page.changeAccountOwner(request.userId());
+    // TODO: 지정된 사람에게 "OO공연 계좌주인으로 지정되었어요" 알림 (#44, JECT-114)
+
     return accountOwnerReader.summary(concertId, request.userId());
   }
 

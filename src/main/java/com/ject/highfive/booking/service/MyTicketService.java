@@ -5,6 +5,7 @@ import com.ject.highfive.booking.dto.MyTicketRequest;
 import com.ject.highfive.booking.dto.MyTicketResponse;
 import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.Ticket;
+import com.ject.highfive.booking.event.BookingCanceledEvent;
 import com.ject.highfive.booking.exception.BookingErrorCode;
 import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.booking.repository.TicketRepository;
@@ -72,11 +73,14 @@ public class MyTicketService {
         ticketPageRepository
             .findForUpdateBySlugAndDeactivatedAtIsNull(slug)
             .orElseThrow(() -> new BusinessException(TicketErrorCode.TICKET_PAGE_NOT_FOUND));
+
     Booking booking = authenticate(page, request);
     List<Ticket> tickets = ticketRepository.findByBookingIdOrderByIdAsc(booking.getId());
+
     if (MyTicketCancelAction.of(booking, tickets) == MyTicketCancelAction.NONE) {
       throw new BusinessException(BookingErrorCode.CANNOT_CANCEL);
     }
+
     LocalDateTime now = LocalDateTime.now(clock);
     if (now.isAfter(page.getCancelDeadline())) {
       throw new BusinessException(BookingErrorCode.CANCEL_DEADLINE_PASSED);
@@ -84,9 +88,12 @@ public class MyTicketService {
 
     // 상태가 취소가 되면 QR은 응답에서 빠지고, 남은 수량은 취소 제외 합이라 자동으로 돌아온다
     booking.cancel(now);
+
     eventPublisher.publishEvent(
         new BookingCanceledEvent(booking.getId(), page.getId(), booking.getCancelState()));
+
     log.info("티켓 취소: bookingId={}, cancelState={}", booking.getId(), booking.getCancelState());
+
     return MyTicketResponse.of(
         booking, page, concertSnapshotMapper.read(page.getConcertSnapshot()), tickets, now);
   }

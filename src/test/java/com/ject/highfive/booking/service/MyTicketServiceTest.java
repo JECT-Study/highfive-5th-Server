@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.ject.highfive.booking.dto.MyTicketCancelAction;
@@ -14,6 +15,7 @@ import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.entity.BookingStatus;
 import com.ject.highfive.booking.entity.Ticket;
+import com.ject.highfive.booking.event.BookingCanceledEvent;
 import com.ject.highfive.booking.exception.BookingErrorCode;
 import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.booking.repository.TicketRepository;
@@ -55,9 +57,9 @@ class MyTicketServiceTest {
   @Mock TicketRepository ticketRepository;
   @Mock ConcertSnapshotMapper concertSnapshotMapper;
   @Mock PasswordEncoder passwordEncoder;
-  @Mock ApplicationEventPublisher eventPublisher;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks MyTicketService service;
+  @Mock ApplicationEventPublisher eventPublisher;
 
   private ConcertSnapshot snapshot() {
     return new ConcertSnapshot(
@@ -204,6 +206,7 @@ class MyTicketServiceTest {
     assertThat(response.status()).isEqualTo(BookingStatus.CANCELED);
     assertThat(booking.getCancelState()).isEqualTo(BookingCancelState.PAYMENT_CHECK_NEEDED);
     assertThat(response.refund()).isNull();
+
     verify(eventPublisher)
         .publishEvent(
             new BookingCanceledEvent(null, null, BookingCancelState.PAYMENT_CHECK_NEEDED));
@@ -220,6 +223,7 @@ class MyTicketServiceTest {
     assertThat(response.tickets()).isEmpty();
     assertThat(response.refund()).isEqualTo(MyTicketResponse.Refund.IN_PROGRESS);
     assertThat(response.cancelAction()).isEqualTo(MyTicketCancelAction.NONE);
+
     verify(eventPublisher)
         .publishEvent(new BookingCanceledEvent(null, null, BookingCancelState.REFUND_NEEDED));
   }
@@ -235,6 +239,8 @@ class MyTicketServiceTest {
         .extracting("errorCode")
         .isEqualTo(BookingErrorCode.CANNOT_CANCEL);
     assertThat(booking.getStatus()).isEqualTo(BookingStatus.PAID);
+
+    verify(eventPublisher, never()).publishEvent(any());
   }
 
   @Test
