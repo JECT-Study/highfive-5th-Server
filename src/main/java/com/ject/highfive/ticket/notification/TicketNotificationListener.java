@@ -9,6 +9,7 @@ import com.ject.highfive.notification.entity.NotificationType;
 import com.ject.highfive.notification.service.NotificationCommand;
 import com.ject.highfive.notification.service.NotificationDispatcher;
 import com.ject.highfive.ticket.entity.TicketPage;
+import com.ject.highfive.ticket.event.AccountOwnerChangedEvent;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
 import com.ject.highfive.ticket.service.AccountOwnerReader;
 import java.util.LinkedHashSet;
@@ -30,6 +31,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class TicketNotificationListener {
 
   private static final String CANCELED_BODY = "티켓관리 탭의 취소 목록에서 확인해 주세요.";
+  private static final String OWNER_ASSIGNED_BODY = "티켓관리 탭에서 온라인 입금 확인을 할 수 있어요.";
 
   private final TicketPageRepository ticketPageRepository;
   private final ConcertRepository concertRepository;
@@ -72,6 +74,34 @@ public class TicketNotificationListener {
             CANCELED_BODY,
             NotificationTargetType.TICKET_APPLICATION,
             event.bookingId()));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onAccountOwnerChanged(AccountOwnerChangedEvent event) {
+    try {
+      accountOwnerAssigned(event).ifPresent(notificationDispatcher::dispatch);
+    } catch (RuntimeException e) {
+      // 계좌 주인 지정은 이미 저장됐다. 알림 실패로 오류를 돌려주지 않는다
+      log.error("계좌 주인 지정 알림을 보내지 못했습니다. concertId={}", event.concertId(), e);
+    }
+  }
+
+  // 새 계좌 주인에게 "{공연명} 계좌 주인으로 지정됐어요". 주최 대표자가 자신을 고르면 보내지 않는다
+  Optional<NotificationCommand> accountOwnerAssigned(AccountOwnerChangedEvent event) {
+    if (event.newOwnerUserId().equals(event.changedByUserId())) {
+      return Optional.empty();
+    }
+    return concertRepository
+        .findWithoutLockByIdAndDeletedAtIsNull(event.concertId())
+        .map(
+            concert ->
+                new NotificationCommand(
+                    NotificationType.ACCOUNT_OWNER_ASSIGNED,
+                    List.of(event.newOwnerUserId()),
+                    concert.getTitle() + " 계좌 주인으로 지정됐어요",
+                    OWNER_ASSIGNED_BODY,
+                    NotificationTargetType.CONCERT,
+                    concert.getId()));
   }
 
   // 주최 대표자와 지금 유효한 계좌 주인. 계좌 주인이 주최 대표자이면(기본값) 한 번만 보낸다

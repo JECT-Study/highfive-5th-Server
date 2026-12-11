@@ -18,6 +18,7 @@ import com.ject.highfive.notification.service.NotificationDispatcher;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.TicketPageFixture;
 import com.ject.highfive.ticket.entity.TicketPage;
+import com.ject.highfive.ticket.event.AccountOwnerChangedEvent;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
 import com.ject.highfive.ticket.service.AccountOwnerReader;
 import java.util.Optional;
@@ -117,6 +118,45 @@ class TicketNotificationListenerTest {
     willThrow(new RuntimeException("FCM 오류")).given(notificationDispatcher).dispatch(any());
 
     assertThatCode(() -> listener.onBookingCanceled(event(BookingCancelState.REFUND_NEEDED)))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  @DisplayName("새 계좌 주인에게 계좌주인 지정 알림을 보내고, 누르면 공연으로 간다")
+  void accountOwnerAssigned() {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.concert(HOST_BAND_ID)));
+
+    NotificationCommand command =
+        listener
+            .accountOwnerAssigned(new AccountOwnerChangedEvent(CONCERT_ID, OWNER_ID, LEADER_ID))
+            .orElseThrow();
+
+    assertThat(command.type()).isEqualTo(NotificationType.ACCOUNT_OWNER_ASSIGNED);
+    assertThat(command.receiverUserIds()).containsExactly(OWNER_ID);
+    assertThat(command.title()).endsWith("계좌 주인으로 지정됐어요");
+    assertThat(command.targetType()).isEqualTo(NotificationTargetType.CONCERT);
+  }
+
+  @Test
+  @DisplayName("주최 대표자가 자신을 계좌 주인으로 고르면 알림을 보내지 않는다")
+  void noNotificationWhenLeaderAssignsSelf() {
+    listener.onAccountOwnerChanged(new AccountOwnerChangedEvent(CONCERT_ID, LEADER_ID, LEADER_ID));
+
+    verify(notificationDispatcher, never()).dispatch(any());
+  }
+
+  @Test
+  @DisplayName("계좌 주인 지정 알림이 실패해도 예외를 밖으로 내보내지 않는다")
+  void swallowsOwnerNotificationFailure() {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.concert(HOST_BAND_ID)));
+    willThrow(new RuntimeException("FCM 오류")).given(notificationDispatcher).dispatch(any());
+
+    assertThatCode(
+            () ->
+                listener.onAccountOwnerChanged(
+                    new AccountOwnerChangedEvent(CONCERT_ID, OWNER_ID, LEADER_ID)))
         .doesNotThrowAnyException();
   }
 }

@@ -25,6 +25,7 @@ import com.ject.highfive.ticket.dto.TicketPageCreateResponse;
 import com.ject.highfive.ticket.dto.TicketPageResponse;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.entity.TicketPageStatus;
+import com.ject.highfive.ticket.event.AccountOwnerChangedEvent;
 import com.ject.highfive.ticket.exception.TicketErrorCode;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
 import java.time.Clock;
@@ -42,6 +43,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -62,6 +64,7 @@ class TicketPageServiceTest {
   @InjectMocks TicketPageService service;
   @Mock AccountOwnerReader accountOwnerReader;
   @Mock BookingRepository bookingRepository;
+  @Mock ApplicationEventPublisher eventPublisher;
 
   private Concert concert(LocalDate performDate, LocalTime startTime) {
     Concert concert =
@@ -294,6 +297,8 @@ class TicketPageServiceTest {
     service.changeAccountOwner(CONCERT_ID, USER_ID, new AccountOwnerChangeRequest(15L));
 
     assertThat(page.getAccountOwnerUserId()).isEqualTo(15L);
+
+    verify(eventPublisher).publishEvent(new AccountOwnerChangedEvent(CONCERT_ID, 15L, USER_ID));
   }
 
   @Test
@@ -328,5 +333,19 @@ class TicketPageServiceTest {
     assertThat(response.paidCount()).isEqualTo(12);
     // TicketPageFixture 판매 한도 100
     assertThat(response.remainingCount()).isEqualTo(70);
+  }
+
+  @Test
+  @DisplayName("지금 계좌 주인을 다시 고르면 알림 이벤트를 내지 않는다")
+  void sameAccountOwnerPublishesNothing() {
+    TicketPage page = givenActivePage();
+    Long currentOwner = page.getAccountOwnerUserId();
+    given(concertPermissionChecker.participantBandIds(CONCERT_ID, currentOwner))
+        .willReturn(Set.of(HOST_BAND_ID));
+
+    service.changeAccountOwner(CONCERT_ID, USER_ID, new AccountOwnerChangeRequest(currentOwner));
+
+    assertThat(page.getAccountOwnerUserId()).isEqualTo(currentOwner);
+    verify(eventPublisher, never()).publishEvent(any());
   }
 }
