@@ -7,8 +7,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -372,6 +374,17 @@ class SecurityTest {
     mockMvc
         .perform(get("/v3/api-docs").header(HttpHeaders.AUTHORIZATION, withdrawnToken))
         .andExpect(status().isOk());
+  }
+
+  @Test
+  @DisplayName("CORS 허용 출처를 설정하지 않으면 어떤 출처의 사전 요청에도 CORS 헤더를 붙이지 않는다")
+  void noCorsHeadersWhenOriginsAreNotConfigured() throws Exception {
+    mockMvc
+        .perform(
+            options(PROTECTED_URL)
+                .header(HttpHeaders.ORIGIN, "https://web.example.com")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+        .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
   }
 
   private String expiredAccessToken() {

@@ -42,6 +42,11 @@ highfive:
   media:
     base-url: ${IMAGE_PUBLIC_BASE_URL:}
 
+# 웹 클라이언트(관객용 웹 등)가 브라우저에서 REST API를 부를 수 있는 출처 (JECT-326)
+# 쉼표로 여러 개, 끝에 /를 붙이지 않는다. 서브도메인은 와일드카드(https://*.example.com). 비어 있으면 CORS를 열지 않는다
+cors:
+  allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:}
+
 # 서비스 자체 JWT. 서명 키는 Base64로 인코딩한 32바이트 이상의 값 (openssl rand -base64 32)
 jwt:
   secret: ${JWT_SECRET}
