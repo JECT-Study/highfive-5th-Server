@@ -157,4 +157,48 @@ class BookingTest {
     assertThat(booking.getStatus()).isEqualTo(BookingStatus.ENTERED);
     assertThat(booking.getPaidBy()).isEqualTo(1L);
   }
+
+  @Test
+  @DisplayName("비밀번호를 4번 틀려도 잠기지 않고, 5번째에 30분 잠긴다")
+  void locksOnFifthLookupFailure() {
+    Booking booking = booking(15000, BookingPayType.ONLINE);
+
+    for (int i = 0; i < 4; i++) {
+      assertThat(booking.failLookup(NOW)).isFalse();
+    }
+    assertThat(booking.isLookupLocked(NOW)).isFalse();
+
+    assertThat(booking.failLookup(NOW)).isTrue();
+    assertThat(booking.isLookupLocked(NOW.plusMinutes(29))).isTrue();
+    assertThat(booking.isLookupLocked(NOW.plusMinutes(30))).isFalse();
+  }
+
+  @Test
+  @DisplayName("잠금이 끝난 뒤 한 번 틀리면 처음부터 다시 세어 바로 잠기지 않는다")
+  void restartsCountAfterLockEnds() {
+    Booking booking = booking(15000, BookingPayType.ONLINE);
+    for (int i = 0; i < 5; i++) {
+      booking.failLookup(NOW);
+    }
+
+    boolean locked = booking.failLookup(NOW.plusMinutes(30));
+
+    assertThat(locked).isFalse();
+    assertThat(booking.getLookupFailedCount()).isEqualTo(1);
+    assertThat(booking.getLookupLockedUntil()).isNull();
+  }
+
+  @Test
+  @DisplayName("실패 기록을 지우면 횟수와 잠금이 모두 풀린다")
+  void clearLookupFailures() {
+    Booking booking = booking(15000, BookingPayType.ONLINE);
+    for (int i = 0; i < 5; i++) {
+      booking.failLookup(NOW);
+    }
+
+    booking.clearLookupFailures();
+
+    assertThat(booking.getLookupFailedCount()).isZero();
+    assertThat(booking.isLookupLocked(NOW)).isFalse();
+  }
 }

@@ -3,10 +3,12 @@ package com.ject.highfive.booking.repository;
 import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.entity.BookingStatus;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -99,4 +101,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
   // 개인정보 파기 (#56): 한 페이지의 신청 전체. 취소 건도 포함한다
   List<Booking> findByTicketPageId(Long ticketPageId);
+
+  // 비밀번호 실패 횟수를 셀 때. 동시에 틀린 요청이 와도 횟수가 빠지지 않게 행을 잠근다
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  Optional<Booking> findForUpdateById(Long id);
 }

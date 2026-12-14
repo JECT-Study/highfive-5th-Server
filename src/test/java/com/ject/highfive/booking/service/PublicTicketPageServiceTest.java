@@ -45,6 +45,7 @@ class PublicTicketPageServiceTest {
     return new ConcertSnapshot(
         "겨울 합동공연",
         List.of(Genre.ROCK),
+        null,
         performDate,
         LocalTime.of(19, 0),
         LocalTime.of(21, 0),

@@ -75,6 +75,7 @@ public class ConcertSnapshotMapper {
     return new ConcertSnapshot(
         concert.getTitle(),
         List.copyOf(concert.getGenres()),
+        concert.getGenreCustomName(),
         concert.getPerformDate(),
         concert.getStartTime(),
         concert.getEndTime(),
@@ -104,6 +105,7 @@ public class ConcertSnapshotMapper {
         new ConcertSnapshot(
             snapshot.title(),
             snapshot.genres(),
+            snapshot.genreCustomName(),
             snapshot.performDate(),
             snapshot.startTime(),
             snapshot.endTime(),

@@ -72,6 +72,7 @@ class BookingManageServiceTest {
     return new ConcertSnapshot(
         "겨울 합동공연",
         List.of(Genre.ROCK),
+        null,
         LocalDate.of(2026, 2, 1),
         LocalTime.of(19, 0),
         LocalTime.of(21, 0),

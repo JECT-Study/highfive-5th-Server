@@ -1,7 +1,9 @@
 package com.ject.highfive.ticket.entity;
 
 import com.ject.highfive.global.common.entity.BaseTimeEntity;
+import com.ject.highfive.global.crypto.AccountNumberConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -49,7 +51,9 @@ public class TicketPage extends BaseTimeEntity {
   @Column(name = "bank_name", nullable = false, length = 30)
   private String bankName;
 
-  @Column(name = "account_number", nullable = false, length = 30)
+  // AES-256-GCM 암호문으로 저장한다. 원문 길이 제한(30자)은 요청 검증에서 한다
+  @Convert(converter = AccountNumberConverter.class)
+  @Column(name = "account_number", nullable = false, length = 255)
   private String accountNumber;
 
   @Column(name = "account_holder", nullable = false, length = 30)

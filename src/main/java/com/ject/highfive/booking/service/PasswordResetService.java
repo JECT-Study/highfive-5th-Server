@@ -127,6 +127,8 @@ public class PasswordResetService {
             .orElseThrow(() -> new BusinessException(BookingErrorCode.NO_BOOKING_FOR_PHONE));
 
     booking.changePassword(passwordEncoder.encode(request.password()));
+    // SMS로 본인 인증을 했으니 비밀번호 실패 잠금도 푼다
+    booking.clearLookupFailures();
     verification.use(now);
   }
 

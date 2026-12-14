@@ -11,12 +11,14 @@ import com.ject.highfive.support.MySqlRepositoryTest;
 import com.ject.highfive.support.TicketPageFixture;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.entity.TicketPageStatus;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @MySqlRepositoryTest
@@ -25,6 +27,8 @@ class TicketPageRepositoryTest {
   @Autowired TicketPageRepository ticketPageRepository;
   @Autowired ConcertRepository concertRepository;
   @Autowired BandRepository bandRepository;
+  @Autowired EntityManager entityManager;
+  @Autowired JdbcTemplate jdbcTemplate;
 
   private Long concertId;
 
@@ -77,6 +81,35 @@ class TicketPageRepositoryTest {
     assertThat(ticketPageRepository.findPurgeTargets(LocalDate.of(2026, 1, 1)))
         .extracting(TicketPageRepository.PurgeTarget::getTicketPageId)
         .containsExactly(oldPage);
+  }
+
+  private String rawAccountNumber(Long pageId) {
+    return jdbcTemplate.queryForObject(
+        "select account_number from ticket_pages where id = ?", String.class, pageId);
+  }
+
+  @Test
+  @DisplayName("계좌번호는 DB에 암호문으로 저장되고 엔티티로는 원문으로 읽힌다")
+  void accountNumberIsEncryptedAtRest() {
+    Long id = ticketPageRepository.saveAndFlush(TicketPageFixture.ticketPage(concertId)).getId();
+    entityManager.clear();
+
+    assertThat(rawAccountNumber(id)).isNotEqualTo("12345678901234");
+    assertThat(ticketPageRepository.findById(id).orElseThrow().getAccountNumber())
+        .isEqualTo("12345678901234");
+  }
+
+  @Test
+  @DisplayName("파기한 계좌번호도 암호문으로 저장되고 (파기됨)으로 읽힌다")
+  void purgedAccountNumberIsReadable() {
+    TicketPage page = TicketPageFixture.ticketPage(concertId);
+    page.purgePersonalInfo(LocalDateTime.of(2026, 1, 1, 3, 30));
+    Long id = ticketPageRepository.saveAndFlush(page).getId();
+    entityManager.clear();
+
+    assertThat(rawAccountNumber(id)).isNotEqualTo("(파기됨)");
+    assertThat(ticketPageRepository.findById(id).orElseThrow().getAccountNumber())
+        .isEqualTo("(파기됨)");
   }
 
   private Long savePage(Long hostBandId, LocalDate performDate, boolean purged) {

@@ -60,11 +60,13 @@ class MyTicketServiceTest {
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks MyTicketService service;
   @Mock ApplicationEventPublisher eventPublisher;
+  @Mock BookingLookupAttemptRecorder lookupAttemptRecorder;
 
   private ConcertSnapshot snapshot() {
     return new ConcertSnapshot(
         "겨울 합동공연",
         List.of(Genre.ROCK),
+        null,
         LocalDate.of(2026, 2, 1),
         LocalTime.of(19, 0),
         LocalTime.of(21, 0),
@@ -269,5 +271,81 @@ class MyTicketServiceTest {
         .extracting("errorCode")
         .isEqualTo(BookingErrorCode.CANCEL_DEADLINE_PASSED);
     assertThat(booking.getStatus()).isEqualTo(BookingStatus.PAYMENT_PENDING);
+  }
+
+  // TestClock 기준 지금 (2026-01-10 00:00)
+  private static final LocalDateTime CLOCK_NOW = LocalDateTime.of(2026, 1, 10, 0, 0);
+
+  @Test
+  @DisplayName("비밀번호가 틀리면 실패를 기록하고, 아직 안 잠겼으면 BOOKING_007")
+  void wrongPasswordRecordsFailure() {
+    Booking booking = BookingFixture.booking(1L, PHONE);
+    ReflectionTestUtils.setField(booking, "id", 10L);
+    givenLatest(TicketPageFixture.ticketPage(1L), booking);
+    given(passwordEncoder.matches("1234", BookingFixture.PASSWORD_HASH)).willReturn(false);
+    given(lookupAttemptRecorder.recordFailure(10L, CLOCK_NOW)).willReturn(false);
+
+    assertThatThrownBy(() -> service.get(SLUG, REQUEST))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.LOOKUP_FAILED);
+    verify(lookupAttemptRecorder).recordFailure(10L, CLOCK_NOW);
+  }
+
+  @Test
+  @DisplayName("이번 실패로 잠기면 BOOKING_022")
+  void fifthFailureLocks() {
+    Booking booking = BookingFixture.booking(1L, PHONE);
+    ReflectionTestUtils.setField(booking, "id", 10L);
+    givenLatest(TicketPageFixture.ticketPage(1L), booking);
+    given(passwordEncoder.matches("1234", BookingFixture.PASSWORD_HASH)).willReturn(false);
+    given(lookupAttemptRecorder.recordFailure(10L, CLOCK_NOW)).willReturn(true);
+
+    assertThatThrownBy(() -> service.get(SLUG, REQUEST))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.LOOKUP_LOCKED);
+  }
+
+  @Test
+  @DisplayName("잠긴 동안에는 비밀번호를 비교하지 않고 BOOKING_022")
+  void lockedRejectsWithoutCheckingPassword() {
+    Booking booking = BookingFixture.booking(1L, PHONE);
+    for (int i = 0; i < 5; i++) {
+      booking.failLookup(CLOCK_NOW);
+    }
+    givenLatest(TicketPageFixture.ticketPage(1L), booking);
+
+    assertThatThrownBy(() -> service.get(SLUG, REQUEST))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(BookingErrorCode.LOOKUP_LOCKED);
+    verify(passwordEncoder, never()).matches(any(), any());
+    verify(lookupAttemptRecorder, never()).recordFailure(any(), any());
+  }
+
+  @Test
+  @DisplayName("틀린 적이 있는데 맞히면 실패 기록을 지운다")
+  void successClearsFailures() {
+    Booking booking = BookingFixture.booking(1L, PHONE);
+    ReflectionTestUtils.setField(booking, "id", 10L);
+    booking.failLookup(CLOCK_NOW);
+    booking.failLookup(CLOCK_NOW);
+    givenFound(TicketPageFixture.ticketPage(1L), booking, List.of());
+
+    service.get(SLUG, REQUEST);
+
+    verify(lookupAttemptRecorder).clearFailures(10L);
+    assertThat(booking.getLookupFailedCount()).isZero();
+  }
+
+  @Test
+  @DisplayName("틀린 적이 없으면 맞혀도 실패 기록을 건드리지 않는다")
+  void successWithoutFailuresSkipsClear() {
+    givenFound(TicketPageFixture.ticketPage(1L), BookingFixture.booking(1L, PHONE), List.of());
+
+    service.get(SLUG, REQUEST);
+
+    verify(lookupAttemptRecorder, never()).clearFailures(any());
   }
 }

@@ -198,6 +198,7 @@ class TicketPageServiceTest {
     return new ConcertSnapshot(
         "겨울 합동공연",
         List.of(Genre.ROCK),
+        null,
         date,
         start,
         start.plusHours(2),
