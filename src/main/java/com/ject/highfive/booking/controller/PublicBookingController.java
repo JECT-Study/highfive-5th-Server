@@ -74,7 +74,8 @@ public class PublicBookingController {
               + "진행 중인 신청을, 없으면 가장 최근에 취소한 신청을 준다. "
               + "입금 대기는 입금 계좌를, 입금 완료·현장·입장은 1매당 QR을 준다.\n\n"
               + "에러: COMMON_004(형식), TICKET_001(페이지 없음), "
-              + "BOOKING_006(예매 기록 없음), BOOKING_007(번호 또는 비밀번호 불일치)")
+              + "BOOKING_006(예매 기록 없음), BOOKING_007(번호 또는 비밀번호 불일치), "
+              + "BOOKING_022(5번 틀려 30분 잠금)")
   @PostMapping("/my-ticket")
   public ApiResponse<MyTicketResponse> getMyTicket(
       @Parameter(description = "신청 링크의 slug") @PathVariable String slug,
@@ -92,7 +93,9 @@ public class PublicBookingController {
               + "응답이 PAYMENT_PENDING에서 바뀐 경우 '신청이 취소되었어요, 환불할 금액이 없어요', "
               + "refund가 IN_PROGRESS면 '티켓이 취소되었어요'와 주최 측 연락처를 보여 준다.\n\n"
               + "에러: TICKET_001, BOOKING_006, BOOKING_007, "
-              + "BOOKING_008(입장했거나 이미 취소함), BOOKING_009(취소 마감 지남)")
+              + "BOOKING_008(입장했거나 이미 취소함), BOOKING_009(취소 마감 지남)"
+              + "BOOKING_006(예매 기록 없음), BOOKING_007(번호 또는 비밀번호 불일치), "
+              + "BOOKING_022(5번 틀려 30분 잠금)")
   @PostMapping("/my-ticket/cancel")
   public ApiResponse<MyTicketResponse> cancelMyTicket(
       @Parameter(description = "신청 링크의 slug") @PathVariable String slug,

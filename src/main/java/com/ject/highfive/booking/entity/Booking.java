@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -81,6 +82,16 @@ public class Booking extends BaseTimeEntity {
 
   @Column(name = "cancel_done_by")
   private Long cancelDoneBy;
+
+  private static final int MAX_LOOKUP_FAILURES = 5;
+  private static final Duration LOOKUP_LOCK_DURATION = Duration.ofMinutes(30);
+
+  // 내 티켓 조회·취소에서 비밀번호를 틀린 횟수. 맞히거나 비밀번호를 재설정하면 0
+  @Column(name = "lookup_failed_count", nullable = false)
+  private int lookupFailedCount;
+
+  @Column(name = "lookup_locked_until")
+  private LocalDateTime lookupLockedUntil;
 
   // 처음 상태: 무료 공연은 바로 입금 완료(#37), 현장 결제는 현장(#48), 그 밖에는 입금 대기
   @Builder
@@ -193,5 +204,28 @@ public class Booking extends BaseTimeEntity {
   // 비밀번호 재설정 (#39). 이전 비밀번호로는 더 이상 조회할 수 없다
   public void changePassword(String passwordHash) {
     this.passwordHash = passwordHash;
+  }
+
+  public boolean isLookupLocked(LocalDateTime now) {
+    return lookupLockedUntil != null && now.isBefore(lookupLockedUntil);
+  }
+
+  // 잠금이 끝난 뒤에 틀리면 처음부터 다시 센다. 이번 실패로 잠기면 true
+  public boolean failLookup(LocalDateTime now) {
+    if (lookupLockedUntil != null && !now.isBefore(lookupLockedUntil)) {
+      lookupFailedCount = 0;
+      lookupLockedUntil = null;
+    }
+    lookupFailedCount++;
+    if (lookupFailedCount >= MAX_LOOKUP_FAILURES) {
+      lookupLockedUntil = now.plus(LOOKUP_LOCK_DURATION);
+      return true;
+    }
+    return false;
+  }
+
+  public void clearLookupFailures() {
+    lookupFailedCount = 0;
+    lookupLockedUntil = null;
   }
 }
