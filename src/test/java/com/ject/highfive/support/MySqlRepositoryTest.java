@@ -1,6 +1,7 @@
 package com.ject.highfive.support;
 
 import com.ject.highfive.global.config.JpaAuditingConfig;
+import com.ject.highfive.global.crypto.AccountCryptoConfig;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -17,7 +18,7 @@ import org.springframework.test.context.TestPropertySource;
 @Retention(RetentionPolicy.RUNTIME)
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({MySqlContainerConfig.class, JpaAuditingConfig.class})
+@Import({MySqlContainerConfig.class, JpaAuditingConfig.class, AccountCryptoConfig.class})
 @TestPropertySource(
     properties = {"spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate"})
 public @interface MySqlRepositoryTest {}

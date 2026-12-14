@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.ject.highfive.global.config.JpaAuditingConfig;
+import com.ject.highfive.global.crypto.AccountCryptoConfig;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -18,7 +19,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 // 기본 내장 H2는 MySQL 호환 모드가 아니라 collate 구문을 못 읽으므로, 테스트 설정(application.yml)의 H2를 그대로 쓴다
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import(JpaAuditingConfig.class)
+@Import({JpaAuditingConfig.class, AccountCryptoConfig.class})
 class NicknameUniqueConstraintH2Test {
 
   @Autowired UserRepository userRepository;

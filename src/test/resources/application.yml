@@ -27,3 +27,8 @@ jwt:
 notification:
   async:
     enabled: false
+
+# 테스트 전용 계좌번호 암호화 키 ("highfive-test-account-crypto-key" 32바이트)
+account:
+  crypto:
+    key: aGlnaGZpdmUtdGVzdC1hY2NvdW50LWNyeXB0by1rZXk=
