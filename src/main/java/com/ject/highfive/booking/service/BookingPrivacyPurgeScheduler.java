@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 // 하루 한 번 관객 개인정보 파기와 기한 지난 거래 기록 삭제 (#56).
-// 공연마다 따로 처리해 한 공연이 실패해도 나머지는 진행한다. 서버가 한 대라 분산 락은 두지 않는다
+// 공연마다 따로 처리해 한 공연이 실패해도 나머지는 진행한다.
 @Slf4j
 @Component
 @RequiredArgsConstructor
