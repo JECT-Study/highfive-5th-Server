@@ -12,6 +12,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -80,6 +82,13 @@ public class Concert extends BaseTimeEntity {
   @Column(name = "address", length = 200)
   private String address;
 
+  // 카카오 장소 검색의 y(위도)·x(경도). 앱이 보낸 값을 저장만 한다. 장소가 미정이면 둘 다 null
+  @Column(name = "latitude", precision = 10, scale = 7)
+  private BigDecimal latitude;
+
+  @Column(name = "longitude", precision = 10, scale = 7)
+  private BigDecimal longitude;
+
   @Column(name = "rental_fee")
   private Integer rentalFee;
 
@@ -117,6 +126,8 @@ public class Concert extends BaseTimeEntity {
       String region,
       String place,
       String address,
+      BigDecimal latitude,
+      BigDecimal longitude,
       Integer rentalFee,
       String posterImageUrl,
       Collection<Genre> genres,
@@ -132,10 +143,17 @@ public class Concert extends BaseTimeEntity {
     this.region = region;
     this.place = place;
     this.address = address;
+    this.latitude = scaled(latitude);
+    this.longitude = scaled(longitude);
     this.rentalFee = rentalFee;
     this.posterImageUrl = posterImageUrl;
     this.status = ConcertStatus.PREPARING;
     changeGenres(genres, genreCustomName);
+  }
+
+  // 카카오는 좌표를 소수 12자리 넘게 주므로 컬럼(소수 7자리, 약 1cm)에 맞춰 반올림한다
+  private static BigDecimal scaled(BigDecimal coordinate) {
+    return coordinate == null ? null : coordinate.setScale(7, RoundingMode.HALF_UP);
   }
 
   // HashSet은 JVM마다 순서가 달라져 화면 순서가 흔들린다. enum 선언 순서로 정렬해 돌려준다
@@ -168,6 +186,8 @@ public class Concert extends BaseTimeEntity {
       String place,
       String address,
       String region,
+      BigDecimal latitude,
+      BigDecimal longitude,
       Integer rentalFee,
       String posterImageUrl,
       Long updatedBy) {
@@ -180,6 +200,8 @@ public class Concert extends BaseTimeEntity {
     this.place = place;
     this.address = address;
     this.region = region;
+    this.latitude = scaled(latitude);
+    this.longitude = scaled(longitude);
     this.rentalFee = rentalFee;
     this.posterImageUrl = posterImageUrl;
     this.updatedBy = updatedBy;

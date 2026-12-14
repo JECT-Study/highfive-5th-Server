@@ -34,6 +34,7 @@ import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.recruit.entity.RecruitPostStatus;
 import com.ject.highfive.support.WebMvcSecurityConfig;
 import com.ject.highfive.upload.config.UploadConfig;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -86,6 +88,8 @@ class ConcertControllerTest {
     fields.put("place", "\"홍대 롤링홀\"");
     fields.put("address", "\"서울 마포구 어울마당로 35\"");
     fields.put("region", "\"SEOUL\"");
+    fields.put("latitude", "37.5546");
+    fields.put("longitude", "126.9238");
     fields.put("rentalFee", "500000");
     fields.put("posterImageUrl", "null");
     return fields;
@@ -243,6 +247,10 @@ class ConcertControllerTest {
         Arguments.of("place", "\"" + "가".repeat(101) + "\""),
         Arguments.of("address", "\"" + "가".repeat(201) + "\""),
         Arguments.of("region", "\"" + "A".repeat(51) + "\""),
+        Arguments.of("latitude", "90.0000001"),
+        Arguments.of("latitude", "-91"),
+        Arguments.of("longitude", "180.5"),
+        Arguments.of("longitude", "-181"),
         Arguments.of("posterImageUrl", "\"" + "a".repeat(501) + "\""),
         Arguments.of("posterImageUrl", "\"ftp://cdn.example.com/poster.png\""));
   }
@@ -316,6 +324,78 @@ class ConcertControllerTest {
     verify(concertService).update(eq(12L), eq(7L), captor.capture());
     assertThat(captor.getValue().title()).isEqualTo("겨울 합동공연");
     assertThat(captor.getValue().version()).isEqualTo(3L);
+    assertThat(captor.getValue().latitude()).isEqualByComparingTo("37.5546");
+    assertThat(captor.getValue().longitude()).isEqualByComparingTo("126.9238");
+  }
+
+  @ParameterizedTest(name = "latitude={0}, longitude={1}")
+  @CsvSource(value = {"null,126.9238", "37.5546,null"})
+  @DisplayName("위도와 경도 중 하나만 보내면 COMMON_004 (생성·수정)")
+  void onlyOneCoordinateRejected(String latitude, String longitude) throws Exception {
+    Map<String, String> create = commonFields();
+    create.put("bandId", "3");
+    create.put("latitude", latitude);
+    create.put("longitude", longitude);
+    postConcert(toJson(create, null, null))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("latitude"));
+
+    Map<String, String> update = commonFields();
+    update.put("version", "3");
+    update.put("latitude", latitude);
+    update.put("longitude", longitude);
+    putConcert("12", toJson(update, null, null))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("latitude"));
+    verifyNoInteractions(concertService);
+  }
+
+  @Test
+  @DisplayName("장소가 미정(null)인데 위도·경도를 보내면 COMMON_004와 latitude 오류 (생성·수정)")
+  void coordinatesWithoutPlaceRejected() throws Exception {
+    Map<String, String> create = commonFields();
+    create.put("bandId", "3");
+    create.put("place", "null");
+    postConcert(toJson(create, null, null))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("latitude"));
+
+    Map<String, String> update = commonFields();
+    update.put("version", "3");
+    update.put("place", "null");
+    putConcert("12", toJson(update, null, null))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_004"))
+        .andExpect(jsonPath("$.errors[0].field").value("latitude"));
+    verifyNoInteractions(concertService);
+  }
+
+  @Test
+  @DisplayName("카카오처럼 소수 12자리가 넘는 좌표도 받는다")
+  void longKakaoCoordinatesAccepted() throws Exception {
+    given(concertService.create(eq(7L), any())).willReturn(new ConcertCreateResponse(12L));
+    Map<String, String> fields = commonFields();
+    fields.put("bandId", "3");
+    fields.put("latitude", "37.55467883886745");
+    fields.put("longitude", "126.92378339422");
+
+    postConcert(toJson(fields, null, null)).andExpect(status().isCreated());
+  }
+
+  @Test
+  @DisplayName("위도·경도를 둘 다 null로 보내면(장소 미정) 통과한다")
+  void bothCoordinatesNullAccepted() throws Exception {
+    given(concertService.create(eq(7L), any())).willReturn(new ConcertCreateResponse(12L));
+
+    Map<String, String> fields = commonFields();
+    fields.put("bandId", "3");
+    fields.put("latitude", "null");
+    fields.put("longitude", "null");
+
+    postConcert(toJson(fields, null, null)).andExpect(status().isCreated());
   }
 
   @Test
@@ -421,6 +501,8 @@ class ConcertControllerTest {
         "홍대 롤링홀",
         "서울 마포구 어울마당로 35",
         "SEOUL",
+        new BigDecimal("37.5546000"),
+        new BigDecimal("126.9238000"),
         500000,
         null,
         ConcertStatus.PREPARING,
@@ -445,6 +527,8 @@ class ConcertControllerTest {
         .andExpect(jsonPath("$.data.genres[0]").value("ROCK"))
         .andExpect(jsonPath("$.data.genreCustomName").value("시티팝"))
         .andExpect(jsonPath("$.data.startTime").value(nullValue()))
+        .andExpect(jsonPath("$.data.latitude").value(37.5546))
+        .andExpect(jsonPath("$.data.longitude").value(126.9238))
         .andExpect(jsonPath("$.data.status").value("PREPARING"))
         .andExpect(jsonPath("$.data.myBandIds[0]").value(3))
         .andExpect(jsonPath("$.data.myPermissions.isHostLeader").value(false))

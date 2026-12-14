@@ -6,6 +6,7 @@ import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.entity.RecruitPostStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -24,6 +25,8 @@ public record ConcertDetailResponse(
     String place,
     String address,
     String region,
+    @Schema(description = "장소 위도. 장소가 미정이면 null", nullable = true) BigDecimal latitude,
+    @Schema(description = "장소 경도. 장소가 미정이면 null", nullable = true) BigDecimal longitude,
     Integer rentalFee,
     String posterImageUrl,
     ConcertStatus status,
@@ -54,6 +57,8 @@ public record ConcertDetailResponse(
         concert.getPlace(),
         concert.getAddress(),
         concert.getRegion(),
+        concert.getLatitude(),
+        concert.getLongitude(),
         concert.getRentalFee(),
         concert.getPosterImageUrl(),
         concert.getStatus(),

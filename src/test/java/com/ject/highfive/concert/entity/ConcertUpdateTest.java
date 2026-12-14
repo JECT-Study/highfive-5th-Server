@@ -3,6 +3,7 @@ package com.ject.highfive.concert.entity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -22,6 +23,8 @@ class ConcertUpdateTest {
         .endTime(LocalTime.of(21, 0))
         .place("홍대 롤링홀")
         .address("서울 마포구 어울마당로 35")
+        .latitude(new BigDecimal("37.5546"))
+        .longitude(new BigDecimal("126.9238"))
         .region("SEOUL")
         .rentalFee(500000)
         .posterImageUrl("https://cdn.example.com/posters/1.jpg")
@@ -45,6 +48,8 @@ class ConcertUpdateTest {
         "신촌 클럽",
         "서울 서대문구 신촌로 1",
         "GYEONGGI",
+        new BigDecimal("35.1796"),
+        new BigDecimal("129.0756"),
         300000,
         "https://cdn.example.com/posters/2.jpg",
         20L);
@@ -58,9 +63,50 @@ class ConcertUpdateTest {
     assertThat(concert.getPlace()).isEqualTo("신촌 클럽");
     assertThat(concert.getAddress()).isEqualTo("서울 서대문구 신촌로 1");
     assertThat(concert.getRegion()).isEqualTo("GYEONGGI");
+    assertThat(concert.getLatitude()).isEqualByComparingTo("35.1796");
+    assertThat(concert.getLongitude()).isEqualByComparingTo("129.0756");
     assertThat(concert.getRentalFee()).isEqualTo(300000);
     assertThat(concert.getPosterImageUrl()).isEqualTo("https://cdn.example.com/posters/2.jpg");
     assertThat(concert.getUpdatedBy()).isEqualTo(20L);
+  }
+
+  @Test
+  @DisplayName("소수 7자리를 넘는 좌표는 7자리로 반올림해 저장한다 (생성·수정)")
+  void coordinatesRoundedToSevenDecimals() {
+    Concert created =
+        Concert.builder()
+            .hostBandId(3L)
+            .createdBy(1L)
+            .title("겨울 합동공연")
+            .recruitTeamCount(3)
+            .latitude(new BigDecimal("37.55467883886745"))
+            .longitude(new BigDecimal("126.92378335422"))
+            .genres(List.of(Genre.ROCK))
+            .build();
+
+    assertThat(created.getLatitude()).isEqualTo(new BigDecimal("37.5546788"));
+    assertThat(created.getLongitude()).isEqualTo(new BigDecimal("126.9237834"));
+
+    Concert concert = concert();
+    concert.update(
+        "겨울 합동공연",
+        List.of(Genre.ROCK),
+        null,
+        3,
+        null,
+        null,
+        null,
+        "홍대 롤링홀",
+        null,
+        null,
+        new BigDecimal("35.17955555"),
+        new BigDecimal("129.07564444"),
+        null,
+        null,
+        20L);
+
+    assertThat(concert.getLatitude()).isEqualTo(new BigDecimal("35.1795556"));
+    assertThat(concert.getLongitude()).isEqualTo(new BigDecimal("129.0756444"));
   }
 
   @Test
@@ -81,6 +127,8 @@ class ConcertUpdateTest {
         null,
         null,
         null,
+        null,
+        null,
         20L);
 
     assertThat(concert.getPerformDate()).isNull();
@@ -89,6 +137,8 @@ class ConcertUpdateTest {
     assertThat(concert.getPlace()).isNull();
     assertThat(concert.getAddress()).isNull();
     assertThat(concert.getRegion()).isNull();
+    assertThat(concert.getLatitude()).isNull();
+    assertThat(concert.getLongitude()).isNull();
     assertThat(concert.getRentalFee()).isNull();
     assertThat(concert.getPosterImageUrl()).isNull();
   }
@@ -103,6 +153,8 @@ class ConcertUpdateTest {
         List.of(Genre.JAZZ),
         null,
         5,
+        null,
+        null,
         null,
         null,
         null,
@@ -129,7 +181,7 @@ class ConcertUpdateTest {
             () ->
                 concert.update(
                     "봄 합동공연", List.of(), null, 5, null, null, null, null, null, null, null, null,
-                    20L))
+                    null, null, 20L))
         .isInstanceOf(IllegalArgumentException.class);
     assertThat(concert.getTitle()).isEqualTo("겨울 합동공연");
     assertThat(concert.getRecruitTeamCount()).isEqualTo(3);

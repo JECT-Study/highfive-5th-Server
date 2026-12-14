@@ -8,6 +8,7 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.MySqlRepositoryTest;
 import jakarta.persistence.PersistenceException;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
@@ -41,6 +42,8 @@ class ConcertTest {
         .region("SEOUL")
         .place("홍대 롤링홀")
         .address("서울 마포구 어울마당로 35")
+        .latitude(new BigDecimal("37.5546123"))
+        .longitude(new BigDecimal("126.9238456"))
         .rentalFee(500000)
         .genres(List.of(genres))
         .build();
@@ -79,6 +82,18 @@ class ConcertTest {
         .genres(List.of(Genre.ROCK, Genre.ETC))
         .genreCustomName(customName)
         .build();
+  }
+
+  @Test
+  @DisplayName("위도·경도를 소수 7자리까지 저장하고 다시 읽으면 값이 그대로 나온다")
+  void coordinatesArePersisted() {
+    Concert concert = concertRepository.save(newConcert(Genre.ROCK));
+    flushAndClear();
+
+    Concert found = concertRepository.findById(concert.getId()).orElseThrow();
+
+    assertThat(found.getLatitude()).isEqualByComparingTo("37.5546123");
+    assertThat(found.getLongitude()).isEqualByComparingTo("126.9238456");
   }
 
   @Test
@@ -223,7 +238,21 @@ class ConcertTest {
     assertThat(concert.getVersion()).isZero();
 
     concert.update(
-        "봄 합동공연", List.of(Genre.ROCK), null, 3, null, null, null, null, null, null, null, null, 2L);
+        "봄 합동공연",
+        List.of(Genre.ROCK),
+        null,
+        3,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        2L);
     concertRepository.flush();
 
     assertThat(concert.getVersion()).isEqualTo(1L);

@@ -89,6 +89,8 @@ class ConcertServiceTest {
         "홍대 롤링홀",
         "서울 마포구 어울마당로 35",
         "SEOUL",
+        null,
+        null,
         500000,
         "https://cdn.example.com/posters/1.jpg");
   }
@@ -137,6 +139,8 @@ class ConcertServiceTest {
         performDate,
         start,
         end,
+        null,
+        null,
         null,
         null,
         null,
@@ -333,6 +337,8 @@ class ConcertServiceTest {
             null,
             null,
             null,
+            null,
+            null,
             null);
 
     service.create(USER_ID, request);
@@ -360,6 +366,8 @@ class ConcertServiceTest {
             null,
             null,
             null,
+            null,
+            null,
             null);
 
     assertThat(service.create(USER_ID, request).concertId()).isEqualTo(12L);
@@ -379,6 +387,8 @@ class ConcertServiceTest {
             FUTURE,
             START,
             END,
+            null,
+            null,
             null,
             null,
             null,
@@ -475,6 +485,8 @@ class ConcertServiceTest {
         place,
         null,
         null,
+        null,
+        null,
         rentalFee,
         null,
         VERSION);
@@ -534,6 +546,8 @@ class ConcertServiceTest {
             FUTURE,
             START,
             END,
+            null,
+            null,
             null,
             null,
             null,
