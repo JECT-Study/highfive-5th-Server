@@ -5,8 +5,12 @@ import com.ject.highfive.code.validation.ValidGenreCustomName;
 import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.entity.Genre;
 import com.ject.highfive.global.common.validation.LinkPatterns;
+import com.ject.highfive.global.common.validation.PlaceCoordinatesHolder;
+import com.ject.highfive.global.common.validation.ValidPlaceCoordinates;
 import com.ject.highfive.upload.validation.UploadedImageUrl;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -14,6 +18,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -21,6 +26,7 @@ import java.util.List;
 // API 명세 1.3. ConcertCreateRequest에서 bandId를 빼고 version을 더한 필드·검증이다.
 // 두 DTO가 어긋나지 않는지는 ConcertControllerTest가 같은 잘못된 값으로 생성·수정을 함께 확인한다
 @ValidGenreCustomName
+@ValidPlaceCoordinates
 public record ConcertUpdateRequest(
     @Schema(description = "공연 제목", example = "겨울 합동공연")
         @NotBlank(message = "공연 제목은 필수입니다.")
@@ -57,6 +63,20 @@ public record ConcertUpdateRequest(
     @Schema(description = "지역 코드", example = "SEOUL", nullable = true)
         @Size(max = 50, message = "지역 코드는 50자 이하여야 합니다.")
         String region,
+    @Schema(
+            description = "장소 위도(카카오 y). longitude와 함께 보내거나 함께 null",
+            example = "37.5546",
+            nullable = true)
+        @DecimalMin(value = "-90", message = "위도는 -90 이상이어야 합니다.")
+        @DecimalMax(value = "90", message = "위도는 90 이하여야 합니다.")
+        BigDecimal latitude,
+    @Schema(
+            description = "장소 경도(카카오 x). latitude와 함께 보내거나 함께 null",
+            example = "126.9238",
+            nullable = true)
+        @DecimalMin(value = "-180", message = "경도는 -180 이상이어야 합니다.")
+        @DecimalMax(value = "180", message = "경도는 180 이하여야 합니다.")
+        BigDecimal longitude,
     @Schema(description = "전체 대관비(원)", example = "500000", nullable = true)
         @PositiveOrZero(message = "대관비는 0원 이상이어야 합니다.")
         Integer rentalFee,
@@ -72,7 +92,7 @@ public record ConcertUpdateRequest(
     @Schema(description = "수정 화면을 열 때 공연 조회(1.2)로 받은 version", example = "3")
         @NotNull(message = "version은 필수입니다.")
         Long version)
-    implements GenreCustomNameHolder {
+    implements GenreCustomNameHolder, PlaceCoordinatesHolder {
 
   @Override
   public List<String> genreCodes() {
@@ -91,6 +111,8 @@ public record ConcertUpdateRequest(
         place,
         address,
         region,
+        latitude,
+        longitude,
         rentalFee,
         posterImageUrl,
         userId);

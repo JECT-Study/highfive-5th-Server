@@ -99,6 +99,8 @@ class ConcertServiceConcurrencyTest {
         null,
         null,
         null,
+        null,
+        null,
         version);
   }
 
@@ -132,6 +134,8 @@ class ConcertServiceConcurrencyTest {
                             null,
                             3,
                             PERFORM_DATE,
+                            null,
+                            null,
                             null,
                             null,
                             null,
