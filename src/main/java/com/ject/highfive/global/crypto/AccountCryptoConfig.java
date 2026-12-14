@@ -18,4 +18,10 @@ public class AccountCryptoConfig {
   AccountNumberConverter accountNumberConverter(AccountNumberCipher cipher) {
     return new AccountNumberConverter(cipher);
   }
+
+  // Flyway가 SQL 마이그레이션과 함께 버전 순서대로 실행한다
+  @Bean
+  EncryptAccountNumbersMigration encryptAccountNumbersMigration(AccountNumberCipher cipher) {
+    return new EncryptAccountNumbersMigration(cipher);
+  }
 }

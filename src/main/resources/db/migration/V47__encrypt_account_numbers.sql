@@ -1,0 +1,4 @@
+-- 이 파일은 실행할 SQL이 없다. 버전 47 자리를 표시하려고 둔다.
+-- 기존 계좌번호 암호화는 키가 필요해 Java 마이그레이션으로 한다:
+--   global/crypto/EncryptAccountNumbersMigration (버전 47.1, AccountCryptoConfig에서 빈으로 등록)
+-- 다음 마이그레이션은 V48부터 만든다
