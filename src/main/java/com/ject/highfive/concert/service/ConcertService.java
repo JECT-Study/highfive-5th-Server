@@ -77,11 +77,12 @@ public class ConcertService {
             .findByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
     concertPermissionChecker.checkParticipant(concertId, userId);
+    concert.checkNotEnded(LocalDate.now(clock));
     // 수정 화면을 연 뒤 다른 멤버가 먼저 고쳤으면 옛 화면 값으로 덮어쓰지 않는다 (의사결정 D12)
     if (!request.version().equals(concert.getVersion())) {
       throw new BusinessException(ConcertErrorCode.CONCERT_MODIFIED_BY_OTHER);
     }
-    // PUT은 기존 날짜를 다시 보낸다. 바꿀 때만 막아야 지난 공연도 제목 오타 등을 고칠 수 있다
+    // PUT은 기존 날짜를 다시 보낸다. 날짜가 미정이거나 오늘인 공연도 있으므로 바꿀 때만 과거인지 본다
     if (!Objects.equals(request.performDate(), concert.getPerformDate())) {
       validatePerformDateNotPast(request.performDate());
     }
@@ -112,10 +113,12 @@ public class ConcertService {
 
   public void reorderLineup(Long concertId, Long userId, LineupReorderRequest request) {
     // 잠금은 팀 합류(accept)·공연 수정과 차례로 처리하려는 것이다 (의사결정 D12)
-    concertRepository
-        .findByIdAndDeletedAtIsNull(concertId)
-        .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    Concert concert =
+        concertRepository
+            .findByIdAndDeletedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
     concertPermissionChecker.checkParticipant(concertId, userId);
+    concert.checkNotEnded(LocalDate.now(clock));
 
     List<Long> bandIds = request.bandIds();
     Set<Long> requested = new HashSet<>(bandIds);
@@ -152,6 +155,7 @@ public class ConcertService {
             .findByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
     concertPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    concert.checkNotEnded(LocalDate.now(clock));
     if (bandId.equals(concert.getHostBandId())) {
       throw new BusinessException(ConcertErrorCode.HOST_TEAM_NOT_REMOVABLE);
     }

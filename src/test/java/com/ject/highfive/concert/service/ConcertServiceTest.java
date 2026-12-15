@@ -580,13 +580,37 @@ class ConcertServiceTest {
   }
 
   @Test
-  @DisplayName("지난 공연도 날짜를 그대로 두면 다른 정보를 고칠 수 있다")
-  void unchangedPastDateAllowed() {
+  @DisplayName("끝난 공연은 날짜를 그대로 두어도 수정할 수 없다 (CONCERT_017)")
+  void updateEndedConcertRejected() {
     Concert concert = existingConcert(PAST);
 
-    service.update(CONCERT_ID, USER_ID, updateRequest(PAST));
+    assertError(
+        () -> service.update(CONCERT_ID, USER_ID, updateRequest(PAST)),
+        ConcertErrorCode.CONCERT_ENDED);
+    assertThat(concert.getTitle()).isEqualTo("겨울 합동공연");
+    verifyNoInteractions(eventPublisher);
+  }
+
+  @Test
+  @DisplayName("공연 당일이면 날짜를 그대로 두고 수정할 수 있다")
+  void updateOnPerformDateAllowed() {
+    Concert concert = existingConcert(TODAY);
+
+    service.update(CONCERT_ID, USER_ID, updateRequest(TODAY));
 
     assertThat(concert.getTitle()).isEqualTo("봄 합동공연");
+  }
+
+  @Test
+  @DisplayName("끝난 공연이어도 참여 팀 멤버가 아니면 CONCERT_017이 아니라 403이다")
+  void updateEndedByNonParticipantIsForbidden() {
+    existingConcert(PAST);
+    givenNotParticipant();
+
+    assertThatThrownBy(() -> service.update(CONCERT_ID, USER_ID, updateRequest(PAST)))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
   }
 
   @Test
@@ -614,7 +638,7 @@ class ConcertServiceTest {
   @Test
   @DisplayName("날짜를 미정으로 바꾸면 공고 마감일을 보지 않고 통과한다")
   void changeToUndecidedSkipsDeadlineCheck() {
-    Concert concert = existingConcert(PAST);
+    Concert concert = existingConcert(FUTURE);
 
     service.update(CONCERT_ID, USER_ID, updateRequest(null, null, null, 3));
 
@@ -880,6 +904,28 @@ class ConcertServiceTest {
     assertThat(team.getStatus()).isEqualTo(ConcertTeamStatus.KICKED);
     verify(eventPublisher)
         .publishEvent(new ConcertTeamRemovedEvent(CONCERT_ID, GUEST_BAND_ID, USER_ID));
+  }
+
+  @Test
+  @DisplayName("끝난 공연은 라인업 순서를 바꿀 수 없다 (CONCERT_017)")
+  void reorderEndedConcertRejected() {
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.endedConcert()));
+
+    assertError(() -> reorder(BAND_ID), ConcertErrorCode.CONCERT_ENDED);
+    verifyNoInteractions(concertTeamRepository);
+  }
+
+  @Test
+  @DisplayName("끝난 공연은 참여 밴드를 뺄 수 없다 (CONCERT_017)")
+  void removeTeamEndedConcertRejected() {
+    given(concertRepository.findByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.endedConcert()));
+
+    assertError(
+        () -> service.removeTeam(CONCERT_ID, GUEST_BAND_ID, USER_ID),
+        ConcertErrorCode.CONCERT_ENDED);
+    verifyNoInteractions(concertTeamRepository, eventPublisher);
   }
 
   @Test
