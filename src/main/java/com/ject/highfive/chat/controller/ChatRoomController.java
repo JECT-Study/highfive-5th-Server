@@ -194,7 +194,7 @@ public class ChatRoomController {
           "문의한 밴드를 공연의 참여 팀으로 추가하고, 채팅방에 수락 시스템 메시지(ACCEPTED)를 남긴다. "
               + "응답은 그 시스템 메시지다. 클라이언트는 합동공연 페이지 바로가기를 함께 보여 준다.\n\n"
               + "에러: CHAT_001(없는 방), AUTH_005(공고 밴드의 대표자가 아님), CHAT_012(차단한 상대), CHAT_013(차단당함), "
-              + "CHAT_003(이미 수락·거절함), CONCERT_001(공연이 삭제됨)")
+              + "CHAT_003(이미 수락·거절함), CONCERT_001(공연이 삭제됨), CONCERT_017(끝난 공연은 수락할 수 없음)")
   @PostMapping("/{roomId}/accept")
   public ApiResponse<ChatMessageResponse> accept(
       @PathVariable Long roomId, @AuthenticationPrincipal Long userId) {

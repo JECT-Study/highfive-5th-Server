@@ -67,7 +67,7 @@ public class ScheduleController {
               + "ALL이면 bandIds를 보내도 무시하고 서버가 내 참여 밴드 전부로 채운다. "
               + "날짜는 오늘 이후만 등록할 수 있다(오늘 포함).\n\n"
               + "에러: COMMON_004(필수값·길이, TEAM인데 bandIds 없음, 종료만 있거나 종료가 시작보다 빠름), "
-              + "CONCERT_015(날짜가 오늘 이전), CONCERT_001(공연 없음), "
+              + "CONCERT_015(날짜가 오늘 이전), CONCERT_001(공연 없음), CONCERT_017(끝난 공연), "
               + "AUTH_005(참여 팀 멤버가 아님, TEAM에 내 밴드가 아닌 id)")
   @PostMapping("/concerts/{concertId}/schedules")
   @ResponseStatus(HttpStatus.CREATED)
@@ -98,7 +98,7 @@ public class ScheduleController {
           "등록한 본인이 일정을 고친다. 본문은 등록과 같고 전체 교체다(안 보낸 시간·장소·메모는 지워진다). "
               + "이미 지난 날짜의 일정도 고칠 수 있고 날짜는 검사하지 않는다.\n\n"
               + "에러: COMMON_004(검증 실패), CONCERT_006(일정 없음), CONCERT_001(공연 없음·삭제됨), "
-              + "AUTH_005(등록한 본인이 아님, 지금은 참여 팀 멤버가 아님, TEAM에 내 밴드가 아닌 id)")
+              + "CONCERT_017(끝난 공연), AUTH_005(등록한 본인이 아님, 지금은 참여 팀 멤버가 아님, TEAM에 내 밴드가 아닌 id)")
   @PutMapping("/schedules/{scheduleId}")
   public ApiResponse<Map<String, Object>> update(
       @Parameter(description = "일정 ID") @PathVariable Long scheduleId,
