@@ -30,7 +30,9 @@ public enum ConcertErrorCode implements ErrorCode {
   // 공연 날짜용 CONCERT_002와 메시지가 달라 따로 둔다
   SCHEDULE_DATE_BEFORE_TODAY(HttpStatus.BAD_REQUEST, "CONCERT_015", "일정 날짜는 오늘 이후여야 합니다."),
   // 끝난 공연의 셋리스트는 읽기만 된다. 저장을 받으면 지워야 하는 Spotify 곡 정보(D19)가 다시 생긴다
-  SETLIST_CONCERT_ENDED(HttpStatus.CONFLICT, "CONCERT_016", "끝난 공연의 셋리스트는 수정할 수 없습니다.");
+  SETLIST_CONCERT_ENDED(HttpStatus.CONFLICT, "CONCERT_016", "끝난 공연의 셋리스트는 수정할 수 없습니다."),
+  // 끝난 공연은 읽기 전용이다 (#23, JECT-321). 셋리스트는 CONCERT_016으로 따로 막는다
+  CONCERT_ENDED(HttpStatus.CONFLICT, "CONCERT_017", "끝난 공연은 수정할 수 없습니다.");
 
   private final HttpStatus status;
   private final String code;

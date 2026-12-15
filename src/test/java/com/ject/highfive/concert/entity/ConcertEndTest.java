@@ -1,7 +1,10 @@
 package com.ject.highfive.concert.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.ject.highfive.concert.exception.ConcertErrorCode;
+import com.ject.highfive.global.exception.BusinessException;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -36,5 +39,19 @@ class ConcertEndTest {
   @DisplayName("날짜 미정 공연은 끝나지 않은 공연이다")
   void undecidedDateNotEnded() {
     assertThat(concertOn(null).hasEnded(LocalDate.of(2999, 1, 1))).isFalse();
+  }
+
+  @Test
+  @DisplayName("끝난 공연이면 CONCERT_017, 당일과 그 전, 날짜 미정은 통과한다")
+  void checkNotEnded() {
+    Concert concert = concertOn(PERFORM_DATE);
+
+    concert.checkNotEnded(PERFORM_DATE.minusDays(1));
+    concert.checkNotEnded(PERFORM_DATE);
+    concertOn(null).checkNotEnded(LocalDate.of(2999, 1, 1));
+    assertThatThrownBy(() -> concert.checkNotEnded(PERFORM_DATE.plusDays(1)))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(ConcertErrorCode.CONCERT_ENDED);
   }
 }
