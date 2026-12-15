@@ -35,8 +35,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 등록 검사 순서: 공연 존재(404) → 참여 팀 멤버(403) → 날짜가 오늘 이전(400) → 밴드 확정(403)
-// 수정 검사 순서: 일정 존재(404) → 공연 존재(404) → 등록자(403) → 참여 팀 멤버(403) → 밴드 확정(403). 날짜는 보지 않는다
+// 등록 검사 순서: 공연 존재(404) → 참여 팀 멤버(403) → 끝난 공연(409) → 날짜가 오늘 이전(400) → 밴드 확정(403)
+// 수정 검사 순서: 일정 존재(404) → 공연 존재(404) → 등록자(403) → 참여 팀 멤버(403) → 끝난 공연(409) → 밴드 확정(403). 날짜는 보지 않는다
 // 삭제 검사 순서: 일정 존재(404) → 공연 존재(404) → 등록자(403). 팀을 나간 등록자도 자기 일정은 지울 수 있다
 // 같은 등록자가 두 기기에서 동시에 수정·삭제하면 오류가 날 수 있지만 락은 쓰지 않는다 (스펙 3.9)
 @Service
@@ -53,8 +53,9 @@ public class ScheduleService {
   private final ApplicationEventPublisher eventPublisher;
 
   public ScheduleCreateResponse create(Long concertId, Long userId, ScheduleWriteRequest request) {
-    findConcert(concertId);
+    Concert concert = findConcert(concertId);
     Set<Long> myBandIds = concertPermissionChecker.checkParticipant(concertId, userId);
+    concert.checkNotEnded(LocalDate.now(clock));
     if (request.date().isBefore(LocalDate.now(clock))) {
       throw new BusinessException(ConcertErrorCode.SCHEDULE_DATE_BEFORE_TODAY);
     }
@@ -73,10 +74,11 @@ public class ScheduleService {
 
   public void update(Long scheduleId, Long userId, ScheduleWriteRequest request) {
     Schedule schedule = findSchedule(scheduleId);
-    findConcert(schedule.getConcertId());
+    Concert concert = findConcert(schedule.getConcertId());
     checkAuthor(schedule, userId);
     Set<Long> myBandIds =
         concertPermissionChecker.checkParticipant(schedule.getConcertId(), userId);
+    concert.checkNotEnded(LocalDate.now(clock));
     request.applyTo(schedule, resolveBandIds(request, myBandIds));
   }
 

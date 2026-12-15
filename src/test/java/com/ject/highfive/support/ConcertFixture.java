@@ -27,4 +27,16 @@ public final class ConcertFixture {
         .genres(List.of(Genre.ROCK))
         .build();
   }
+
+  // 2000-01-01에 끝난 공연. TestClock(2026-01-10)보다 과거다
+  public static Concert endedConcert() {
+    return Concert.builder()
+        .hostBandId(HOST_BAND_ID)
+        .createdBy(1L)
+        .title("지난 합동공연")
+        .recruitTeamCount(3)
+        .performDate(LocalDate.of(2000, 1, 1))
+        .genres(List.of(Genre.ROCK))
+        .build();
+  }
 }

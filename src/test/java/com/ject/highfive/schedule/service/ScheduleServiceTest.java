@@ -591,4 +591,69 @@ class ScheduleServiceTest {
 
     assertThat(response.scheduleId()).isEqualTo(SCHEDULE_ID);
   }
+
+  // ---- 끝난 공연 (JECT-321) ----
+
+  private void givenConcertEnded() {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.endedConcert()));
+  }
+
+  @Test
+  @DisplayName("등록: 끝난 공연이면 409 CONCERT_017이고 저장하지 않는다")
+  void createEndedConcertRejected() {
+    givenConcertEnded();
+    givenParticipating(AUTHOR_ID, Set.of(BAND_A));
+
+    assertThatThrownBy(
+            () ->
+                service.create(
+                    CONCERT_ID, AUTHOR_ID, request(FeedVisibility.ALL, null, TODAY.plusDays(1))))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(ConcertErrorCode.CONCERT_ENDED);
+    verifyNoInteractions(scheduleRepository, eventPublisher);
+  }
+
+  @Test
+  @DisplayName("등록: 끝난 공연이어도 참여 팀 멤버가 아니면 403이다")
+  void createEndedByNonMemberIsForbidden() {
+    givenConcertEnded();
+    givenNotMember(AUTHOR_ID);
+
+    assertThatThrownBy(
+            () ->
+                service.create(
+                    CONCERT_ID, AUTHOR_ID, request(FeedVisibility.ALL, null, TODAY.plusDays(1))))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
+  }
+
+  @Test
+  @DisplayName("수정: 끝난 공연이면 409 CONCERT_017이다")
+  void updateEndedConcertRejected() {
+    givenScheduleExists(AUTHOR_ID, TODAY.plusDays(3));
+    givenConcertEnded();
+    givenParticipating(AUTHOR_ID, Set.of(BAND_A));
+
+    assertThatThrownBy(
+            () ->
+                service.update(
+                    SCHEDULE_ID, AUTHOR_ID, request(FeedVisibility.ALL, null, TODAY.plusDays(3))))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(ConcertErrorCode.CONCERT_ENDED);
+  }
+
+  @Test
+  @DisplayName("삭제: 끝난 공연이어도 등록자는 자기 일정을 지울 수 있다")
+  void deleteEndedConcertAllowed() {
+    Schedule schedule = givenScheduleExists(AUTHOR_ID, TODAY.plusDays(3));
+    givenConcertEnded();
+
+    service.delete(SCHEDULE_ID, AUTHOR_ID);
+
+    verify(scheduleRepository).delete(schedule);
+  }
 }

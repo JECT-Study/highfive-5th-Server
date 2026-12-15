@@ -63,7 +63,8 @@ public class FeedCommentController {
       description =
           "글에 댓글을 단다(최대 1000자). 목록과 같은 권한이다.\n\n"
               + "에러: COMMON_004(본문 비어 있음·1000자 초과), CONCERT_004(글 없음), "
-              + "CONCERT_001(공연 없음·삭제됨), AUTH_005(참여 팀 멤버가 아님, TEAM 글의 공개 대상이 아님)")
+              + "CONCERT_001(공연 없음·삭제됨), AUTH_005(참여 팀 멤버가 아님, TEAM 글의 공개 대상이 아님), "
+              + "CONCERT_017(끝난 공연)")
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<FeedCommentCreateResponse> create(

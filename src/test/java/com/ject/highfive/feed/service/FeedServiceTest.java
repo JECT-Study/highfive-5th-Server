@@ -23,6 +23,8 @@ import com.ject.highfive.feed.repository.FeedPostRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.ConcertFixture;
+import com.ject.highfive.support.TestClock;
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -51,6 +54,7 @@ class FeedServiceTest {
   @Mock ConcertRepository concertRepository;
   @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock ApplicationEventPublisher eventPublisher;
+  @Spy Clock clock = TestClock.fixed();
   @InjectMocks FeedService service;
 
   private FeedWriteRequest request(FeedVisibility visibility, List<Long> bandIds) {
@@ -381,5 +385,65 @@ class FeedServiceTest {
         .extracting(e -> ((BusinessException) e).getErrorCode())
         .isEqualTo(AuthErrorCode.FORBIDDEN);
     verify(feedPostRepository, never()).delete(any(FeedPost.class));
+  }
+
+  // ---- 끝난 공연 (JECT-321) ----
+
+  private void givenConcertEnded(Long concertId) {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(concertId))
+        .willReturn(Optional.of(ConcertFixture.endedConcert()));
+  }
+
+  @Test
+  @DisplayName("작성: 끝난 공연이면 409 CONCERT_017이고 저장하지 않는다")
+  void createEndedConcertRejected() {
+    givenConcertEnded(CONCERT_ID);
+    givenParticipating(Set.of(BAND_A));
+
+    assertThatThrownBy(
+            () -> service.create(CONCERT_ID, AUTHOR_ID, request(FeedVisibility.ALL, null)))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(ConcertErrorCode.CONCERT_ENDED);
+    verifyNoInteractions(feedPostRepository);
+  }
+
+  @Test
+  @DisplayName("작성: 끝난 공연이어도 참여 팀 멤버가 아니면 403이다")
+  void createEndedByNonMemberIsForbidden() {
+    givenConcertEnded(CONCERT_ID);
+    willThrow(new BusinessException(AuthErrorCode.FORBIDDEN))
+        .given(concertPermissionChecker)
+        .checkParticipant(CONCERT_ID, AUTHOR_ID);
+
+    assertThatThrownBy(
+            () -> service.create(CONCERT_ID, AUTHOR_ID, request(FeedVisibility.ALL, null)))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(AuthErrorCode.FORBIDDEN);
+  }
+
+  @Test
+  @DisplayName("수정: 끝난 공연이면 409 CONCERT_017이다")
+  void updateEndedConcertRejected() {
+    givenFeedExists();
+    givenConcertEnded(CONCERT_ID);
+    givenParticipating(Set.of(BAND_A));
+
+    assertThatThrownBy(() -> service.update(FEED_ID, AUTHOR_ID, request(FeedVisibility.ALL, null)))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(ConcertErrorCode.CONCERT_ENDED);
+  }
+
+  @Test
+  @DisplayName("삭제: 끝난 공연이어도 작성자는 자기 글을 지울 수 있다")
+  void deleteEndedConcertAllowed() {
+    givenFeedExists();
+    givenConcertEnded(CONCERT_ID);
+
+    service.delete(FEED_ID, AUTHOR_ID);
+
+    verify(feedPostRepository).delete(any(FeedPost.class));
   }
 }

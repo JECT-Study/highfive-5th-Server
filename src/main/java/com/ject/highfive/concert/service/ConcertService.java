@@ -35,9 +35,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 생성 검사 순서: 시작·종료 시간 짝(400) → 공연 날짜(400) → 요청한 밴드의 대표자(403)
-// 수정 검사 순서: 시간 짝(400) → 공연 존재(404) → 참여 팀 멤버(403) → 버전(409) → 바꾼 날짜가 과거(400)
+// 수정 검사 순서: 시간 짝(400) → 공연 존재(404) → 참여 팀 멤버(403) → 끝난 공연(409) → 버전(409)
+//   → 바꾼 날짜가 과거(400)
 //   → 공고 마감일보다 이른 날짜(400) → 합류 팀 수(409)
-// 라인업 순서 변경 검사 순서: 공연 존재(404) → 참여 팀 멤버(403) → 같은 밴드 중복(400)
+// 라인업 순서 변경 검사 순서: 공연 존재(404) → 참여 팀 멤버(403) → 끝난 공연(409) → 같은 밴드 중복(400)
 //   → 참여 중인 밴드와 일치(409)
 @Service
 @Transactional
@@ -77,11 +78,12 @@ public class ConcertService {
             .findByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
     concertPermissionChecker.checkParticipant(concertId, userId);
+    concert.checkNotEnded(LocalDate.now(clock));
     // 수정 화면을 연 뒤 다른 멤버가 먼저 고쳤으면 옛 화면 값으로 덮어쓰지 않는다 (의사결정 D12)
     if (!request.version().equals(concert.getVersion())) {
       throw new BusinessException(ConcertErrorCode.CONCERT_MODIFIED_BY_OTHER);
     }
-    // PUT은 기존 날짜를 다시 보낸다. 바꿀 때만 막아야 지난 공연도 제목 오타 등을 고칠 수 있다
+    // PUT은 기존 날짜를 다시 보낸다. 날짜가 미정이거나 오늘인 공연도 있으므로 바꿀 때만 과거인지 본다
     if (!Objects.equals(request.performDate(), concert.getPerformDate())) {
       validatePerformDateNotPast(request.performDate());
     }
@@ -112,10 +114,12 @@ public class ConcertService {
 
   public void reorderLineup(Long concertId, Long userId, LineupReorderRequest request) {
     // 잠금은 팀 합류(accept)·공연 수정과 차례로 처리하려는 것이다 (의사결정 D12)
-    concertRepository
-        .findByIdAndDeletedAtIsNull(concertId)
-        .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    Concert concert =
+        concertRepository
+            .findByIdAndDeletedAtIsNull(concertId)
+            .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
     concertPermissionChecker.checkParticipant(concertId, userId);
+    concert.checkNotEnded(LocalDate.now(clock));
 
     List<Long> bandIds = request.bandIds();
     Set<Long> requested = new HashSet<>(bandIds);
@@ -152,6 +156,7 @@ public class ConcertService {
             .findByIdAndDeletedAtIsNull(concertId)
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
     concertPermissionChecker.checkLeader(userId, concert.getHostBandId());
+    concert.checkNotEnded(LocalDate.now(clock));
     if (bandId.equals(concert.getHostBandId())) {
       throw new BusinessException(ConcertErrorCode.HOST_TEAM_NOT_REMOVABLE);
     }

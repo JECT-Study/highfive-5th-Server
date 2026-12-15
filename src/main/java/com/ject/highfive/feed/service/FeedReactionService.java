@@ -20,7 +20,7 @@ public class FeedReactionService {
   private final Clock clock;
 
   public FeedReactionResponse react(Long feedId, Long userId) {
-    accessChecker.loadReadable(feedId, userId);
+    accessChecker.loadWritable(feedId, userId);
     reactionRepository.insert(feedId, userId, LocalDateTime.now(clock));
     return new FeedReactionResponse(reactionRepository.countByIdPostId(feedId));
   }

@@ -1,6 +1,8 @@
 package com.ject.highfive.concert.entity;
 
+import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.global.common.entity.BaseTimeEntity;
+import com.ject.highfive.global.exception.BusinessException;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -246,6 +248,13 @@ public class Concert extends BaseTimeEntity {
   // status의 ENDED는 따로 바꾸지 않으므로 날짜로 계산한다
   public boolean hasEnded(LocalDate today) {
     return performDate != null && today.isAfter(performDate);
+  }
+
+  // 끝난 공연은 읽기 전용이다 (#23). 삭제는 막지 않으므로 삭제 흐름은 부르지 않는다
+  public void checkNotEnded(LocalDate today) {
+    if (hasEnded(today)) {
+      throw new BusinessException(ConcertErrorCode.CONCERT_ENDED);
+    }
   }
 
   // 날짜나 시작 시간이 미정이면 null

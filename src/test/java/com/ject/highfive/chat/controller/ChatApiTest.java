@@ -13,6 +13,7 @@ import com.ject.highfive.band.entity.Band;
 import com.ject.highfive.band.entity.BandMember;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.chat.repository.ChatRoomRepository;
 import com.ject.highfive.chat.service.ConcertTeamJoinedEvent;
 import com.ject.highfive.chat.service.InquiryCreatedEvent;
 import com.ject.highfive.concert.entity.Concert;
@@ -48,6 +49,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -70,6 +72,7 @@ class ChatApiTest {
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired Clock clock;
+  @Autowired ChatRoomRepository chatRoomRepository;
   @Autowired ApplicationEvents events;
   @Autowired ReportRepository reportRepository;
   @Autowired BannedWordRepository bannedWordRepository;
@@ -409,6 +412,22 @@ class ChatApiTest {
 
     answer(inquirerUser, roomId, "accept").andExpect(status().isForbidden());
     answer(outsiderUser, roomId, "reject").andExpect(status().isForbidden());
+  }
+
+  @Test
+  @DisplayName("끝난 공연의 문의는 수락할 수 없고, 참여 팀도 공연 채팅방도 생기지 않는다")
+  void acceptEndedConcertRejected() throws Exception {
+    Inquiry inquiry = newInquiry(LocalDate.now(clock).minusDays(1));
+
+    answer(hostUser, inquiry.roomId(), "accept")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CONCERT_017"));
+
+    assertThat(concertTeamRepository.findByConcertIdAndBandId(inquiry.concertId(), inquirerBand))
+        .isEmpty();
+    assertThat(chatRoomRepository.findByConcertRoomConcertId(inquiry.concertId())).isEmpty();
+    // 방은 수락 대기 그대로라 거절은 할 수 있다
+    answer(hostUser, inquiry.roomId(), "reject").andExpect(status().isOk());
   }
 
   @Test
@@ -1379,10 +1398,14 @@ class ChatApiTest {
     return new Inquiry(roomId, concert.getId());
   }
 
-  // 공연일을 정해 공연 채팅방을 만든다 (문의 → 수락)
+  // 공연일을 정해 공연 채팅방을 만든다 (문의 → 수락). 끝난 공연은 수락이 막히므로
+  // 수락할 때는 먼 미래로 두고, 방을 만든 뒤에 공연일을 바꾼다
   private Long newConcertRoomId(LocalDate performDate) throws Exception {
-    Inquiry inquiry = newInquiry(performDate);
+    Inquiry inquiry = newInquiry(FAR_FUTURE);
     answer(hostUser, inquiry.roomId(), "accept").andExpect(status().isOk());
+    Concert concert = concertRepository.findById(inquiry.concertId()).orElseThrow();
+    ReflectionTestUtils.setField(concert, "performDate", performDate);
+    concertRepository.save(concert);
     return longAt(concertRoom(hostUser, inquiry.concertId()).andReturn(), "$.data.chatRoomId");
   }
 

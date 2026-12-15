@@ -92,6 +92,7 @@ public class ConcertController {
               + "숫자가 아닌 공연 ID), "
               + "COMMON_001(JSON을 읽지 못함: 날짜·시간 형식, 숫자 범위, 목록에 없는 코드), "
               + "CONCERT_010(시작·종료 시간 중 하나만), CONCERT_001(공연 없음), "
+              + "CONCERT_017(끝난 공연은 날짜를 그대로 두어도 수정할 수 없음), "
               + "CONCERT_012(다른 멤버가 먼저 수정함, 다시 불러온 뒤 수정), "
               + "CONCERT_002(공연 날짜를 오늘 이전으로 바꿈), "
               + "CONCERT_011(공연 날짜가 진행 중인 모집 공고 마감일보다 빠름), "
@@ -113,7 +114,7 @@ public class ConcertController {
               + "새 공연 순서대로 보내면 서버가 1부터 번호를 다시 매긴다. 참여 중인 밴드는 라인업 조회가 "
               + "보여 주는 밴드와 같다(삭제된 밴드의 팀 제외).\n\n"
               + "에러: COMMON_004(bandIds 없음·빈 목록·null 원소·같은 밴드 중복, 숫자가 아닌 공연 ID), "
-              + "CONCERT_001(공연 없음), AUTH_005(참여 팀 멤버가 아님), "
+              + "CONCERT_001(공연 없음), AUTH_005(참여 팀 멤버가 아님), CONCERT_017(끝난 공연), "
               + "CONCERT_014(보낸 목록이 참여 중인 밴드와 다름. 라인업 조회를 다시 부른 뒤 바꾼다)")
   @PutMapping("/{concertId}/lineup")
   public ApiResponse<Map<String, Object>> reorderLineup(
@@ -147,7 +148,8 @@ public class ConcertController {
           "주최 대표자가 참여 팀을 합동공연에서 뺀다. 기록은 지우지 않고 참여 상태만 바꾸므로 합류 팀 수는 "
               + "1 줄고, 공연 채팅방 참여 밴드에서도 다음 요청부터 빠진다.\n\n"
               + "에러: COMMON_004(숫자가 아닌 ID), CONCERT_001(공연 없음), AUTH_005(주최 대표자가 아님), "
-              + "CONCERT_008(주최 팀은 뺄 수 없음), CONCERT_007(이 공연에 참여 중인 밴드가 아님)\n\n"
+              + "CONCERT_008(주최 팀은 뺄 수 없음), CONCERT_007(이 공연에 참여 중인 밴드가 아님), "
+              + "CONCERT_017(끝난 공연)\n\n"
               + "**아직 하지 않는 일: 밴드 대표자 알림, 실시간 채팅 구독 차단(JECT-303)**")
   @DeleteMapping("/{concertId}/teams/{bandId}")
   public ApiResponse<Map<String, Object>> removeTeam(

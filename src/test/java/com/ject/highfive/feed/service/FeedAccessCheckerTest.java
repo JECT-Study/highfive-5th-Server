@@ -16,6 +16,8 @@ import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.FeedFixture;
+import com.ject.highfive.support.TestClock;
+import java.time.Clock;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -37,6 +40,7 @@ class FeedAccessCheckerTest {
   @Mock FeedPostRepository feedPostRepository;
   @Mock ConcertRepository concertRepository;
   @Mock ConcertPermissionChecker concertPermissionChecker;
+  @Spy Clock clock = TestClock.fixed();
   @InjectMocks FeedAccessChecker checker;
 
   private FeedPost givenFeed(FeedVisibility visibility, Set<Long> feedBandIds) {
@@ -136,5 +140,46 @@ class FeedAccessCheckerTest {
 
     assertThat(checker.loadExisting(FEED_ID)).isSameAs(feed);
     verifyNoInteractions(concertPermissionChecker);
+  }
+
+  private void givenConcertEnded() {
+    given(concertRepository.findWithoutLockByIdAndDeletedAtIsNull(CONCERT_ID))
+        .willReturn(Optional.of(ConcertFixture.endedConcert()));
+  }
+
+  @Test
+  @DisplayName("loadWritable: 끝난 공연이면 409 CONCERT_017")
+  void loadWritableEndedConcertRejected() {
+    givenFeed(FeedVisibility.ALL, Set.of(BAND_A));
+    givenConcertEnded();
+    givenMyBands(Set.of(BAND_A));
+
+    assertThatThrownBy(() -> checker.loadWritable(FEED_ID, USER_ID))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(ConcertErrorCode.CONCERT_ENDED));
+  }
+
+  @Test
+  @DisplayName("loadWritable: 끝난 공연이어도 공개 대상 밴드의 멤버가 아니면 403이 먼저다")
+  void loadWritableForbiddenBeforeEnded() {
+    givenFeed(FeedVisibility.TEAM, Set.of(BAND_A));
+    givenConcertEnded();
+    givenMyBands(Set.of(BAND_B));
+
+    assertThatThrownBy(() -> checker.loadWritable(FEED_ID, USER_ID))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.FORBIDDEN));
+  }
+
+  @Test
+  @DisplayName("loadWritable: 진행 중인 공연이면 loadReadable과 같이 글을 돌려준다")
+  void loadWritablePassesForOngoingConcert() {
+    FeedPost feed = givenFeed(FeedVisibility.ALL, Set.of(BAND_A));
+    givenConcertExists();
+    givenMyBands(Set.of(BAND_B));
+
+    assertThat(checker.loadWritable(FEED_ID, USER_ID)).isSameAs(feed);
   }
 }
