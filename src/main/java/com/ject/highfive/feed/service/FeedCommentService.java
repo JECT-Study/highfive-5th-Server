@@ -53,7 +53,7 @@ public class FeedCommentService {
 
   public FeedCommentCreateResponse create(
       Long feedId, Long userId, FeedCommentCreateRequest request) {
-    FeedPost feed = accessChecker.loadReadable(feedId, userId);
+    FeedPost feed = accessChecker.loadWritable(feedId, userId);
     FeedComment comment = commentRepository.save(request.toEntity(feedId, userId));
     eventPublisher.publishEvent(
         new FeedCommentCreatedEvent(

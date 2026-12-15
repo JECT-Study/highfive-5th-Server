@@ -146,7 +146,7 @@ class FeedCommentServiceTest {
   @Test
   @DisplayName("작성: 접근 검사를 통과하면 글 id·작성자·본문을 저장하고 commentId를 돌려준다")
   void createSavesComment() {
-    given(accessChecker.loadReadable(FEED_ID, ME)).willReturn(feed());
+    given(accessChecker.loadWritable(FEED_ID, ME)).willReturn(feed());
     given(commentRepository.save(any(FeedComment.class)))
         .willAnswer(
             invocation -> {
@@ -172,11 +172,25 @@ class FeedCommentServiceTest {
   @Test
   @DisplayName("작성: 접근 검사에서 막히면 저장하지 않는다")
   void createStopsWhenNotReadable() {
-    given(accessChecker.loadReadable(FEED_ID, ME))
+    given(accessChecker.loadWritable(FEED_ID, ME))
         .willThrow(new BusinessException(AuthErrorCode.FORBIDDEN));
 
     assertThatThrownBy(() -> service.create(FEED_ID, ME, new FeedCommentCreateRequest("본문")))
         .isInstanceOf(BusinessException.class);
+    verify(commentRepository, never()).save(any());
+    verify(eventPublisher, never()).publishEvent(any());
+  }
+
+  @Test
+  @DisplayName("작성: 끝난 공연이면 그 예외를 그대로 던지고 저장하지 않는다")
+  void createStopsWhenConcertEnded() {
+    given(accessChecker.loadWritable(FEED_ID, ME))
+        .willThrow(new BusinessException(ConcertErrorCode.CONCERT_ENDED));
+
+    assertThatThrownBy(() -> service.create(FEED_ID, ME, new FeedCommentCreateRequest("본문")))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(ConcertErrorCode.CONCERT_ENDED));
     verify(commentRepository, never()).save(any());
     verify(eventPublisher, never()).publishEvent(any());
   }

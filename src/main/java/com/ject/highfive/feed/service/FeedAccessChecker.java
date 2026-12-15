@@ -1,5 +1,6 @@
 package com.ject.highfive.feed.service;
 
+import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.service.ConcertPermissionChecker;
@@ -8,6 +9,8 @@ import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.repository.FeedPostRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -22,26 +25,47 @@ public class FeedAccessChecker {
   private final FeedPostRepository feedPostRepository;
   private final ConcertRepository concertRepository;
   private final ConcertPermissionChecker concertPermissionChecker;
+  private final Clock clock;
 
   // 삭제된 공연의 글은 조회에서 빠지므로 막는다 (의사결정 D15). 멤버 여부는 보지 않는다 (댓글 삭제용)
   public FeedPost loadExisting(Long feedId) {
-    FeedPost feed =
-        feedPostRepository
-            .findById(feedId)
-            .orElseThrow(() -> new BusinessException(ConcertErrorCode.FEED_NOT_FOUND));
-    concertRepository
-        .findWithoutLockByIdAndDeletedAtIsNull(feed.getConcertId())
-        .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    FeedPost feed = findFeed(feedId);
+    findConcert(feed);
     return feed;
   }
 
   public FeedPost loadReadable(Long feedId, Long userId) {
     FeedPost feed = loadExisting(feedId);
+    checkReadable(feed, userId);
+    return feed;
+  }
+
+  // 쓰기(댓글·반응 누르기)용. 권한(403)을 본 뒤 끝난 공연(409)을 본다
+  public FeedPost loadWritable(Long feedId, Long userId) {
+    FeedPost feed = findFeed(feedId);
+    Concert concert = findConcert(feed);
+    checkReadable(feed, userId);
+    concert.checkNotEnded(LocalDate.now(clock));
+    return feed;
+  }
+
+  private FeedPost findFeed(Long feedId) {
+    return feedPostRepository
+        .findById(feedId)
+        .orElseThrow(() -> new BusinessException(ConcertErrorCode.FEED_NOT_FOUND));
+  }
+
+  private Concert findConcert(FeedPost feed) {
+    return concertRepository
+        .findWithoutLockByIdAndDeletedAtIsNull(feed.getConcertId())
+        .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+  }
+
+  private void checkReadable(FeedPost feed, Long userId) {
     Set<Long> myBandIds = concertPermissionChecker.checkParticipant(feed.getConcertId(), userId);
     if (feed.getVisibility() == FeedVisibility.TEAM
         && Collections.disjoint(feed.getBandIds(), myBandIds)) {
       throw new BusinessException(AuthErrorCode.FORBIDDEN);
     }
-    return feed;
   }
 }

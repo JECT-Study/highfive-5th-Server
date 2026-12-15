@@ -1,5 +1,6 @@
 package com.ject.highfive.feed.service;
 
+import com.ject.highfive.concert.entity.Concert;
 import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.service.ConcertPermissionChecker;
@@ -10,6 +11,8 @@ import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.repository.FeedPostRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -30,10 +33,12 @@ public class FeedService {
   private final ConcertRepository concertRepository;
   private final ConcertPermissionChecker concertPermissionChecker;
   private final ApplicationEventPublisher eventPublisher;
+  private final Clock clock;
 
   public FeedCreateResponse create(Long concertId, Long userId, FeedWriteRequest request) {
-    checkConcertExists(concertId);
+    Concert concert = findConcert(concertId);
     Set<Long> myBandIds = concertPermissionChecker.checkParticipant(concertId, userId);
+    concert.checkNotEnded(LocalDate.now(clock));
     Set<Long> bandIds = resolveBandIds(request, myBandIds);
     FeedPost feed = feedPostRepository.save(request.toEntity(concertId, userId, bandIds));
     if (feed.isNotice()) {
@@ -51,15 +56,16 @@ public class FeedService {
 
   public void update(Long feedId, Long userId, FeedWriteRequest request) {
     FeedPost feed = findFeed(feedId);
-    checkConcertExists(feed.getConcertId());
+    Concert concert = findConcert(feed.getConcertId());
     checkAuthor(feed, userId);
     Set<Long> myBandIds = concertPermissionChecker.checkParticipant(feed.getConcertId(), userId);
+    concert.checkNotEnded(LocalDate.now(clock));
     request.applyTo(feed, resolveBandIds(request, myBandIds));
   }
 
   public void delete(Long feedId, Long userId) {
     FeedPost feed = findFeed(feedId);
-    checkConcertExists(feed.getConcertId());
+    findConcert(feed.getConcertId());
     checkAuthor(feed, userId);
     feedPostRepository.delete(feed);
   }
@@ -71,8 +77,8 @@ public class FeedService {
   }
 
   // 삭제된 공연의 글은 조회에서 빠지므로 수정·삭제도 막는다 (의사결정 D15)
-  private void checkConcertExists(Long concertId) {
-    concertRepository
+  private Concert findConcert(Long concertId) {
+    return concertRepository
         .findWithoutLockByIdAndDeletedAtIsNull(concertId)
         .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
   }
