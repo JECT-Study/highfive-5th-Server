@@ -41,6 +41,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 
 // 새 메시지 푸시 (#19, #22, #30, #57). 커밋 뒤 이벤트를 받아야 하므로 테스트에 트랜잭션을 걸지 않는다.
 // 테스트 설정은 알림을 같은 스레드에서 처리하므로(notification.async.enabled=false) 바로 결과를 볼 수 있다
@@ -182,7 +183,8 @@ class ChatMessagePushTest {
   @Test
   @DisplayName("공연 채팅방을 나간 대표자에게는 새 메시지 푸시를 보내지 않는다 (#22)")
   void leftConcertRoomGetsNoPush() {
-    // 끝난 공연의 공연 채팅방: 주최 팀 + 문의 → 수락으로 합류한 팀
+    // 끝난 공연의 공연 채팅방: 주최 팀 + 문의 → 수락으로 합류한 팀.
+    // 끝난 공연은 수락이 막히므로 수락할 때는 미래 공연으로 두고, 방을 만든 뒤에 공연일을 어제로 바꾼다
     Concert concert =
         concertRepository.save(
             Concert.builder()
@@ -190,7 +192,7 @@ class ChatMessagePushTest {
                 .createdBy(participants.hostUser())
                 .title("지난 합동공연")
                 .recruitTeamCount(3)
-                .performDate(LocalDate.now(clock).minusDays(1))
+                .performDate(LocalDate.now(clock).plusDays(30))
                 .genres(List.of(Genre.ROCK))
                 .build());
     concertTeamRepository.save(
@@ -207,6 +209,8 @@ class ChatMessagePushTest {
                 new InquiryCreateRequest(postId, participants.inquirerBand()))
             .chatRoomId();
     chatInquiryAnswerService.accept(inquiryRoomId, participants.hostUser());
+    ReflectionTestUtils.setField(concert, "performDate", LocalDate.now(clock).minusDays(1));
+    concertRepository.save(concert);
     Long concertRoomId =
         chatRoomService.getConcertRoom(concert.getId(), participants.hostUser()).chatRoomId();
     chatRoomUserStateService.leave(concertRoomId, participants.inquirerUser());

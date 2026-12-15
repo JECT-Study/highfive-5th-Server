@@ -11,6 +11,8 @@ import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.exception.BusinessException;
+import java.time.Clock;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,7 @@ public class ChatInquiryAnswerService {
   private final ChatAccessChecker chatAccessChecker;
   private final ChatMessageService chatMessageService;
   private final ApplicationEventPublisher eventPublisher;
+  private final Clock clock;
 
   // 수락하면 문의한 밴드가 공연의 참여 팀이 된다. 모집 팀 수가 찼는지는 아직 보지 않는다 (기획 확인 후)
   @Transactional
@@ -38,6 +41,8 @@ public class ChatInquiryAnswerService {
         concertRepository
             .findByIdAndDeletedAtIsNull(room.getConcertId())
             .orElseThrow(() -> new BusinessException(ConcertErrorCode.CONCERT_NOT_FOUND));
+    // 끝난 공연은 팀이 늘지 않는다 (#23). 예외로 트랜잭션이 롤백되어 위의 room.accept()도 취소된다
+    concert.checkNotEnded(LocalDate.now(clock));
     concertTeamRepository
         .findByConcertIdAndBandId(concert.getId(), room.getInquirerBandId())
         .ifPresentOrElse(
