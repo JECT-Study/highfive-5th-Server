@@ -3,7 +3,7 @@
 # 입력은 모두 환경변수로 받는다. DRY_RUN=1이면 보내지 않고 JSON만 출력한다
 #
 #   KIND=deploy_success | deploy_failed : COMMIT_SHA, COMMIT_MESSAGE, PRS_TSV, ACTOR, RUN_URL,
-#                                         DURATION, TRIGGER, FAILED_STEP(실패일 때)
+#                                         DURATION, TRIGGER, FAILED_STEP·SERVER_STATE(실패일 때)
 #     PRS_TSV: 배포된 커밋에 연결된 PR을 한 줄에 하나씩 "번호<TAB>제목<TAB>작성자"로 (없으면 빈 값)
 #   KIND=ci_failed                      : BRANCH, COMMIT_MESSAGE, ACTOR, RUN_URL
 set -euo pipefail
@@ -38,6 +38,17 @@ field() {
 # 필드 값이 비어 있으면 Discord가 거부하므로 "-"로 대체한다
 nonempty() {
   if [[ -n "$1" ]]; then echo "$1"; else echo "-"; fi
+}
+
+# 배포가 실패한 뒤 서버 상태 (값은 deploy-dev.yml의 "자동 복구 결과 확인" 단계가 정한다)
+server_state_text() {
+  case "$1" in
+    kept) echo "🟢 기존 버전 유지 (배포 전 실패)" ;;
+    restored) echo "🟢 이전 버전으로 자동 복구됨" ;;
+    restore_failed) echo "🔴 자동 복구 실패, 서버 확인 필요" ;;
+    not_restored) echo "🔴 자동 복구 안 됨, 서버 확인 필요" ;;
+    *) echo "🟡 확인 못 함, 서버 확인 필요" ;;
+  esac
 }
 
 case "${KIND:-}" in
@@ -87,6 +98,7 @@ case "${KIND:-}" in
       <(field "소요 시간" "$(nonempty "${DURATION:-}")") \
       <(if [[ "$KIND" == "deploy_failed" ]]; then
         field "실패한 단계" "$(nonempty "${FAILED_STEP:-}")"
+        field "서버 상태" "$(server_state_text "${SERVER_STATE:-}")"
       else
         echo '{"name":"서버","value":"https://dev-api.highfive-app.link","inline":true}'
       fi))

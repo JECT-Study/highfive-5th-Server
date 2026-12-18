@@ -6,6 +6,9 @@
 # 레포 변수(Settings → Secrets and variables → Actions → Variables): AWS_ROLE_ARN, ECR_REPOSITORY, DEPLOY_BUCKET
 # AWS_ROLE_ARN이 없으면 배포를 건너뛴다
 # 수동 실행(workflow_dispatch)은 CI를 거치지 않는다. develop 브랜치에서 직접 눌러 쓰는 비상용이다
+# 수동 실행에 커밋을 넣으면 그 버전으로 되돌린다 (develop에 있는 커밋만, DB 변경은 되돌아가지 않는다)
+# 배포가 실패하면 CodeDeploy 배포 그룹의 자동 롤백 설정이 마지막 성공 버전을 다시 배포한다.
+# 이 워크플로는 롤백을 직접 하지 않고 결과만 확인해 알린다
 name: Deploy dev
 
 on:
@@ -14,6 +17,11 @@ on:
     types: [completed]
     branches: [develop]
   workflow_dispatch:
+    inputs:
+      commit:
+        description: "배포할 develop 커밋 SHA (7자리 이상). 비우면 최신 develop"
+        required: false
+        type: string
 
 # 배포가 겹치지 않게 한 줄로 세운다 (진행 중인 배포는 끊지 않는다)
 concurrency:
@@ -40,19 +48,48 @@ jobs:
     timeout-minutes: 5
     outputs:
       deploy: ${{ steps.latest.outputs.deploy }}
+      sha: ${{ steps.latest.outputs.sha }}
     steps:
-      - name: develop 맨 끝 커밋인지 확인
+      - name: 배포할 커밋 확인
         id: latest
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           EVENT: ${{ github.event_name }}
+          INPUT_COMMIT: ${{ inputs.commit }}
         run: |
-          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+          # 앞뒤 공백만 뗀다 (중간 공백은 아래 형식 검사에서 거부)
+          read -r input <<< "$INPUT_COMMIT"
+          if [[ "$EVENT" == "workflow_dispatch" && -n "$input" ]]; then
+            if [[ ! "$input" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+              echo "::error::커밋 SHA(7~40자리)를 넣어 주세요: $input"
+              exit 1
+            fi
+            if ! sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$input" --jq .sha); then
+              echo "::error::커밋을 찾지 못했습니다: $input"
+              exit 1
+            fi
+            # develop이 그 커밋보다 앞서 있거나 같으면 develop에 포함된 커밋이다
+            if ! relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...develop" --jq .status); then
+              echo "::error::develop에 있는 커밋인지 확인하지 못했습니다: $sha"
+              exit 1
+            fi
+            if [[ "$relation" != "ahead" && "$relation" != "identical" ]]; then
+              echo "::error::develop에 없는 커밋은 배포할 수 없습니다: $sha"
+              exit 1
+            fi
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
             echo "deploy=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/develop" --jq .sha)
+          # 실행할 때 다른 브랜치를 골랐어도 develop 맨 끝을 배포한다
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            echo "sha=$tip" >> "$GITHUB_OUTPUT"
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
           if [[ "$tip" == "$TARGET_SHA" ]]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
@@ -64,16 +101,20 @@ jobs:
     needs: gate
     if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45 # 빌드 + 배포 대기(최대 15분) + 롤백 확인(최대 약 11분)
+    outputs:
+      server_state: ${{ steps.rollback.outputs.server_state }}
     env:
       ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
       DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
-      IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+      IMAGE_TAG: ${{ needs.gate.outputs.sha }}
+      # 같은 커밋을 다시 배포해도 롤백에 쓸 이전 묶음을 덮어쓰지 않게 실행마다 다른 이름을 쓴다
+      BUNDLE_KEY: highfive-api/dev/${{ needs.gate.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}.zip
     steps:
-      # workflow_run은 기본 브랜치 최신 커밋을 기준으로 돌아서, CI가 검사한 커밋을 직접 받는다
+      # workflow_run은 기본 브랜치 최신 커밋을 기준으로 돌아서, gate가 정한 커밋을 직접 받는다
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ needs.gate.outputs.sha }}
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -125,22 +166,76 @@ jobs:
         run: |
           # deploy/ 폴더가 묶음의 최상위 (appspec.yml이 맨 위에 와야 한다)
           (cd deploy && zip -qr "../bundle.zip" .)
-          aws s3 cp bundle.zip "s3://$DEPLOY_BUCKET/highfive-api/dev/$IMAGE_TAG.zip"
+          aws s3 cp bundle.zip "s3://$DEPLOY_BUCKET/$BUNDLE_KEY"
 
       - name: CodeDeploy 배포
+        id: codedeploy
         run: |
           deployment_id=$(aws deploy create-deployment \
             --application-name "$CODEDEPLOY_APPLICATION" \
             --deployment-group-name "$CODEDEPLOY_GROUP" \
-            --s3-location "bucket=$DEPLOY_BUCKET,key=highfive-api/dev/$IMAGE_TAG.zip,bundleType=zip" \
+            --s3-location "bucket=$DEPLOY_BUCKET,key=$BUNDLE_KEY,bundleType=zip" \
             --description "$IMAGE_TAG" \
             --query deploymentId --output text)
           echo "배포 시작: $deployment_id"
+          echo "deployment_id=$deployment_id" >> "$GITHUB_OUTPUT"
           echo "### 배포 $deployment_id" >> "$GITHUB_STEP_SUMMARY"
           echo "커밋 \`$IMAGE_TAG\`" >> "$GITHUB_STEP_SUMMARY"
-          # 실패하면 이 단계도 실패한다 (최대 약 30분 대기)
-          aws deploy wait deployment-successful --deployment-id "$deployment_id"
+          # 실패하면 이 단계도 실패한다. 서버 스크립트는 최대 8분이라 15분이 지나면 멈춘 것으로 본다
+          timeout 15m aws deploy wait deployment-successful --deployment-id "$deployment_id"
           echo "배포 완료"
+
+      # 실패 뒤 서버가 어떤 상태인지 확인해 알림에 넣는다. 다음 배포가 롤백과 겹치지 않게 끝날 때까지 기다린다
+      # server_state: kept(서버에 배포하기 전 실패) | restored | restore_failed | not_restored | unknown
+      - name: 자동 복구 결과 확인
+        id: rollback
+        if: failure()
+        env:
+          DEPLOYMENT_ID: ${{ steps.codedeploy.outputs.deployment_id }}
+        run: |
+          finish() {
+            echo "서버 상태: $1"
+            echo "server_state=$1" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          if [[ -z "$DEPLOYMENT_ID" ]]; then
+            finish kept
+          fi
+          # 대기 시간 초과나 일시 오류로 실패했으면 원래 배포가 아직 진행 중이거나 성공했을 수 있다
+          status=$(aws deploy get-deployment --deployment-id "$DEPLOYMENT_ID" \
+            --query deploymentInfo.status --output text) || finish unknown
+          if [[ "$status" != "Failed" && "$status" != "Stopped" ]]; then
+            echo "원래 배포 상태: $status"
+            finish unknown
+          fi
+          # 롤백 배포는 원래 배포가 실패한 직후 CodeDeploy가 만든다 (최대 약 1분 기다림)
+          rollback_id=""
+          for _ in $(seq 1 12); do
+            if ! rollback_id=$(aws deploy get-deployment --deployment-id "$DEPLOYMENT_ID" \
+              --query deploymentInfo.rollbackInfo.rollbackDeploymentId --output text); then
+              finish unknown
+            fi
+            [[ -n "$rollback_id" && "$rollback_id" != "None" ]] && break
+            sleep 5
+          done
+          if [[ -z "$rollback_id" || "$rollback_id" == "None" ]]; then
+            # 롤백하지 않은 이유 (설정 꺼짐, 배포 묶음 만료 등)를 로그에 남긴다
+            aws deploy get-deployment --deployment-id "$DEPLOYMENT_ID" \
+              --query deploymentInfo.rollbackInfo.rollbackMessage --output text || true
+            finish not_restored
+          fi
+          echo "롤백 배포: $rollback_id"
+          # 배포 스크립트 300초 + 헬스 체크 180초가 최대라 10분까지 기다린다
+          for _ in $(seq 1 60); do
+            status=$(aws deploy get-deployment --deployment-id "$rollback_id" \
+              --query deploymentInfo.status --output text) || finish unknown
+            case "$status" in
+              Succeeded) finish restored ;;
+              Failed | Stopped) finish restore_failed ;;
+            esac
+            sleep 10
+          done
+          finish unknown
 
   # 배포 결과(성공·실패)를 Discord로 알린다. 더 새 커밋이 있어 건너뛴 경우와 취소된 경우는 알리지 않는다
   # DISCORD_WEBHOOK_URL 시크릿이 없으면 알림만 건너뛴다
@@ -168,7 +263,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
-          COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          COMMIT_SHA: ${{ needs.gate.outputs.sha || github.event.workflow_run.head_sha || github.sha }}
+          GATE_RESULT: ${{ needs.gate.result }}
+          SERVER_STATE: ${{ needs.deploy.outputs.server_state }}
           TRIGGER: ${{ github.event_name }}
           ACTOR: ${{ github.event.workflow_run.actor.login || github.actor }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -187,9 +284,13 @@ jobs:
             KIND=deploy_success
           else
             KIND=deploy_failed
+            # 배포할 커밋 확인에서 멈추면 deploy 잡이 돌지 않아 서버는 그대로다
+            if [[ "$GATE_RESULT" == "failure" ]]; then
+              SERVER_STATE=kept
+            fi
             FAILED_STEP=$(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/jobs" \
               --jq '[.jobs[] | select(.name == "gate" or .name == "deploy") | .steps[]?
                 | select(.conclusion == "failure") | .name][0] // ""' || true)
           fi
-          export KIND COMMIT_MESSAGE PRS_TSV DURATION FAILED_STEP
+          export KIND COMMIT_MESSAGE PRS_TSV DURATION FAILED_STEP SERVER_STATE
           bash .github/scripts/discord-notify.sh
