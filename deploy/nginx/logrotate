@@ -1,0 +1,21 @@
+# Nginx 기록 보관 설정. setup.sh가 /etc/logrotate.d/nginx(Ubuntu 기본 파일)를 이 파일로 바꾼다
+# 개인정보 처리방침: 접속 기록은 3개월 보관 후 파기
+# - 매일 새 파일로 바꾸고, 지난 파일은 91개(+ 오늘 파일 = 최대 92일)까지 둔다
+# - 요청이 없던 날은 파일이 안 생겨 개수가 덜 차므로 maxage로 날짜 기준 삭제도 건다
+# - error.log도 요청 주소가 남을 수 있어 같은 기간으로 지운다
+/var/log/nginx/*.log {
+  daily
+  rotate 91
+  maxage 92
+  missingok
+  notifempty
+  compress
+  delaycompress
+  dateext
+  create 0640 www-data adm
+  sharedscripts
+  postrotate
+    # Nginx가 새 파일에 쓰도록 다시 연다
+    if [ -s /run/nginx.pid ]; then kill -USR1 "$(cat /run/nginx.pid)"; fi
+  endscript
+}
