@@ -58,7 +58,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           INPUT_COMMIT: ${{ inputs.commit }}
         run: |
-          input="${INPUT_COMMIT//[[:space:]]/}"
+          # 앞뒤 공백만 뗀다 (중간 공백은 아래 형식 검사에서 거부)
+          read -r input <<< "$INPUT_COMMIT"
           if [[ "$EVENT" == "workflow_dispatch" && -n "$input" ]]; then
             if [[ ! "$input" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
               echo "::error::커밋 SHA(7~40자리)를 넣어 주세요: $input"
@@ -69,7 +70,10 @@ jobs:
               exit 1
             fi
             # develop이 그 커밋보다 앞서 있거나 같으면 develop에 포함된 커밋이다
-            relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...develop" --jq .status)
+            if ! relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...develop" --jq .status); then
+              echo "::error::develop에 있는 커밋인지 확인하지 못했습니다: $sha"
+              exit 1
+            fi
             if [[ "$relation" != "ahead" && "$relation" != "identical" ]]; then
               echo "::error::develop에 없는 커밋은 배포할 수 없습니다: $sha"
               exit 1
@@ -78,12 +82,14 @@ jobs:
             echo "deploy=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/develop" --jq .sha)
+          # 실행할 때 다른 브랜치를 골랐어도 develop 맨 끝을 배포한다
           if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            echo "sha=$tip" >> "$GITHUB_OUTPUT"
             echo "deploy=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/develop" --jq .sha)
+          echo "sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
           if [[ "$tip" == "$TARGET_SHA" ]]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
@@ -95,13 +101,15 @@ jobs:
     needs: gate
     if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45 # 빌드 + 배포 대기(최대 15분) + 롤백 확인(최대 약 11분)
     outputs:
       server_state: ${{ steps.rollback.outputs.server_state }}
     env:
       ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
       DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
       IMAGE_TAG: ${{ needs.gate.outputs.sha }}
+      # 같은 커밋을 다시 배포해도 롤백에 쓸 이전 묶음을 덮어쓰지 않게 실행마다 다른 이름을 쓴다
+      BUNDLE_KEY: highfive-api/dev/${{ needs.gate.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}.zip
     steps:
       # workflow_run은 기본 브랜치 최신 커밋을 기준으로 돌아서, gate가 정한 커밋을 직접 받는다
       - uses: actions/checkout@v7
@@ -158,7 +166,7 @@ jobs:
         run: |
           # deploy/ 폴더가 묶음의 최상위 (appspec.yml이 맨 위에 와야 한다)
           (cd deploy && zip -qr "../bundle.zip" .)
-          aws s3 cp bundle.zip "s3://$DEPLOY_BUCKET/highfive-api/dev/$IMAGE_TAG.zip"
+          aws s3 cp bundle.zip "s3://$DEPLOY_BUCKET/$BUNDLE_KEY"
 
       - name: CodeDeploy 배포
         id: codedeploy
@@ -166,15 +174,15 @@ jobs:
           deployment_id=$(aws deploy create-deployment \
             --application-name "$CODEDEPLOY_APPLICATION" \
             --deployment-group-name "$CODEDEPLOY_GROUP" \
-            --s3-location "bucket=$DEPLOY_BUCKET,key=highfive-api/dev/$IMAGE_TAG.zip,bundleType=zip" \
+            --s3-location "bucket=$DEPLOY_BUCKET,key=$BUNDLE_KEY,bundleType=zip" \
             --description "$IMAGE_TAG" \
             --query deploymentId --output text)
           echo "배포 시작: $deployment_id"
           echo "deployment_id=$deployment_id" >> "$GITHUB_OUTPUT"
           echo "### 배포 $deployment_id" >> "$GITHUB_STEP_SUMMARY"
           echo "커밋 \`$IMAGE_TAG\`" >> "$GITHUB_STEP_SUMMARY"
-          # 실패하면 이 단계도 실패한다 (최대 약 30분 대기)
-          aws deploy wait deployment-successful --deployment-id "$deployment_id"
+          # 실패하면 이 단계도 실패한다. 서버 스크립트는 최대 8분이라 15분이 지나면 멈춘 것으로 본다
+          timeout 15m aws deploy wait deployment-successful --deployment-id "$deployment_id"
           echo "배포 완료"
 
       # 실패 뒤 서버가 어떤 상태인지 확인해 알림에 넣는다. 다음 배포가 롤백과 겹치지 않게 끝날 때까지 기다린다
@@ -193,6 +201,13 @@ jobs:
           if [[ -z "$DEPLOYMENT_ID" ]]; then
             finish kept
           fi
+          # 대기 시간 초과나 일시 오류로 실패했으면 원래 배포가 아직 진행 중이거나 성공했을 수 있다
+          status=$(aws deploy get-deployment --deployment-id "$DEPLOYMENT_ID" \
+            --query deploymentInfo.status --output text) || finish unknown
+          if [[ "$status" != "Failed" && "$status" != "Stopped" ]]; then
+            echo "원래 배포 상태: $status"
+            finish unknown
+          fi
           # 롤백 배포는 원래 배포가 실패한 직후 CodeDeploy가 만든다 (최대 약 1분 기다림)
           rollback_id=""
           for _ in $(seq 1 12); do
@@ -204,6 +219,9 @@ jobs:
             sleep 5
           done
           if [[ -z "$rollback_id" || "$rollback_id" == "None" ]]; then
+            # 롤백하지 않은 이유 (설정 꺼짐, 배포 묶음 만료 등)를 로그에 남긴다
+            aws deploy get-deployment --deployment-id "$DEPLOYMENT_ID" \
+              --query deploymentInfo.rollbackInfo.rollbackMessage --output text || true
             finish not_restored
           fi
           echo "롤백 배포: $rollback_id"
