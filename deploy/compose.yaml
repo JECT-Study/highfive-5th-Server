@@ -4,9 +4,18 @@
 # 로컬 개발용은 루트의 compose.yaml
 name: highfive
 
+# 컨테이너 로그(앱의 오류·로그인 실패 같은 시스템 기록 포함)가 디스크를 채우지 않도록
+# 컨테이너마다 10MB 파일 5개까지만 남긴다. Docker 기본값은 제한이 없다
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   app:
     image: ${ECR_REGISTRY}/highfive-api:${IMAGE_TAG}
+    logging: *default-logging
     env_file: /home/ubuntu/config/.env
     environment:
       SPRING_PROFILES_ACTIVE: dev
@@ -25,6 +34,7 @@ services:
 
   mysql:
     image: mysql:8.4
+    logging: *default-logging
     environment:
       MYSQL_DATABASE: highfive
       MYSQL_USER: ${DB_USERNAME}
@@ -48,6 +58,7 @@ services:
 
   redis:
     image: redis:7
+    logging: *default-logging
     command: ["redis-server", "--appendonly", "yes"] # 재시작해도 리프레시 토큰 유지
     volumes:
       - redis-data:/data
