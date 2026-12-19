@@ -45,8 +45,8 @@ class AppleTokenClientTest {
       Base64.getEncoder()
           .encodeToString("0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.UTF_8));
 
-  private static final String DEV_APP = "com.ject.highfive.dev";
-  private static final String RELEASE_APP = "com.ject.highfive";
+  private static final String DEV_APP = "com.example.app.dev";
+  private static final String RELEASE_APP = "com.example.app";
 
   private static KeyPair ecKeyPair;
   private static String pemBase64;
@@ -118,7 +118,7 @@ class AppleTokenClientTest {
         .andExpect(
             request -> {
               String body = request.getBody().toString();
-              assertThat(body).contains("client_id=com.ject.highfive.dev&");
+              assertThat(body).contains("client_id=com.example.app.dev&");
               assertThat(body).contains("code=auth-code-123");
               assertThat(body).contains("grant_type=authorization_code");
               assertThat(body).contains("client_secret=");
@@ -168,7 +168,7 @@ class AppleTokenClientTest {
         .andExpect(
             request -> {
               String body = request.getBody().toString();
-              assertThat(body).contains("client_id=com.ject.highfive.dev&");
+              assertThat(body).contains("client_id=com.example.app.dev&");
               assertThat(body).contains("token=rt-apple-001");
               assertThat(body).contains("token_type_hint=refresh_token");
               assertThat(body).contains("client_secret=");
@@ -295,11 +295,11 @@ class AppleTokenClientTest {
     final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
     server
         .expect(requestTo("https://appleid.apple.com/auth/revoke"))
-        .andExpect(sentWithClientId("com.ject.highfive.old"))
+        .andExpect(sentWithClientId("com.example.app.old"))
         .andRespond(withSuccess());
 
     new AppleTokenClient(enabledProperties(pemBase64), FIXED_CLOCK, builder)
-        .revokeRefreshToken("rt", "com.ject.highfive.old");
+        .revokeRefreshToken("rt", "com.example.app.old");
     server.verify();
   }
 

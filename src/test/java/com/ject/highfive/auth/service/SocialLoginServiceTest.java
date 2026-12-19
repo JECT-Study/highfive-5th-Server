@@ -44,7 +44,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class SocialLoginServiceTest {
 
   private static final String ID_TOKEN = "kakao-id-token";
-  private static final String APPLE_APP = "com.ject.highfive";
+  private static final String APPLE_APP = "com.example.app";
   private static final SocialUserInfo KAKAO_USER = new SocialUserInfo("kakao-1", List.of());
 
   private final OidcTokenVerifier oidcTokenVerifier = mock(OidcTokenVerifier.class);

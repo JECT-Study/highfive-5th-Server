@@ -27,17 +27,15 @@ class AppleOauthPropertiesBindingTest {
   @Test
   @DisplayName("APPLE_CLIENT_IDS에 쉼표로 넣은 번들 ID를 순서대로 읽는다")
   void bindsCommaSeparatedClientIds() throws IOException {
-    assertThat(
-            bind(Map.of("APPLE_CLIENT_IDS", "com.ject.highfive.dev, com.ject.highfive"))
-                .clientIds())
-        .containsExactly("com.ject.highfive.dev", "com.ject.highfive");
+    assertThat(bind(Map.of("APPLE_CLIENT_IDS", "com.example.app.dev, com.example.app")).clientIds())
+        .containsExactly("com.example.app.dev", "com.example.app");
   }
 
   @Test
   @DisplayName("예전 이름 APPLE_CLIENT_ID만 있으면 그 값을 쓰고, 둘 다 없으면 비어 있다")
   void fallsBackToOldVariableName() throws IOException {
-    assertThat(bind(Map.of("APPLE_CLIENT_ID", "com.ject.highfive.dev")).clientIds())
-        .containsExactly("com.ject.highfive.dev");
+    assertThat(bind(Map.of("APPLE_CLIENT_ID", "com.example.app.dev")).clientIds())
+        .containsExactly("com.example.app.dev");
     assertThat(bind(Map.of()).clientIds()).isEmpty();
   }
 }

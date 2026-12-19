@@ -128,7 +128,7 @@ class UserSocialAccountRepositoryTest {
             .provider(SocialProvider.APPLE)
             .providerUserId("apple-token-user")
             .appleRefreshToken("enc-token-v1")
-            .appleClientId("com.ject.highfive.dev")
+            .appleClientId("com.example.app.dev")
             .build());
     entityManager.clear();
 
@@ -137,9 +137,9 @@ class UserSocialAccountRepositoryTest {
             .findByUserIdAndProvider(user.getId(), SocialProvider.APPLE)
             .orElseThrow();
     assertThat(found.getAppleRefreshToken()).isEqualTo("enc-token-v1");
-    assertThat(found.getAppleClientId()).isEqualTo("com.ject.highfive.dev");
+    assertThat(found.getAppleClientId()).isEqualTo("com.example.app.dev");
 
-    found.updateAppleToken("enc-token-v2", "com.ject.highfive");
+    found.updateAppleToken("enc-token-v2", "com.example.app");
     entityManager.flush();
     entityManager.clear();
 
@@ -148,7 +148,7 @@ class UserSocialAccountRepositoryTest {
             .findByUserIdAndProvider(user.getId(), SocialProvider.APPLE)
             .orElseThrow();
     assertThat(updated.getAppleRefreshToken()).isEqualTo("enc-token-v2");
-    assertThat(updated.getAppleClientId()).isEqualTo("com.ject.highfive");
+    assertThat(updated.getAppleClientId()).isEqualTo("com.example.app");
     assertThat(
             userSocialAccountRepository.findByUserIdAndProvider(user.getId(), SocialProvider.KAKAO))
         .isEmpty();

@@ -440,7 +440,7 @@ class UserWithdrawalApiTest {
             .provider(SocialProvider.APPLE)
             .providerUserId(providerUserId)
             .appleRefreshToken("enc-apple-rt")
-            .appleClientId("com.ject.highfive")
+            .appleClientId("com.example.app")
             .build());
     given(appleTokenEncryptor.decrypt("enc-apple-rt")).willReturn(Optional.of("plain-apple-rt"));
 
@@ -450,7 +450,7 @@ class UserWithdrawalApiTest {
             userSocialAccountRepository.findByProviderAndProviderUserId(
                 SocialProvider.APPLE, providerUserId))
         .isEmpty();
-    verify(appleTokenClient).revokeRefreshToken("plain-apple-rt", "com.ject.highfive");
+    verify(appleTokenClient).revokeRefreshToken("plain-apple-rt", "com.example.app");
     assertThat(events.stream(UserWithdrawnEvent.class))
         .anySatisfy(
             event -> {
