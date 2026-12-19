@@ -54,16 +54,26 @@ public class UserSocialAccount extends BaseTimeEntity {
   @Column(name = "apple_refresh_token", length = 1000)
   private String appleRefreshToken;
 
+  // 위 토큰을 발급받은 번들 ID. 폐기할 때 같은 값이 필요하다. JECT-336 이전에 저장한 토큰은 null
+  @Column(name = "apple_client_id")
+  private String appleClientId;
+
   @Builder
   private UserSocialAccount(
-      User user, SocialProvider provider, String providerUserId, String appleRefreshToken) {
+      User user,
+      SocialProvider provider,
+      String providerUserId,
+      String appleRefreshToken,
+      String appleClientId) {
     this.user = user;
     this.provider = provider;
     this.providerUserId = providerUserId;
     this.appleRefreshToken = appleRefreshToken;
+    this.appleClientId = appleClientId;
   }
 
-  public void updateAppleRefreshToken(String encryptedRefreshToken) {
+  public void updateAppleToken(String encryptedRefreshToken, String clientId) {
     this.appleRefreshToken = encryptedRefreshToken;
+    this.appleClientId = clientId;
   }
 }

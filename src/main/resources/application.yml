@@ -76,9 +76,11 @@ oidc:
 
 # 애플 로그인 토큰 교환·탈퇴 시 토큰 폐기 (JECT-301).
 # 키가 비어 있으면 교환·폐기를 건너뛴다 (로컬·애플 키를 넣기 전 dev)
+# client-ids: 허용하는 iOS 번들 ID 목록 (JECT-336). 예전 이름 APPLE_CLIENT_ID만 있으면 그 값을 쓴다.
+# APPLE_CLIENT_IDS를 빈 값으로 선언하면 예전 이름으로 넘어가지 않고 비활성화된다
 apple:
   oauth:
-    client-id: ${APPLE_CLIENT_ID:}
+    client-ids: ${APPLE_CLIENT_IDS:${APPLE_CLIENT_ID:}}
     team-id: ${APPLE_TEAM_ID:}
     key-id: ${APPLE_KEY_ID:}
     private-key-base64: ${APPLE_PRIVATE_KEY_BASE64:}

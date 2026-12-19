@@ -23,6 +23,6 @@ public class AppleWithdrawalRevokeListener {
     }
     appleTokenEncryptor
         .decrypt(event.encryptedAppleRefreshToken())
-        .ifPresent(appleTokenClient::revokeRefreshToken);
+        .ifPresent(token -> appleTokenClient.revokeRefreshToken(token, event.appleClientId()));
   }
 }

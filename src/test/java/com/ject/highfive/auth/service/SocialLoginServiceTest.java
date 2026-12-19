@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.ject.highfive.auth.apple.AppleRefreshToken;
 import com.ject.highfive.auth.apple.AppleTokenClient;
 import com.ject.highfive.auth.apple.AppleTokenEncryptor;
 import com.ject.highfive.auth.dto.LoginResponse;
@@ -29,9 +30,11 @@ import com.ject.highfive.user.entity.UserSocialAccount;
 import com.ject.highfive.user.entity.UserStatus;
 import com.ject.highfive.user.repository.UserSocialAccountRepository;
 import com.ject.highfive.user.service.ActiveBandChecker;
+import com.ject.highfive.user.service.EncryptedAppleToken;
 import com.ject.highfive.user.service.NextStepResolver;
 import com.ject.highfive.user.service.SocialSignUpService;
 import com.ject.highfive.user.service.TermAgreementChecker;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,7 +44,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 class SocialLoginServiceTest {
 
   private static final String ID_TOKEN = "kakao-id-token";
-  private static final SocialUserInfo KAKAO_USER = new SocialUserInfo("kakao-1");
+  private static final String APPLE_APP = "com.example.app";
+  private static final SocialUserInfo KAKAO_USER = new SocialUserInfo("kakao-1", List.of());
 
   private final OidcTokenVerifier oidcTokenVerifier = mock(OidcTokenVerifier.class);
   private final UserSocialAccountRepository accountRepository =
@@ -161,20 +165,28 @@ class SocialLoginServiceTest {
   @DisplayName("애플 신규 로그인에 인가 코드가 있으면 refresh token을 교환·암호화해 가입 시 저장한다")
   void appleFirstLoginExchangesAndStoresEncryptedRefreshToken() {
     given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
-        .willReturn(new SocialUserInfo("apple-sub-1"));
-    given(appleTokenClient.exchangeRefreshToken("apple-auth-code"))
-        .willReturn(Optional.of("plain-apple-rt"));
+        .willReturn(new SocialUserInfo("apple-sub-1", List.of(APPLE_APP)));
+    given(appleTokenClient.exchangeRefreshToken("apple-auth-code", List.of(APPLE_APP)))
+        .willReturn(Optional.of(new AppleRefreshToken("plain-apple-rt", APPLE_APP)));
     given(appleTokenEncryptor.encrypt("plain-apple-rt")).willReturn("enc-apple-rt");
     given(accountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-sub-1"))
         .willReturn(Optional.empty());
-    given(signUpService.signUp(SocialProvider.APPLE, "apple-sub-1", "enc-apple-rt"))
+    given(
+            signUpService.signUp(
+                SocialProvider.APPLE,
+                "apple-sub-1",
+                new EncryptedAppleToken("enc-apple-rt", APPLE_APP)))
         .willReturn(userWithId(20L));
     given(authService.issueTokens(20L)).willReturn(new TokenResponse("access", "refresh"));
 
     LoginResponse response = socialLoginService.login("apple", "apple-id-token", "apple-auth-code");
 
     assertThat(response.user().id()).isEqualTo(20L);
-    verify(signUpService).signUp(SocialProvider.APPLE, "apple-sub-1", "enc-apple-rt");
+    verify(signUpService)
+        .signUp(
+            SocialProvider.APPLE,
+            "apple-sub-1",
+            new EncryptedAppleToken("enc-apple-rt", APPLE_APP));
   }
 
   @Test
@@ -182,9 +194,9 @@ class SocialLoginServiceTest {
   void appleExistingLoginUpdatesEncryptedRefreshToken() {
     User existing = userWithId(21L);
     given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
-        .willReturn(new SocialUserInfo("apple-sub-2"));
-    given(appleTokenClient.exchangeRefreshToken("apple-auth-code-2"))
-        .willReturn(Optional.of("plain-apple-rt-2"));
+        .willReturn(new SocialUserInfo("apple-sub-2", List.of(APPLE_APP)));
+    given(appleTokenClient.exchangeRefreshToken("apple-auth-code-2", List.of(APPLE_APP)))
+        .willReturn(Optional.of(new AppleRefreshToken("plain-apple-rt-2", APPLE_APP)));
     given(appleTokenEncryptor.encrypt("plain-apple-rt-2")).willReturn("enc-apple-rt-2");
     given(accountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-sub-2"))
         .willReturn(
@@ -201,7 +213,10 @@ class SocialLoginServiceTest {
 
     assertThat(response.user().id()).isEqualTo(21L);
     verify(signUpService)
-        .updateAppleRefreshToken(SocialProvider.APPLE, "apple-sub-2", "enc-apple-rt-2");
+        .updateAppleToken(
+            SocialProvider.APPLE,
+            "apple-sub-2",
+            new EncryptedAppleToken("enc-apple-rt-2", APPLE_APP));
     verify(signUpService, never()).signUp(any(), any(), any());
   }
 
@@ -216,8 +231,9 @@ class SocialLoginServiceTest {
     verifyNoInteractions(appleTokenClient, appleTokenEncryptor);
 
     given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
-        .willReturn(new SocialUserInfo("apple-sub-3"));
-    given(appleTokenClient.exchangeRefreshToken("failing-code")).willReturn(Optional.empty());
+        .willReturn(new SocialUserInfo("apple-sub-3", List.of(APPLE_APP)));
+    given(appleTokenClient.exchangeRefreshToken("failing-code", List.of(APPLE_APP)))
+        .willReturn(Optional.empty());
     given(accountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-sub-3"))
         .willReturn(Optional.empty());
     given(signUpService.signUp(SocialProvider.APPLE, "apple-sub-3", null))
@@ -231,13 +247,39 @@ class SocialLoginServiceTest {
   }
 
   @Test
+  @DisplayName("기존 애플 회원의 토큰 교환이 실패하면 저장된 refresh token과 번들 ID를 건드리지 않는다")
+  void failedExchangeKeepsStoredAppleToken() {
+    UserSocialAccount account =
+        UserSocialAccount.builder()
+            .user(userWithId(24L))
+            .provider(SocialProvider.APPLE)
+            .providerUserId("apple-sub-5")
+            .appleRefreshToken("enc-old")
+            .appleClientId(APPLE_APP)
+            .build();
+    given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
+        .willReturn(new SocialUserInfo("apple-sub-5", List.of(APPLE_APP)));
+    given(appleTokenClient.exchangeRefreshToken("failing-code", List.of(APPLE_APP)))
+        .willReturn(Optional.empty());
+    given(accountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-sub-5"))
+        .willReturn(Optional.of(account));
+    given(authService.issueTokens(24L)).willReturn(new TokenResponse("access", "refresh"));
+
+    socialLoginService.login("apple", "apple-id-token", "failing-code");
+
+    verifyNoInteractions(signUpService);
+    assertThat(account.getAppleRefreshToken()).isEqualTo("enc-old");
+    assertThat(account.getAppleClientId()).isEqualTo(APPLE_APP);
+  }
+
+  @Test
   @DisplayName("애플 동시 첫 로그인 폴백 시에도 암호화한 refresh token을 갱신한다")
   void appleConcurrentSignUpFallbackUpdatesEncryptedRefreshToken() {
     User existing = userWithId(23L);
     given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
-        .willReturn(new SocialUserInfo("apple-sub-4"));
-    given(appleTokenClient.exchangeRefreshToken("apple-auth-code-4"))
-        .willReturn(Optional.of("plain-apple-rt-4"));
+        .willReturn(new SocialUserInfo("apple-sub-4", List.of(APPLE_APP)));
+    given(appleTokenClient.exchangeRefreshToken("apple-auth-code-4", List.of(APPLE_APP)))
+        .willReturn(Optional.of(new AppleRefreshToken("plain-apple-rt-4", APPLE_APP)));
     given(appleTokenEncryptor.encrypt("plain-apple-rt-4")).willReturn("enc-apple-rt-4");
     given(accountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-sub-4"))
         .willReturn(Optional.empty())
@@ -250,7 +292,10 @@ class SocialLoginServiceTest {
                     .build()));
     willThrow(new DataIntegrityViolationException("duplicate"))
         .given(signUpService)
-        .signUp(SocialProvider.APPLE, "apple-sub-4", "enc-apple-rt-4");
+        .signUp(
+            SocialProvider.APPLE,
+            "apple-sub-4",
+            new EncryptedAppleToken("enc-apple-rt-4", APPLE_APP));
     given(authService.issueTokens(23L)).willReturn(new TokenResponse("access", "refresh"));
 
     LoginResponse response =
@@ -258,7 +303,10 @@ class SocialLoginServiceTest {
 
     assertThat(response.user().id()).isEqualTo(23L);
     verify(signUpService)
-        .updateAppleRefreshToken(SocialProvider.APPLE, "apple-sub-4", "enc-apple-rt-4");
+        .updateAppleToken(
+            SocialProvider.APPLE,
+            "apple-sub-4",
+            new EncryptedAppleToken("enc-apple-rt-4", APPLE_APP));
   }
 
   @Test
@@ -267,7 +315,7 @@ class SocialLoginServiceTest {
     User restricted = userWithId(30L);
     UserRestrictionInfo info = UserRestrictionInfo.of("욕설, 괴롭힘", null);
     given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
-        .willReturn(new SocialUserInfo("apple-sub-restricted"));
+        .willReturn(new SocialUserInfo("apple-sub-restricted", List.of(APPLE_APP)));
     given(
             accountRepository.findByProviderAndProviderUserId(
                 SocialProvider.APPLE, "apple-sub-restricted"))

@@ -13,6 +13,7 @@ import com.ject.highfive.user.entity.SocialProvider;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserSocialAccount;
 import com.ject.highfive.user.repository.UserSocialAccountRepository;
+import com.ject.highfive.user.service.EncryptedAppleToken;
 import com.ject.highfive.user.service.NextStepResolver;
 import com.ject.highfive.user.service.SocialSignUpService;
 import java.util.Optional;
@@ -53,9 +54,9 @@ public class SocialLoginService {
       }
     }
     // 외부 HTTP 호출(애플 /auth/token)은 DB 트랜잭션 밖에서 수행한다
-    String encryptedAppleRefreshToken =
-        exchangeAndEncryptAppleRefreshToken(provider, authorizationCode);
-    User user = resolveUser(existing, provider, socialUser, encryptedAppleRefreshToken);
+    EncryptedAppleToken appleToken =
+        exchangeAndEncryptAppleToken(provider, socialUser, authorizationCode);
+    User user = resolveUser(existing, provider, socialUser, appleToken);
     TokenResponse tokens = authService.issueTokens(user.getId());
     return new LoginResponse(
         tokens.accessToken(),
@@ -64,16 +65,19 @@ public class SocialLoginService {
         nextStepResolver.resolve(user));
   }
 
-  private String exchangeAndEncryptAppleRefreshToken(
-      SocialProvider provider, String authorizationCode) {
+  private EncryptedAppleToken exchangeAndEncryptAppleToken(
+      SocialProvider provider, SocialUserInfo socialUser, String authorizationCode) {
     if (provider != SocialProvider.APPLE
         || authorizationCode == null
         || authorizationCode.isBlank()) {
       return null;
     }
     return appleTokenClient
-        .exchangeRefreshToken(authorizationCode)
-        .map(appleTokenEncryptor::encrypt)
+        .exchangeRefreshToken(authorizationCode, socialUser.audiences())
+        .map(
+            token ->
+                new EncryptedAppleToken(
+                    appleTokenEncryptor.encrypt(token.value()), token.clientId()))
         .orElse(null);
   }
 
@@ -81,15 +85,14 @@ public class SocialLoginService {
       Optional<User> existing,
       SocialProvider provider,
       SocialUserInfo socialUser,
-      String encryptedAppleRefreshToken) {
+      EncryptedAppleToken appleToken) {
     if (existing.isPresent()) {
-      if (encryptedAppleRefreshToken != null) {
-        socialSignUpService.updateAppleRefreshToken(
-            provider, socialUser.providerUserId(), encryptedAppleRefreshToken);
+      if (appleToken != null) {
+        socialSignUpService.updateAppleToken(provider, socialUser.providerUserId(), appleToken);
       }
       return existing.get();
     }
-    return signUp(provider, socialUser, encryptedAppleRefreshToken);
+    return signUp(provider, socialUser, appleToken);
   }
 
   private Optional<User> findUser(SocialProvider provider, SocialUserInfo socialUser) {
@@ -99,16 +102,14 @@ public class SocialLoginService {
   }
 
   private User signUp(
-      SocialProvider provider, SocialUserInfo socialUser, String encryptedAppleRefreshToken) {
+      SocialProvider provider, SocialUserInfo socialUser, EncryptedAppleToken appleToken) {
     try {
-      return socialSignUpService.signUp(
-          provider, socialUser.providerUserId(), encryptedAppleRefreshToken);
+      return socialSignUpService.signUp(provider, socialUser.providerUserId(), appleToken);
     } catch (DataIntegrityViolationException e) {
       // 같은 소셜 계정으로 동시에 처음 로그인하면 한 요청만 가입되고, 나머지는 그 계정으로 로그인한다
       User user = findUser(provider, socialUser).orElseThrow(() -> e);
-      if (encryptedAppleRefreshToken != null) {
-        socialSignUpService.updateAppleRefreshToken(
-            provider, socialUser.providerUserId(), encryptedAppleRefreshToken);
+      if (appleToken != null) {
+        socialSignUpService.updateAppleToken(provider, socialUser.providerUserId(), appleToken);
       }
       return user;
     }

@@ -70,7 +70,7 @@ public class OidcTokenVerifier {
     if (subject == null || subject.isBlank()) {
       throw new BusinessException(AuthErrorCode.SOCIAL_TOKEN_INVALID);
     }
-    return new SocialUserInfo(subject);
+    return new SocialUserInfo(subject, jwt.getAudience());
   }
 
   // 서명 외에 확인할 것: 만료(exp·nbf), 발급자(iss), 우리 앱용 토큰인지(aud)
