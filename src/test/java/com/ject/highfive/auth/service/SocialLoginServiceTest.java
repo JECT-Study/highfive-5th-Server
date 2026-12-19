@@ -247,6 +247,32 @@ class SocialLoginServiceTest {
   }
 
   @Test
+  @DisplayName("기존 애플 회원의 토큰 교환이 실패하면 저장된 refresh token과 번들 ID를 건드리지 않는다")
+  void failedExchangeKeepsStoredAppleToken() {
+    UserSocialAccount account =
+        UserSocialAccount.builder()
+            .user(userWithId(24L))
+            .provider(SocialProvider.APPLE)
+            .providerUserId("apple-sub-5")
+            .appleRefreshToken("enc-old")
+            .appleClientId(APPLE_APP)
+            .build();
+    given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-id-token"))
+        .willReturn(new SocialUserInfo("apple-sub-5", List.of(APPLE_APP)));
+    given(appleTokenClient.exchangeRefreshToken("failing-code", List.of(APPLE_APP)))
+        .willReturn(Optional.empty());
+    given(accountRepository.findByProviderAndProviderUserId(SocialProvider.APPLE, "apple-sub-5"))
+        .willReturn(Optional.of(account));
+    given(authService.issueTokens(24L)).willReturn(new TokenResponse("access", "refresh"));
+
+    socialLoginService.login("apple", "apple-id-token", "failing-code");
+
+    verifyNoInteractions(signUpService);
+    assertThat(account.getAppleRefreshToken()).isEqualTo("enc-old");
+    assertThat(account.getAppleClientId()).isEqualTo(APPLE_APP);
+  }
+
+  @Test
   @DisplayName("애플 동시 첫 로그인 폴백 시에도 암호화한 refresh token을 갱신한다")
   void appleConcurrentSignUpFallbackUpdatesEncryptedRefreshToken() {
     User existing = userWithId(23L);

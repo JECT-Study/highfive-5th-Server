@@ -289,6 +289,21 @@ class AppleTokenClientTest {
   }
 
   @Test
+  @DisplayName("저장된 번들 ID가 허용 목록에서 빠졌어도 발급 때의 client_id로 폐기한다")
+  void tokenIssuedByRemovedClientIdIsRevokedWithItsOwnClientId() {
+    RestClient.Builder builder = RestClient.builder();
+    final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    server
+        .expect(requestTo("https://appleid.apple.com/auth/revoke"))
+        .andExpect(sentWithClientId("com.ject.highfive.old"))
+        .andRespond(withSuccess());
+
+    new AppleTokenClient(enabledProperties(pemBase64), FIXED_CLOCK, builder)
+        .revokeRefreshToken("rt", "com.ject.highfive.old");
+    server.verify();
+  }
+
+  @Test
   @DisplayName("번들 ID가 저장되지 않은 예전 토큰은 첫 번째 번들 ID로 폐기한다")
   void tokenWithoutClientIdIsRevokedWithFirstClientId() {
     RestClient.Builder builder = RestClient.builder();
