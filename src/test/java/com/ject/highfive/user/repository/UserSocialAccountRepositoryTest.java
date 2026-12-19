@@ -119,7 +119,7 @@ class UserSocialAccountRepositoryTest {
   }
 
   @Test
-  @DisplayName("애플 refresh token 암호문을 저장·갱신하고 회원 ID와 provider로 조회할 수 있다")
+  @DisplayName("애플 refresh token 암호문과 번들 ID를 저장·갱신하고 회원 ID와 provider로 조회할 수 있다")
   void appleRefreshTokenPersistsAndUpdates() {
     User user = userRepository.save(User.signUp());
     userSocialAccountRepository.saveAndFlush(
@@ -128,6 +128,7 @@ class UserSocialAccountRepositoryTest {
             .provider(SocialProvider.APPLE)
             .providerUserId("apple-token-user")
             .appleRefreshToken("enc-token-v1")
+            .appleClientId("com.ject.highfive.dev")
             .build());
     entityManager.clear();
 
@@ -136,17 +137,18 @@ class UserSocialAccountRepositoryTest {
             .findByUserIdAndProvider(user.getId(), SocialProvider.APPLE)
             .orElseThrow();
     assertThat(found.getAppleRefreshToken()).isEqualTo("enc-token-v1");
+    assertThat(found.getAppleClientId()).isEqualTo("com.ject.highfive.dev");
 
-    found.updateAppleRefreshToken("enc-token-v2");
+    found.updateAppleToken("enc-token-v2", "com.ject.highfive");
     entityManager.flush();
     entityManager.clear();
 
-    assertThat(
-            userSocialAccountRepository
-                .findByUserIdAndProvider(user.getId(), SocialProvider.APPLE)
-                .orElseThrow()
-                .getAppleRefreshToken())
-        .isEqualTo("enc-token-v2");
+    UserSocialAccount updated =
+        userSocialAccountRepository
+            .findByUserIdAndProvider(user.getId(), SocialProvider.APPLE)
+            .orElseThrow();
+    assertThat(updated.getAppleRefreshToken()).isEqualTo("enc-token-v2");
+    assertThat(updated.getAppleClientId()).isEqualTo("com.ject.highfive");
     assertThat(
             userSocialAccountRepository.findByUserIdAndProvider(user.getId(), SocialProvider.KAKAO))
         .isEmpty();

@@ -239,7 +239,7 @@ class UserWithdrawalApiTest {
         .containsExactly(post.getId());
     verify(refreshTokenRepository).deleteByUserId(member.getId());
     verify(userProfileImageCleaner).deleteAllOf(member.getId());
-    verify(appleTokenClient, never()).revokeRefreshToken(any());
+    verify(appleTokenClient, never()).revokeRefreshToken(any(), any());
     assertThat(events.stream(UserWithdrawnEvent.class))
         .anySatisfy(
             event -> {
@@ -440,6 +440,7 @@ class UserWithdrawalApiTest {
             .provider(SocialProvider.APPLE)
             .providerUserId(providerUserId)
             .appleRefreshToken("enc-apple-rt")
+            .appleClientId("com.ject.highfive")
             .build());
     given(appleTokenEncryptor.decrypt("enc-apple-rt")).willReturn(Optional.of("plain-apple-rt"));
 
@@ -449,7 +450,7 @@ class UserWithdrawalApiTest {
             userSocialAccountRepository.findByProviderAndProviderUserId(
                 SocialProvider.APPLE, providerUserId))
         .isEmpty();
-    verify(appleTokenClient).revokeRefreshToken("plain-apple-rt");
+    verify(appleTokenClient).revokeRefreshToken("plain-apple-rt", "com.ject.highfive");
     assertThat(events.stream(UserWithdrawnEvent.class))
         .anySatisfy(
             event -> {
@@ -459,6 +460,24 @@ class UserWithdrawalApiTest {
                   .doesNotContain("enc-apple-rt")
                   .contains("encryptedAppleRefreshToken=[PROTECTED]");
             });
+  }
+
+  @Test
+  @DisplayName("번들 ID 없이 저장된 예전 애플 토큰도 탈퇴하면 폐기를 요청한다")
+  void appleTokenWithoutClientIdIsStillRevoked() throws Exception {
+    User appleUser = newUser();
+    userSocialAccountRepository.save(
+        UserSocialAccount.builder()
+            .user(appleUser)
+            .provider(SocialProvider.APPLE)
+            .providerUserId(UUID.randomUUID().toString())
+            .appleRefreshToken("enc-old-rt")
+            .build());
+    given(appleTokenEncryptor.decrypt("enc-old-rt")).willReturn(Optional.of("plain-old-rt"));
+
+    withdraw(appleUser).andExpect(status().isOk());
+
+    verify(appleTokenClient).revokeRefreshToken("plain-old-rt", null);
   }
 
   @Test
@@ -500,6 +519,6 @@ class UserWithdrawalApiTest {
                 member.getId(), SocialProvider.APPLE))
         .isPresent();
     verify(userProfileImageCleaner, never()).deleteAllOf(member.getId());
-    verify(appleTokenClient, never()).revokeRefreshToken(any());
+    verify(appleTokenClient, never()).revokeRefreshToken(any(), any());
   }
 }

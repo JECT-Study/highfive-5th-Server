@@ -112,7 +112,7 @@ class OidcTokenVerifierTest {
 
     SocialUserInfo info = verifier.verify(SocialProvider.KAKAO, token);
 
-    assertThat(info).isEqualTo(new SocialUserInfo("kakao-user-1"));
+    assertThat(info).isEqualTo(new SocialUserInfo("kakao-user-1", List.of(KAKAO_APP_KEY)));
   }
 
   @Test

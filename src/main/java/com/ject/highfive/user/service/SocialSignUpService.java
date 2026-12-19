@@ -25,24 +25,26 @@ public class SocialSignUpService {
 
   @Transactional
   public User signUp(
-      SocialProvider provider, String providerUserId, String encryptedAppleRefreshToken) {
+      SocialProvider provider, String providerUserId, EncryptedAppleToken appleToken) {
     User user = userRepository.save(User.signUp());
     userSocialAccountRepository.saveAndFlush(
         UserSocialAccount.builder()
             .user(user)
             .provider(provider)
             .providerUserId(providerUserId)
-            .appleRefreshToken(encryptedAppleRefreshToken)
+            .appleRefreshToken(appleToken == null ? null : appleToken.refreshToken())
+            .appleClientId(appleToken == null ? null : appleToken.clientId())
             .build());
     return user;
   }
 
-  // 기존 애플 회원이 다시 로그인하며 새 인가 코드를 보낸 경우 최신 암호화 refresh token으로 갱신한다
+  // 기존 애플 회원이 다시 로그인하며 새 인가 코드를 보낸 경우 최신 암호화 refresh token과 번들 ID로 갱신한다
   @Transactional
-  public void updateAppleRefreshToken(
-      SocialProvider provider, String providerUserId, String encryptedAppleRefreshToken) {
+  public void updateAppleToken(
+      SocialProvider provider, String providerUserId, EncryptedAppleToken appleToken) {
     userSocialAccountRepository
         .findByProviderAndProviderUserId(provider, providerUserId)
-        .ifPresent(account -> account.updateAppleRefreshToken(encryptedAppleRefreshToken));
+        .ifPresent(
+            account -> account.updateAppleToken(appleToken.refreshToken(), appleToken.clientId()));
   }
 }

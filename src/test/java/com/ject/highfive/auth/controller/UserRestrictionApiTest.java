@@ -33,6 +33,7 @@ import com.ject.highfive.user.repository.UserRepository;
 import com.ject.highfive.user.repository.UserRestrictionRepository;
 import com.ject.highfive.user.repository.UserSocialAccountRepository;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -88,7 +89,7 @@ class UserRestrictionApiTest {
             .restrictedUntil(FUTURE_UNTIL)
             .build());
     given(oidcTokenVerifier.verify(SocialProvider.APPLE, "apple-restricted-token"))
-        .willReturn(new SocialUserInfo(sub));
+        .willReturn(new SocialUserInfo(sub, List.of()));
 
     mockMvc
         .perform(
@@ -107,7 +108,7 @@ class UserRestrictionApiTest {
 
     verify(refreshTokenRepository).deleteByUserId(user.getId());
     verify(refreshTokenRepository, never()).save(eq(user.getId()), any(), any(), any());
-    verify(appleTokenClient, never()).exchangeRefreshToken(any());
+    verify(appleTokenClient, never()).exchangeRefreshToken(any(), any());
   }
 
   @Test
@@ -118,7 +119,7 @@ class UserRestrictionApiTest {
     userRestrictionRepository.save(
         UserRestriction.builder().userId(user.getId()).reason("   ").restrictedUntil(null).build());
     given(oidcTokenVerifier.verify(SocialProvider.KAKAO, "kakao-perm-token"))
-        .willReturn(new SocialUserInfo(sub));
+        .willReturn(new SocialUserInfo(sub, List.of()));
 
     mockMvc
         .perform(
@@ -240,7 +241,7 @@ class UserRestrictionApiTest {
             .restrictedUntil(LocalDateTime.of(2020, 1, 1, 0, 0))
             .build());
     given(oidcTokenVerifier.verify(SocialProvider.KAKAO, "expired-user-token"))
-        .willReturn(new SocialUserInfo(expiredSub));
+        .willReturn(new SocialUserInfo(expiredSub, List.of()));
 
     mockMvc
         .perform(
