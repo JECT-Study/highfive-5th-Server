@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.upload.dto.UploadFileType;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
@@ -14,8 +15,6 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -23,8 +22,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
 // 테스트에는 버킷이 없어 가짜 주소 모드로 돈다. 입력 검증과 로그인·경로 규칙을 확인한다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 class UploadApiTest {
 
   private static final JsonMapper JSON = JsonMapper.builder().build();

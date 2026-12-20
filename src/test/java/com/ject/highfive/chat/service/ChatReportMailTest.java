@@ -12,6 +12,7 @@ import com.ject.highfive.report.dto.ReportCreateRequest;
 import com.ject.highfive.report.entity.Report;
 import com.ject.highfive.report.entity.ReportReason;
 import com.ject.highfive.report.mail.ReportMailSender;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.support.ChatParticipants;
 import com.ject.highfive.user.repository.UserRepository;
 import java.util.List;
@@ -19,12 +20,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 // 채팅방 신고가 커밋되면 운영 메일에 신고 시점의 최근 메시지 20개가 오래된 순으로 들어가는지 확인한다.
 // 테스트 설정은 알림 스레드를 같은 스레드로 돌리므로(notification.async.enabled=false) 바로 결과를 본다
-@SpringBootTest
+@ApiIntegrationTest
 class ChatReportMailTest {
 
   @Autowired ChatRoomService chatRoomService;
@@ -33,7 +32,7 @@ class ChatReportMailTest {
   @Autowired UserRepository userRepository;
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
-  @MockitoBean ReportMailSender reportMailSender;
+  @Autowired ReportMailSender reportMailSender;
 
   @Test
   @DisplayName("채팅방 신고 메일에는 신고 시점의 최근 메시지 20개가 오래된 순으로 들어간다")

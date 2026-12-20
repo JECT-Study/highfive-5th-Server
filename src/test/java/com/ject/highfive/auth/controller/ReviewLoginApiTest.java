@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ject.highfive.auth.entity.ReviewAccount;
 import com.ject.highfive.auth.repository.RefreshTokenRepository;
 import com.ject.highfive.auth.repository.ReviewAccountRepository;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserRestriction;
 import com.ject.highfive.user.repository.UserRepository;
@@ -20,17 +21,13 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 // 스토어 심사 테스터용 아이디·비밀번호 로그인 흐름을 확인한다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 class ReviewLoginApiTest {
 
   private static final String PASSWORD = "review-Pass-1234";
@@ -40,7 +37,7 @@ class ReviewLoginApiTest {
   @Autowired UserRestrictionRepository userRestrictionRepository;
   @Autowired ReviewAccountRepository reviewAccountRepository;
   @Autowired PasswordEncoder passwordEncoder;
-  @MockitoBean RefreshTokenRepository refreshTokenRepository;
+  @Autowired RefreshTokenRepository refreshTokenRepository;
 
   private User createReviewAccount(String loginId) {
     User user = userRepository.save(User.signUp());

@@ -15,6 +15,7 @@ import com.ject.highfive.notification.entity.Notification;
 import com.ject.highfive.notification.entity.NotificationType;
 import com.ject.highfive.notification.repository.DeviceTokenRepository;
 import com.ject.highfive.notification.repository.NotificationRepository;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.util.Optional;
@@ -22,18 +23,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // 푸시 기기 토큰 등록·삭제와 로그아웃·탈퇴 때 정리를 실제 DB(H2)까지 거쳐 확인한다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 class DeviceTokenApiTest {
 
   private static final String URL = "/api/v1/device-tokens";
@@ -43,7 +40,7 @@ class DeviceTokenApiTest {
   @Autowired UserRepository userRepository;
   @Autowired DeviceTokenRepository deviceTokenRepository;
   @Autowired NotificationRepository notificationRepository;
-  @MockitoBean RefreshTokenRepository refreshTokenRepository;
+  @Autowired RefreshTokenRepository refreshTokenRepository;
 
   private Long newUser() {
     return userRepository.save(User.signUp()).getId();

@@ -7,25 +7,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ject.highfive.auth.oidc.OidcTokenVerifier;
-import com.ject.highfive.auth.repository.RefreshTokenRepository;
+import com.ject.highfive.code.controller.CodeController;
+import com.ject.highfive.support.WebMvcSecurityConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // 허용 출처를 설정했을 때 웹 클라이언트의 사전 요청(OPTIONS)·실제 요청이 어떻게 처리되는지 확인한다.
+// CORS는 보안 필터에서 처리하므로 웹 계층만 띄운다.
 // 끝에 /를 붙여 넣은 값도 같은 출처로 인식하는지 함께 본다 (설정은 "https://web.example.com/")
-@SpringBootTest(
+@WebMvcTest(
+    controllers = CodeController.class,
     properties =
         "cors.allowed-origin-patterns=https://web.example.com/, https://*.preview.example.com")
-@AutoConfigureMockMvc
+@Import(WebMvcSecurityConfig.class)
 class CorsTest {
 
   private static final String URL = "/api/v1/codes?types=GENRE";
@@ -33,8 +34,6 @@ class CorsTest {
   private static final String PREVIEW_ORIGIN = "https://pr-12.preview.example.com";
 
   @Autowired MockMvc mockMvc;
-  @MockitoBean RefreshTokenRepository refreshTokenRepository;
-  @MockitoBean OidcTokenVerifier oidcTokenVerifier;
 
   private ResultActions preflight(String origin) throws Exception {
     MockHttpServletRequestBuilder request =

@@ -13,21 +13,19 @@ import com.ject.highfive.notification.entity.Notification;
 import com.ject.highfive.notification.entity.NotificationTargetType;
 import com.ject.highfive.notification.entity.NotificationType;
 import com.ject.highfive.notification.repository.NotificationRepository;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // 알림 페이지 API를 실제 DB(H2)까지 거쳐 확인한다. 회원마다 새로 가입시켜 다른 테스트의 알림과 섞이지 않는다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 class NotificationApiTest {
 
   private static final String URL = "/api/v1/notifications";

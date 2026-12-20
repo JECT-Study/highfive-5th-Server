@@ -23,6 +23,7 @@ import com.ject.highfive.notification.repository.NotificationRepository;
 import com.ject.highfive.notification.service.PushMessage;
 import com.ject.highfive.notification.service.PushSender;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.support.ChatParticipants;
 import com.ject.highfive.support.RecruitPostFixture;
 import com.ject.highfive.user.entity.User;
@@ -38,14 +39,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 
 // 새 메시지 푸시 (#19, #22, #30, #57). 커밋 뒤 이벤트를 받아야 하므로 테스트에 트랜잭션을 걸지 않는다.
 // 테스트 설정은 알림을 같은 스레드에서 처리하므로(notification.async.enabled=false) 바로 결과를 볼 수 있다
-@SpringBootTest
+@ApiIntegrationTest
 class ChatMessagePushTest {
 
   @Autowired ChatRoomService chatRoomService;
@@ -56,7 +55,7 @@ class ChatMessagePushTest {
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired DeviceTokenRepository deviceTokenRepository;
   @Autowired NotificationRepository notificationRepository;
-  @MockitoBean PushSender pushSender;
+  @Autowired PushSender pushSender;
   @Autowired ChatBlockService chatBlockService;
   @Autowired ConcertRepository concertRepository;
   @Autowired ConcertTeamRepository concertTeamRepository;
