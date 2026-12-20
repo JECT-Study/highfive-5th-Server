@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -116,16 +117,16 @@ public class UserWithdrawalService {
     bandMemberRepository.deleteAllByUserId(userId);
     userGenreRepository.deleteAllByUserId(userId);
     userPositionRepository.deleteAllByUserId(userId);
+    final Optional<UserSocialAccount> appleAccount =
+        userSocialAccountRepository.findByUserIdAndProvider(userId, SocialProvider.APPLE);
     final String encryptedAppleRefreshToken =
-        userSocialAccountRepository
-            .findByUserIdAndProvider(userId, SocialProvider.APPLE)
-            .map(UserSocialAccount::getAppleRefreshToken)
-            .orElse(null);
+        appleAccount.map(UserSocialAccount::getAppleRefreshToken).orElse(null);
+    final String appleClientId = appleAccount.map(UserSocialAccount::getAppleClientId).orElse(null);
     userSocialAccountRepository.deleteAllByUserId(userId);
 
     eventPublisher.publishEvent(
         new UserWithdrawnEvent(
-            userId, leftBandIds, deletedBandIds, now, encryptedAppleRefreshToken));
+            userId, leftBandIds, deletedBandIds, now, encryptedAppleRefreshToken, appleClientId));
     // Redis는 트랜잭션에 묶이지 않는다. 뒤에서 롤백되어도 다시 로그인하면 되므로 마지막에 지운다
     refreshTokenRepository.deleteByUserId(userId);
   }

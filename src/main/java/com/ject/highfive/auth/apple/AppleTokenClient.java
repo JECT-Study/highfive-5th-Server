@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,15 +65,24 @@ public class AppleTokenClient {
     return privateKey != null;
   }
 
-  // 로그인 시 받은 인가 코드로 애플 refresh token을 받아 온다. 실패하면 빈 값(로그인은 계속 진행)
-  public Optional<String> exchangeRefreshToken(String authorizationCode) {
+  // 로그인 시 받은 인가 코드로 애플 refresh token을 받아 온다. 실패하면 빈 값(로그인은 계속 진행).
+  // 인가 코드는 발급받은 앱의 번들 ID로만 교환되므로, 같은 로그인의 ID 토큰 aud를 client_id로 쓴다
+  public Optional<AppleRefreshToken> exchangeRefreshToken(
+      String authorizationCode, List<String> idTokenAudiences) {
     if (!isEnabled() || authorizationCode == null || authorizationCode.isBlank()) {
       return Optional.empty();
     }
+    Optional<String> allowedClientId =
+        idTokenAudiences.stream().filter(properties.clientIds()::contains).findFirst();
+    if (allowedClientId.isEmpty()) {
+      log.warn("APPLE_CLIENT_IDS에 없는 번들 ID라 애플 토큰 교환을 건너뜁니다: {}", idTokenAudiences);
+      return Optional.empty();
+    }
+    String clientId = allowedClientId.get();
     try {
       MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-      form.add("client_id", properties.clientId().strip());
-      form.add("client_secret", createClientSecret());
+      form.add("client_id", clientId);
+      form.add("client_secret", createClientSecret(clientId));
       form.add("code", authorizationCode.strip());
       form.add("grant_type", "authorization_code");
 
@@ -90,22 +100,27 @@ public class AppleTokenClient {
         log.warn("애플 토큰 교환 응답에 refresh_token이 없습니다.");
         return Optional.empty();
       }
-      return Optional.of(response.refreshToken());
+      return Optional.of(new AppleRefreshToken(response.refreshToken(), clientId));
     } catch (RuntimeException e) {
-      log.warn("애플 refresh token 교환에 실패했습니다: {}", e.getMessage());
+      log.warn("애플 refresh token 교환에 실패했습니다 (client_id={}): {}", clientId, e.getMessage());
       return Optional.empty();
     }
   }
 
-  // 탈퇴 커밋 뒤 저장해 둔 애플 refresh token을 폐기한다. 실패해도 로그만 남긴다
-  public void revokeRefreshToken(String refreshToken) {
+  // 탈퇴 커밋 뒤 저장해 둔 애플 refresh token을 폐기한다. 실패해도 로그만 남긴다.
+  // issuedClientId: 토큰을 발급받은 번들 ID. 저장하기 전의 토큰(null)은 첫 번째 번들 ID로 폐기한다
+  public void revokeRefreshToken(String refreshToken, String issuedClientId) {
     if (!isEnabled() || refreshToken == null || refreshToken.isBlank()) {
       return;
     }
+    String clientId =
+        issuedClientId == null || issuedClientId.isBlank()
+            ? properties.clientIds().get(0)
+            : issuedClientId;
     try {
       MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-      form.add("client_id", properties.clientId().strip());
-      form.add("client_secret", createClientSecret());
+      form.add("client_id", clientId);
+      form.add("client_secret", createClientSecret(clientId));
       form.add("token", refreshToken);
       form.add("token_type_hint", "refresh_token");
 
@@ -117,12 +132,12 @@ public class AppleTokenClient {
           .retrieve()
           .toBodilessEntity();
     } catch (RuntimeException e) {
-      log.warn("애플 토큰 폐기(revoke)에 실패했습니다: {}", e.getMessage());
+      log.warn("애플 토큰 폐기(revoke)에 실패했습니다 (client_id={}): {}", clientId, e.getMessage());
     }
   }
 
   // Apple .p8 키(EC P-256)로 ES256 client_secret JWT를 서명한다
-  String createClientSecret() {
+  String createClientSecret(String clientId) {
     Instant now = clock.instant();
     JWSHeader header =
         new JWSHeader.Builder(JWSAlgorithm.ES256).keyID(properties.keyId().strip()).build();
@@ -132,7 +147,7 @@ public class AppleTokenClient {
             .issueTime(Date.from(now))
             .expirationTime(Date.from(now.plus(CLIENT_SECRET_EXPIRY)))
             .audience(APPLE_AUDIENCE)
-            .subject(properties.clientId().strip())
+            .subject(clientId)
             .build();
     try {
       SignedJWT jwt = new SignedJWT(header, claims);
@@ -147,7 +162,7 @@ public class AppleTokenClient {
     if (!properties.hasApiCredentials()) {
       if (properties.hasAnyApiCredential()) {
         log.warn(
-            "애플 OAuth 설정(APPLE_CLIENT_ID·APPLE_TEAM_ID·APPLE_KEY_ID·APPLE_PRIVATE_KEY_BASE64)이"
+            "애플 OAuth 설정(APPLE_CLIENT_IDS·APPLE_TEAM_ID·APPLE_KEY_ID·APPLE_PRIVATE_KEY_BASE64)이"
                 + " 일부 비어 있어 애플 토큰 교환·폐기를 비활성화합니다.");
       }
       return null;
