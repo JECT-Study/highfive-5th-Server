@@ -3,6 +3,7 @@ package com.ject.highfive.chat.websocket;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
+import com.ject.highfive.auth.repository.RefreshTokenRepository;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.band.service.BandTeamService;
@@ -37,6 +38,7 @@ import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
@@ -61,6 +63,8 @@ class ChatWebSocketTest {
   @Autowired BandRepository bandRepository;
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired BandTeamService bandTeamService;
+  // 쓰지 않지만 ChatSubscriptionRevokerTest와 같은 구성으로 맞춰 Spring 컨텍스트를 함께 쓴다
+  @MockitoBean RefreshTokenRepository refreshTokenRepository;
 
   private WebSocketStompClient stompClient;
   private Long hostUser;

@@ -14,6 +14,7 @@ import com.ject.highfive.notification.entity.NotificationTargetType;
 import com.ject.highfive.notification.entity.NotificationType;
 import com.ject.highfive.notification.repository.NotificationRepository;
 import com.ject.highfive.notification.service.PushSender;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.user.entity.User;
@@ -25,17 +26,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 // 채팅 관련 알림(문의·합류·대표자 위임)이 받는 사람·문구·이동 대상대로 알림 페이지에 쌓이는지 확인한다.
 // 서비스가 이벤트를 내는지는 ChatApiTest가 본다. 여기서는 이벤트를 트랜잭션 안에서 직접 내고,
 // 테스트 설정상 알림을 같은 스레드에서 처리하므로(notification.async.enabled=false) 바로 결과를 본다.
 // 주최 밴드(대표 hostLeader, 팀원 hostMember) + 참여 밴드(대표 guestLeader, 팀원 guestMember)
-@SpringBootTest
+@ApiIntegrationTest
 class ChatNotificationTest {
 
   private static final AtomicInteger SEQUENCE = new AtomicInteger();
@@ -49,7 +48,7 @@ class ChatNotificationTest {
   @Autowired BandMemberRepository bandMemberRepository;
   @Autowired ConcertRepository concertRepository;
   @Autowired NotificationRepository notificationRepository;
-  @MockitoBean PushSender pushSender;
+  @Autowired PushSender pushSender;
 
   User hostLeader;
   User hostMember;

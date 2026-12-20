@@ -16,6 +16,7 @@ import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.code.entity.CareerLevel;
 import com.ject.highfive.code.entity.RegionCode;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.user.entity.Term;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserTermAgreement;
@@ -30,8 +31,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -39,8 +38,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 // 약관 목록·동의 저장과 nextStep(TERMS)을 실제 DB(H2)까지 거쳐 확인한다.
 // 다른 테스트는 약관이 없는 DB를 쓰므로, 여기서 넣은 약관과 동의 기록은 테스트마다 지운다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 class TermApiTest {
 
   @Autowired MockMvc mockMvc;

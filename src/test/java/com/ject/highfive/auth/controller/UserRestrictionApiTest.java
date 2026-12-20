@@ -24,6 +24,7 @@ import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.notification.entity.DevicePlatform;
 import com.ject.highfive.notification.entity.DeviceToken;
 import com.ject.highfive.notification.repository.DeviceTokenRepository;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.user.entity.SocialProvider;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserRestriction;
@@ -38,16 +39,12 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 // 이용 제한 계정의 로그인·재발급·인증 필터·로그아웃·공개 API·자동 만료·수동 해제 흐름을 확인한다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 class UserRestrictionApiTest {
 
   private static final LocalDateTime FUTURE_UNTIL = LocalDateTime.of(2099, 12, 10, 23, 59, 59);
@@ -58,9 +55,9 @@ class UserRestrictionApiTest {
   @Autowired UserSocialAccountRepository userSocialAccountRepository;
   @Autowired UserRestrictionRepository userRestrictionRepository;
   @Autowired DeviceTokenRepository deviceTokenRepository;
-  @MockitoBean RefreshTokenRepository refreshTokenRepository;
-  @MockitoBean OidcTokenVerifier oidcTokenVerifier;
-  @MockitoBean AppleTokenClient appleTokenClient;
+  @Autowired RefreshTokenRepository refreshTokenRepository;
+  @Autowired OidcTokenVerifier oidcTokenVerifier;
+  @Autowired AppleTokenClient appleTokenClient;
 
   private User createSocialUser(SocialProvider provider, String providerUserId) {
     User user = userRepository.save(User.signUp());

@@ -35,6 +35,7 @@ import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.entity.RecruitPostFavorite;
 import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.BookingFixture;
 import com.ject.highfive.support.RecruitPostFixture;
@@ -62,10 +63,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -73,8 +71,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 // 탈퇴 가능 여부 조회와 회원 탈퇴를 실제 DB(H2)까지 거쳐 확인한다. 리프레시 토큰(Redis)만 목으로 둔다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 @RecordApplicationEvents
 class UserWithdrawalApiTest {
 
@@ -98,10 +95,10 @@ class UserWithdrawalApiTest {
   @Autowired RecruitPostRepository recruitPostRepository;
   @Autowired RecruitPostFavoriteRepository recruitPostFavoriteRepository;
   @Autowired ApplicationEvents events;
-  @MockitoBean RefreshTokenRepository refreshTokenRepository;
-  @MockitoBean UserProfileImageCleaner userProfileImageCleaner;
-  @MockitoBean AppleTokenClient appleTokenClient;
-  @MockitoBean AppleTokenEncryptor appleTokenEncryptor;
+  @Autowired RefreshTokenRepository refreshTokenRepository;
+  @Autowired UserProfileImageCleaner userProfileImageCleaner;
+  @Autowired AppleTokenClient appleTokenClient;
+  @Autowired AppleTokenEncryptor appleTokenEncryptor;
 
   // 닉네임은 UNIQUE이고 테스트끼리 H2 DB를 공유하므로 이 클래스만 쓰는 접두어를 쓴다
   private User newUser() {

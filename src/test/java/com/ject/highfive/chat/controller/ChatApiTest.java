@@ -29,6 +29,7 @@ import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import com.ject.highfive.report.entity.Report;
 import com.ject.highfive.report.entity.ReportTargetType;
 import com.ject.highfive.report.repository.ReportRepository;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.support.ChatParticipants;
 import com.ject.highfive.support.RecruitPostFixture;
@@ -43,8 +44,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -56,8 +55,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 // 문의하기·메시지·상세·수락·메시지함·읽음을 실제 DB(H2)까지 거쳐 확인한다.
 // 테스트끼리 DB를 공유하므로 테스트마다 실제 회원·밴드(ChatParticipants)와 공연·공고를 새로 만든다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 @RecordApplicationEvents
 class ChatApiTest {
 

@@ -16,6 +16,7 @@ import com.ject.highfive.recruit.entity.TeamType;
 import com.ject.highfive.recruit.entity.WantedCareerLevel;
 import com.ject.highfive.recruit.repository.RecruitPostFavoriteRepository;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.RecruitPostFixture;
 import com.ject.highfive.user.entity.User;
@@ -27,16 +28,13 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 // 내 찜 목록을 실제 DB(H2)까지 거쳐 확인한다. 사용자마다 새로 가입시켜 다른 테스트의 찜과 섞이지 않는다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 class MyRecruitPostFavoriteApiTest {
 
   private static final String URL = "/api/v1/users/me/recruit-post-favorites";

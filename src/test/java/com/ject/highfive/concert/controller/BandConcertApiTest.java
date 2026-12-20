@@ -15,6 +15,7 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.config.ClockConfig;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.support.BandFixture;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
@@ -26,16 +27,13 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 // 밴드 프로필의 "우리 밴드 공연" 목록 API를 실제 DB(H2)까지 거쳐 확인한다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 class BandConcertApiTest {
 
   private static final LocalDateTime JOINED_AT = LocalDateTime.of(2026, 1, 1, 0, 0);

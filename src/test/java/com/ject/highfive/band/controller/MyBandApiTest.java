@@ -12,6 +12,7 @@ import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.util.LinkedHashMap;
@@ -22,8 +23,6 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -33,8 +32,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 // 내 밴드 목록을 실제 DB(H2)까지 거쳐 확인한다. 밴드는 생성·합류 API로 만든다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 class MyBandApiTest {
 
   private static final AtomicInteger SEQUENCE = new AtomicInteger();

@@ -12,6 +12,7 @@ import com.ject.highfive.notification.entity.NotificationTargetType;
 import com.ject.highfive.notification.entity.NotificationType;
 import com.ject.highfive.notification.repository.DeviceTokenRepository;
 import com.ject.highfive.notification.repository.NotificationRepository;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserRestriction;
 import com.ject.highfive.user.repository.UserRepository;
@@ -25,13 +26,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 // 알림 저장·푸시 대상 고르기와 대표자 위임 알림을 확인한다.
 // 테스트 설정은 알림을 같은 스레드에서 처리하므로(notification.async.enabled=false) 바로 결과를 볼 수 있다
-@SpringBootTest
+@ApiIntegrationTest
 class NotificationDispatchTest {
 
   private static final AtomicInteger SEQUENCE = new AtomicInteger();
@@ -42,7 +41,7 @@ class NotificationDispatchTest {
   @Autowired UserRestrictionRepository userRestrictionRepository;
   @Autowired DeviceTokenRepository deviceTokenRepository;
   @Autowired NotificationRepository notificationRepository;
-  @MockitoBean PushSender pushSender;
+  @Autowired PushSender pushSender;
 
   // 닉네임은 UNIQUE이고 테스트끼리 H2 DB를 공유하므로 이 클래스만 쓰는 접두어를 쓴다
   private User newUser() {

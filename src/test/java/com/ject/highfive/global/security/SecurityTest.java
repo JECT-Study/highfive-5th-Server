@@ -24,6 +24,7 @@ import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.security.jwt.JwtProperties;
 import com.ject.highfive.global.security.jwt.JwtTokenProvider;
 import com.ject.highfive.global.security.jwt.TokenType;
+import com.ject.highfive.support.ApiIntegrationTest;
 import com.ject.highfive.user.entity.SocialProvider;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
@@ -36,18 +37,14 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtException;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 // 실제 Security 필터 체인을 거쳐 401 응답 형식과 공개·보호 경로를 확인한다
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 class SecurityTest {
 
   // 로그인이 필요한 API 중 DB의 회원 없이도 응답하는 것 (코드 목록)
@@ -57,9 +54,9 @@ class SecurityTest {
   @Autowired JwtTokenProvider jwtTokenProvider;
   @Autowired JwtProperties jwtProperties;
   @Autowired UserRepository userRepository;
-  @MockitoBean RefreshTokenRepository refreshTokenRepository;
+  @Autowired RefreshTokenRepository refreshTokenRepository;
   // 소셜 JWKS를 부를 수 없으므로 ID 토큰 검증만 가짜로 두고, 가입·토큰 발급은 실제로 거친다
-  @MockitoBean OidcTokenVerifier oidcTokenVerifier;
+  @Autowired OidcTokenVerifier oidcTokenVerifier;
 
   // 탈퇴하지 않은 회원의 토큰이어야 인증을 통과하므로 실제로 가입시킨다(가입 중 PENDING도 통과)
   private Long newUserId() {
