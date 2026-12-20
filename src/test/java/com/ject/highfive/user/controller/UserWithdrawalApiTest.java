@@ -70,7 +70,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-// 탈퇴 가능 여부 조회와 회원 탈퇴를 실제 DB(H2)까지 거쳐 확인한다. 리프레시 토큰(Redis)만 목으로 둔다
+// 탈퇴 가능 여부 조회와 회원 탈퇴를 실제 DB(H2)까지 거쳐 확인한다. 외부 연동(Redis·애플·S3)은 @ApiIntegrationTest의 가짜를 쓴다
 @ApiIntegrationTest
 @RecordApplicationEvents
 class UserWithdrawalApiTest {
