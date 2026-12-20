@@ -27,6 +27,9 @@ spring:
     redis:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
+      # Redis는 RedisTemplate으로만 쓴다. Redis용 Repository를 찾는 검사와 그 안내 로그를 끈다
+      repositories:
+        enabled: false
   # 스키마는 Flyway 마이그레이션(classpath:db/migration)이 만들고, Hibernate는 엔티티와 맞는지만 확인한다
   # 엔티티를 바꾸면 V{번호}__{설명}.sql을 추가한다. 로컬만 application-local.yml에서 update
   flyway:
