@@ -20,6 +20,7 @@ import com.ject.highfive.band.entity.BandMemberStatus;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.band.service.BandLeaderDelegatedEvent;
 import com.ject.highfive.booking.entity.Booking;
 import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.repository.BookingRepository;
@@ -43,6 +44,7 @@ import com.ject.highfive.support.TicketPageFixture;
 import com.ject.highfive.ticket.entity.TicketPage;
 import com.ject.highfive.ticket.repository.TicketPageRepository;
 import com.ject.highfive.upload.service.UserProfileImageCleaner;
+import com.ject.highfive.user.config.WithdrawalProperties;
 import com.ject.highfive.user.entity.SocialProvider;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserGenre;
@@ -53,6 +55,7 @@ import com.ject.highfive.user.repository.UserGenreRepository;
 import com.ject.highfive.user.repository.UserPositionRepository;
 import com.ject.highfive.user.repository.UserRepository;
 import com.ject.highfive.user.repository.UserSocialAccountRepository;
+import com.ject.highfive.user.service.UserWithdrawalService;
 import com.ject.highfive.user.service.UserWithdrawnEvent;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -99,6 +102,23 @@ class UserWithdrawalApiTest {
   @Autowired UserProfileImageCleaner userProfileImageCleaner;
   @Autowired AppleTokenClient appleTokenClient;
   @Autowired AppleTokenEncryptor appleTokenEncryptor;
+  @Autowired UserWithdrawalService userWithdrawalService;
+
+  private interface ThrowingRunnable {
+    void run() throws Exception;
+  }
+
+  // 설정값을 바꾸려고 컨텍스트를 새로 띄우지 않도록, 서비스가 쓰는 설정만 잠시 바꿨다가 되돌린다
+  private void withRestrictionDisabled(ThrowingRunnable body) throws Exception {
+    Object original = ReflectionTestUtils.getField(userWithdrawalService, "withdrawalProperties");
+    ReflectionTestUtils.setField(
+        userWithdrawalService, "withdrawalProperties", new WithdrawalProperties(true));
+    try {
+      body.run();
+    } finally {
+      ReflectionTestUtils.setField(userWithdrawalService, "withdrawalProperties", original);
+    }
+  }
 
   // 닉네임은 UNIQUE이고 테스트끼리 H2 DB를 공유하므로 이 클래스만 쓰는 접두어를 쓴다
   private User newUser() {
@@ -384,6 +404,68 @@ class UserWithdrawalApiTest {
     check(leader)
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("AUTH_004"));
+  }
+
+  @Test
+  @DisplayName("탈퇴 제한을 끄면 팀원이 있는 밴드의 대표자도 탈퇴하고, 가장 먼저 합류한 팀원이 대표자가 된다")
+  void restrictionDisabledHandsOverLeader() throws Exception {
+    User leader = newUser();
+    User earliest = newUser();
+    User later = newUser();
+    Band band = bandRepository.save(BandFixture.band());
+    bandMemberRepository.save(BandMember.leader(band, leader, JOINED_AT));
+    bandMemberRepository.save(BandMember.member(band, later, JOINED_AT.plusDays(2)));
+    bandMemberRepository.save(BandMember.member(band, earliest, JOINED_AT.plusDays(1)));
+    concertHostedBy(band, FUTURE_DATE);
+
+    withRestrictionDisabled(
+        () -> {
+          check(leader)
+              .andExpect(status().isOk())
+              .andExpect(jsonPath("$.data.withdrawable").value(true))
+              .andExpect(jsonPath("$.data.blockers").isEmpty())
+              .andExpect(jsonPath("$.data.bandsToDelete").isEmpty());
+          withdraw(leader).andExpect(status().isOk());
+        });
+
+    assertThat(userRepository.findById(leader.getId()).orElseThrow().getStatus())
+        .isEqualTo(UserStatus.WITHDRAWN);
+    assertThat(bandRepository.findById(band.getId()).orElseThrow().getStatus())
+        .isEqualTo(BandStatus.ACTIVE);
+    assertThat(bandMemberRepository.findByBandIdAndUserId(band.getId(), leader.getId())).isEmpty();
+    assertThat(bandMemberRepository.findByBandIdAndUserId(band.getId(), earliest.getId()))
+        .hasValueSatisfying(member -> assertThat(member.isActiveLeader()).isTrue());
+    assertThat(bandMemberRepository.findByBandIdAndUserId(band.getId(), later.getId()))
+        .hasValueSatisfying(member -> assertThat(member.isActiveLeader()).isFalse());
+    assertThat(events.stream(BandLeaderDelegatedEvent.class))
+        .anySatisfy(
+            event -> {
+              assertThat(event.bandId()).isEqualTo(band.getId());
+              assertThat(event.previousLeaderUserId()).isEqualTo(leader.getId());
+              assertThat(event.newLeaderUserId()).isEqualTo(earliest.getId());
+            });
+  }
+
+  @Test
+  @DisplayName("탈퇴 제한을 끄면 혼자인 밴드는 끝나지 않은 공연·취소 처리가 남아 있어도 탈퇴하고 밴드가 삭제된다")
+  void restrictionDisabledDeletesSoloBand() throws Exception {
+    User leader = newUser();
+    Band band = bandWith(leader);
+    concertHostedBy(band, FUTURE_DATE);
+    canceledBooking(concertHostedBy(band, ENDED_DATE), BookingCancelState.REFUND_NEEDED);
+
+    withRestrictionDisabled(
+        () -> {
+          check(leader)
+              .andExpect(jsonPath("$.data.withdrawable").value(true))
+              .andExpect(jsonPath("$.data.blockers").isEmpty())
+              .andExpect(jsonPath("$.data.bandsToDelete[0].bandId").value(band.getId()));
+          withdraw(leader).andExpect(status().isOk());
+        });
+
+    assertThat(bandRepository.findById(band.getId()).orElseThrow().getStatus())
+        .isEqualTo(BandStatus.DELETED);
+    assertThat(events.stream(BandLeaderDelegatedEvent.class)).isEmpty();
   }
 
   @Test

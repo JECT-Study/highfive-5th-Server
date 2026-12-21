@@ -7,6 +7,7 @@ import com.ject.highfive.band.entity.BandMemberStatus;
 import com.ject.highfive.band.entity.BandStatus;
 import com.ject.highfive.band.repository.BandMemberRepository;
 import com.ject.highfive.band.repository.BandRepository;
+import com.ject.highfive.band.service.BandLeaderDelegatedEvent;
 import com.ject.highfive.booking.entity.BookingCancelState;
 import com.ject.highfive.booking.repository.BookingRepository;
 import com.ject.highfive.concert.entity.Concert;
@@ -14,6 +15,7 @@ import com.ject.highfive.concert.entity.ConcertTeamStatus;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.user.config.WithdrawalProperties;
 import com.ject.highfive.user.dto.WithdrawalBlockType;
 import com.ject.highfive.user.dto.WithdrawalCheckResponse;
 import com.ject.highfive.user.dto.WithdrawalCheckResponse.BandToDelete;
@@ -48,7 +50,8 @@ import org.springframework.transaction.annotation.Transactional;
 // 막는 조건: 다른 팀원이 있는 밴드의 대표자(먼저 위임), 혼자인 밴드(탈퇴하면 삭제)가 주최·참여 중인
 // 끝나지 않은 공연, 혼자인 밴드가 주최한 공연의 취소 처리(환불 필요·입금 확인 필요)가 남은 신청.
 // 탈퇴하면 모든 밴드에서 나가고 혼자인 밴드는 삭제한다. 글·댓글·채팅·신청·입장 기록은 남기고
-// 계좌 주인은 읽을 때 주최 대표자로 넘어간다(AccountOwnerReader)
+// 계좌 주인은 읽을 때 주최 대표자로 넘어간다(AccountOwnerReader).
+// 유저 테스트 기간에는 설정(WithdrawalProperties)으로 막는 조건을 끌 수 있다 (JECT-339)
 @Service
 @RequiredArgsConstructor
 public class UserWithdrawalService {
@@ -69,6 +72,7 @@ public class UserWithdrawalService {
   private final RefreshTokenRepository refreshTokenRepository;
   private final ApplicationEventPublisher eventPublisher;
   private final Clock clock;
+  private final WithdrawalProperties withdrawalProperties;
 
   @Transactional(readOnly = true)
   public WithdrawalCheckResponse check(Long userId) {
@@ -109,6 +113,7 @@ public class UserWithdrawalService {
     }
 
     LocalDateTime now = LocalDateTime.now(clock);
+    evaluation.bandsToHandOver().forEach(member -> handOverToEarliestMember(member, userId, now));
     final List<Long> leftBandIds =
         memberships.stream().map(member -> member.getBand().getId()).toList();
     final List<Long> deletedBandIds = evaluation.bandsToDelete().stream().map(Band::getId).toList();
@@ -137,11 +142,29 @@ public class UserWithdrawalService {
     }
   }
 
+  // 탈퇴 제한을 끈 동안(JECT-339) 다른 팀원이 있는 밴드는 가장 먼저 합류한 팀원에게 대표자를 넘긴다.
+  // 밴드 행은 withdraw()에서 이미 잠갔으므로 위임·합류·내보내기와 겹치지 않는다.
+  // 알림·채팅 안내는 대표자 위임 API와 같은 이벤트로 보낸다
+  private void handOverToEarliestMember(BandMember leader, Long userId, LocalDateTime now) {
+    Long bandId = leader.getBand().getId();
+    BandMember nextLeader =
+        bandMemberRepository.findMembersWithUser(bandId, BandMemberStatus.ACTIVE).stream()
+            .filter(member -> !member.getUser().getId().equals(userId))
+            .findFirst()
+            .orElseThrow(() -> new IllegalStateException("위임할 팀원이 없습니다. bandId=" + bandId));
+    leader.handOverLeaderTo(nextLeader);
+    eventPublisher.publishEvent(
+        new BandLeaderDelegatedEvent(bandId, userId, nextLeader.getUser().getId(), now));
+  }
+
   // 대표자인 밴드마다 남은 팀원을 보고, 혼자인 밴드는 공연·취소 처리 대기를 확인한다.
-  // 팀원으로 속한 밴드는 나가기만 하므로 막지 않는다
+  // 팀원으로 속한 밴드는 나가기만 하므로 막지 않는다.
+  // 탈퇴 제한을 끈 동안에는 막는 항목을 만들지 않고, 팀원이 있는 밴드는 위임 대상으로 모은다
   private Evaluation evaluate(List<BandMember> memberships) {
+    boolean restrictionDisabled = withdrawalProperties.restrictionDisabled();
     List<Blocker> blockers = new ArrayList<>();
     List<Band> soloBands = new ArrayList<>();
+    List<BandMember> bandsToHandOver = new ArrayList<>();
     for (BandMember member : memberships) {
       if (!member.isActiveLeader()) {
         continue;
@@ -149,7 +172,9 @@ public class UserWithdrawalService {
       Band band = member.getBand();
       int activeMemberCount =
           (int) bandMemberRepository.countByBandIdAndStatus(band.getId(), BandMemberStatus.ACTIVE);
-      if (activeMemberCount > 1) {
+      if (activeMemberCount > 1 && restrictionDisabled) {
+        bandsToHandOver.add(member);
+      } else if (activeMemberCount > 1) {
         blockers.add(
             new Blocker(
                 WithdrawalBlockType.LEADER_HAS_MEMBERS,
@@ -162,10 +187,10 @@ public class UserWithdrawalService {
         soloBands.add(band);
       }
     }
-    if (!soloBands.isEmpty()) {
+    if (!soloBands.isEmpty() && !restrictionDisabled) {
       blockers.addAll(soloBandBlockers(soloBands));
     }
-    return new Evaluation(blockers, soloBands);
+    return new Evaluation(blockers, soloBands, bandsToHandOver);
   }
 
   private List<Blocker> soloBandBlockers(List<Band> soloBands) {
@@ -212,5 +237,6 @@ public class UserWithdrawalService {
     return new Blocker(type, band.getId(), band.getName(), 1, concert.getId(), concert.getTitle());
   }
 
-  private record Evaluation(List<Blocker> blockers, List<Band> bandsToDelete) {}
+  private record Evaluation(
+      List<Blocker> blockers, List<Band> bandsToDelete, List<BandMember> bandsToHandOver) {}
 }
