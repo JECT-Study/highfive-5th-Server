@@ -107,13 +107,18 @@ rm "$FILE"
 
 1. 백업 파일을 서버의 `/home/ubuntu/restore.sql.gz`로 옮긴다 (서버 역할에는 S3 조회 권한이 없다)
 2. 서버를 새로 만든 경우 `.env`의 암호화 키를 SSM Parameter Store에 보관한 값으로 채운다
-3. 앱을 멈추고 DB를 새로 만든 뒤 복원한다
+3. 앱을 멈추고 DB를 새로 만든 뒤 복원한다. 괄호까지 **한 번에** 붙여넣는다.
+   중간에 실패하면 거기서 멈추고, 파일 검사에서 멈췄다면 DB는 그대로다
 
    ```bash
+   (
+   set -euo pipefail
    cd /home/ubuntu/app
    compose() { docker compose --env-file /home/ubuntu/config/.env --env-file ./image.env "$@"; }
 
-   gzip -t /home/ubuntu/restore.sql.gz   # 오류가 나면 여기서 멈춘다
+   # 파일이 깨졌거나 덤프가 중간에 끊겼으면 여기서 멈춘다
+   gzip -t /home/ubuntu/restore.sql.gz
+   zcat /home/ubuntu/restore.sql.gz | tail -n 5 | grep "Dump completed"
    compose stop app
 
    # 백업 이후에 생긴 테이블이 남으면 앱이 시작할 때 마이그레이션이 실패하므로 DB를 비우고 넣는다
@@ -124,7 +129,12 @@ rm "$FILE"
    compose start app
    bash scripts/health.sh
    rm /home/ubuntu/restore.sql.gz
+   echo "복원 완료"
+   )
    ```
+
+   "복원 완료"가 나오지 않으면 실패한 것이다. 백업 파일은 남아 있으므로 원인을 고치고 다시 실행한다.
+   DB를 비운 뒤에 실패했다면 앱은 멈춰 있다
 
 4. 다음 날 03:30(KST)에 관객 개인정보 파기가 다시 도는지 확인한다
 

@@ -20,7 +20,7 @@ STEP="준비"
 
 # .env는 Docker Compose 형식이라 셸로 실행(source)하지 않고 필요한 값만 읽는다
 read_env() {
-  sed -n "s/^$1=//p" "$CONFIG_ENV" | tail -n 1 | sed -E "s/\r$//; s/^\"(.*)\"$/\1/; s/^'(.*)'$/\1/"
+  sed -n "s/^$1=//p" "$CONFIG_ENV" | tail -n 1 | sed -E "s/^[[:space:]]+//; s/[[:space:]]+$//; s/^\"(.*)\"$/\1/; s/^'(.*)'$/\1/"
 }
 
 # 알림이 실패해도 백업 결과는 바뀌지 않는다. 웹훅 주소는 프로세스 목록에 보이지 않게 표준 입력으로 넘긴다

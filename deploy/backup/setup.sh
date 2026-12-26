@@ -15,8 +15,15 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
+if [[ ! -r "$CONFIG_ENV" ]]; then
+  echo "$CONFIG_ENV 파일이 없습니다." >&2
+  exit 1
+fi
+
+# 공백이나 빈 따옴표만 있는 값도 비어 있는 것으로 본다
 for name in BACKUP_BUCKET BACKUP_DISCORD_WEBHOOK_URL; do
-  if ! grep -qE "^$name=.+" "$CONFIG_ENV"; then
+  value="$(sed -n "s/^$name=//p" "$CONFIG_ENV" | tail -n 1 | tr -d "\"'[:space:]")"
+  if [[ -z "$value" ]]; then
     echo "$CONFIG_ENV 에 $name 값을 먼저 넣어 주세요." >&2
     exit 1
   fi
