@@ -57,6 +57,17 @@ public class BandMemberChatBandReader implements ChatBandReader {
 
   // 빈 IN ()은 쿼리 오류라 미리 돌려준다
   @Override
+  public Set<Long> findActiveBandIds(Collection<Long> bandIds) {
+    if (bandIds.isEmpty()) {
+      return Set.of();
+    }
+    return bandRepository.findAllByIdInAndStatus(bandIds, BandStatus.ACTIVE).stream()
+        .map(Band::getId)
+        .collect(Collectors.toSet());
+  }
+
+  // 빈 IN ()은 쿼리 오류라 미리 돌려준다
+  @Override
   public Set<Long> findLeaderUserIds(Collection<Long> bandIds) {
     if (bandIds.isEmpty()) {
       return Set.of();

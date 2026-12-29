@@ -16,7 +16,7 @@ public record ChatRoomDetailResponse(
     String concertTitle,
     @Schema(description = "문의를 받은 밴드(공고 밴드 또는 프로필 밴드). 공연 채팅방은 null") BandResponse targetBand,
     @Schema(description = "문의한 밴드. 공연 채팅방은 null") BandResponse inquirerBand,
-    @Schema(description = "방의 참여 밴드. 문의방은 두 밴드, 공연 채팅방은 지금 참여 중인 팀(라인업 순서)")
+    @Schema(description = "방의 참여 밴드. 문의방은 두 밴드, 공연 채팅방은 지금 참여 중인 팀(라인업 순서, 삭제된 밴드 제외)")
         List<BandResponse> participantBands,
     @Schema(description = "방의 참여 밴드 중 내가 속한 밴드") List<Long> myBandIds,
     @Schema(

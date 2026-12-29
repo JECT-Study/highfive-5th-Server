@@ -150,7 +150,7 @@ public class ChatRoomService {
 
   private ChatRoomDetailResponse toDetail(ChatRoom room, Long userId) {
     chatAccessChecker.checkReadable(room, userId);
-    List<Long> participantBandIds = chatRoomParticipants.bandIdsOf(room);
+    List<Long> participantBandIds = findDisplayedBandIds(room);
     Map<Long, ChatBandSummary> bands = chatBandReader.findSummaries(participantBandIds);
     String concertTitle =
         room.getConcertId() == null
@@ -179,6 +179,17 @@ public class ChatRoomService {
         myState.map(ChatRoomUserState::getLastReadMessageId).orElse(null),
         myState.map(ChatRoomUserState::isMuted).orElse(false),
         chatBlockService.findBlockTarget(room, userId));
+  }
+
+  // 방 상세에 보여 줄 참여 밴드. 대표자가 탈퇴해 삭제된 밴드도 참여 팀 행은 남는데, 팀원이 없고
+  // 밴드 프로필도 404라 공연 채팅방에서는 뺀다. 문의방은 상대가 누구였는지 남아야 하므로 그대로 둔다
+  private List<Long> findDisplayedBandIds(ChatRoom room) {
+    List<Long> bandIds = chatRoomParticipants.bandIdsOf(room);
+    if (!room.isConcertRoom()) {
+      return bandIds;
+    }
+    Set<Long> activeBandIds = chatBandReader.findActiveBandIds(bandIds);
+    return bandIds.stream().filter(activeBandIds::contains).toList();
   }
 
   // 공연 채팅방에는 문의를 받은 밴드·문의한 밴드가 없다.

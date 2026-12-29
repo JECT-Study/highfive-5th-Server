@@ -891,6 +891,26 @@ class ChatApiTest {
   }
 
   @Test
+  @DisplayName("공연 채팅방의 참여 밴드에 삭제된 밴드는 나오지 않고, 남은 팀은 계속 대화할 수 있다")
+  void concertRoomHidesDeletedBand() throws Exception {
+    Inquiry inquiry = newInquiry();
+    answer(hostUser, inquiry.roomId(), "accept").andExpect(status().isOk());
+    Long roomId =
+        longAt(concertRoom(hostUser, inquiry.concertId()).andReturn(), "$.data.chatRoomId");
+
+    // 혼자인 밴드의 대표자가 탈퇴하면 밴드만 삭제되고 참여 팀 행은 JOINED로 남는다
+    Band deleted = bandRepository.findById(inquirerBand).orElseThrow();
+    deleted.delete(LocalDateTime.now(clock));
+    bandRepository.save(deleted);
+
+    concertRoom(hostUser, inquiry.concertId())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.participantBands.length()").value(1))
+        .andExpect(jsonPath("$.data.participantBands[0].bandId").value(hostBand));
+    send(hostUser, roomId, "남은 팀끼리 이야기해요").andExpect(status().isCreated());
+  }
+
+  @Test
   @DisplayName("공연 채팅방은 수락·거절할 수 없다 (400 CHAT_008)")
   void concertRoomNotAnswerable() throws Exception {
     Inquiry inquiry = newInquiry();

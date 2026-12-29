@@ -124,6 +124,12 @@ class ChatAccessCheckerTest {
       return true;
     }
 
+    // 권한 확인 테스트에서는 밴드가 살아 있는지 보지 않는다
+    @Override
+    public Set<Long> findActiveBandIds(Collection<Long> bandIds) {
+      return Set.copyOf(bandIds);
+    }
+
     // 권한 확인 테스트에서는 푸시 받는 사람을 보지 않는다
     @Override
     public Set<Long> findLeaderUserIds(Collection<Long> bandIds) {

@@ -20,6 +20,9 @@ public interface ChatBandReader {
   // 살아 있는 밴드인지 (밴드 프로필 문의의 대상 확인)
   boolean isActiveBand(Long bandId);
 
+  // 이 밴드들 중 살아 있는 밴드 (공연 채팅방 상세의 참여 밴드)
+  Set<Long> findActiveBandIds(Collection<Long> bandIds);
+
   // 밴드들의 지금 대표자 (새 메시지 푸시 받는 사람)
   Set<Long> findLeaderUserIds(Collection<Long> bandIds);
 
