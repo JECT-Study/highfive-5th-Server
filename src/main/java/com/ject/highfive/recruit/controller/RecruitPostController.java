@@ -163,7 +163,7 @@ public class RecruitPostController {
               + "에러: COMMON_004(필수값·500자), COMMON_001(목록에 없는 코드), "
               + "RECRUIT_003(마감일이 오늘 이전), CONCERT_001(공연 없음), RECRUIT_006(이미 지난 공연), "
               + "RECRUIT_005(마감일이 공연 날짜보다 늦음), "
-              + "RECRUIT_002(삭제하지 않은 공고가 이미 있음)\n\n"
+              + "RECRUIT_002(삭제하지 않은 공고가 이미 있음), MODERATION_001(금지어 포함)\n\n"
               + "**주최 대표자만 할 수 있다: AUTH_005(주최 대표자가 아님)**")
   @PostMapping("/concerts/{concertId}/recruit-posts")
   @ResponseStatus(HttpStatus.CREATED)
@@ -182,7 +182,7 @@ public class RecruitPostController {
               + "에러: COMMON_004(필수값·500자, 숫자가 아닌 공고 ID), COMMON_001(목록에 없는 코드), "
               + "RECRUIT_003(마감일이 오늘 이전), RECRUIT_001(공고 없음, 공고·공연 삭제 포함), "
               + "RECRUIT_004(이미 마감된 공고: 직접 마감, 마감일 지남 모두), "
-              + "RECRUIT_005(마감일이 공연 날짜보다 늦음)\n\n"
+              + "RECRUIT_005(마감일이 공연 날짜보다 늦음), MODERATION_001(금지어 포함)\n\n"
               + "**주최 대표자만 할 수 있다: AUTH_005(주최 대표자가 아님)**")
   @PutMapping("/recruit-posts/{recruitPostId}")
   public ApiResponse<Map<String, Object>> update(

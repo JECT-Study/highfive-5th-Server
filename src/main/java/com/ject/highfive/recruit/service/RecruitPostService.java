@@ -5,6 +5,7 @@ import com.ject.highfive.concert.exception.ConcertErrorCode;
 import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.moderation.service.BannedWordChecker;
 import com.ject.highfive.recruit.dto.RecruitPostCreateResponse;
 import com.ject.highfive.recruit.dto.RecruitPostRequest;
 import com.ject.highfive.recruit.entity.RecruitPost;
@@ -18,9 +19,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 작성 검사 순서: 마감일이 오늘 이전(400) → 공연 존재(404) → 주최 대표자(403) → 지난 공연(400)
-//   → 공연 날짜보다 늦은 마감일(400) → 중복(409)
+//   → 공연 날짜보다 늦은 마감일(400) → 중복(409) → 금지어(400)
 // 수정 검사 순서: 마감일이 오늘 이전(400) → 공고 존재(404) → 주최 대표자(403) → 이미 마감(409)
-//   → 공연 날짜보다 늦은 마감일(400)
+//   → 공연 날짜보다 늦은 마감일(400) → 금지어(400)
 // 권한은 공고 → 공연 → hostBandId를 읽어야 알 수 있어 존재 확인 뒤에 둔다
 @Service
 @Transactional
@@ -30,6 +31,7 @@ public class RecruitPostService {
   private final RecruitPostRepository recruitPostRepository;
   private final ConcertRepository concertRepository;
   private final ConcertPermissionChecker concertPermissionChecker;
+  private final BannedWordChecker bannedWordChecker;
   private final Clock clock;
 
   public RecruitPostCreateResponse create(Long concertId, Long userId, RecruitPostRequest request) {
@@ -44,6 +46,7 @@ public class RecruitPostService {
     if (recruitPostRepository.existsByConcertIdAndDeletedAtIsNull(concertId)) {
       throw new BusinessException(RecruitErrorCode.RECRUIT_POST_ALREADY_EXISTS);
     }
+    bannedWordChecker.check(request.description());
 
     RecruitPost recruitPost = request.toEntity(concert, userId);
     return RecruitPostCreateResponse.from(recruitPostRepository.save(recruitPost));
@@ -57,6 +60,7 @@ public class RecruitPostService {
     // 공연이 지난 공고도 마감일 ≤ 공연 날짜라 이미 마감이므로 여기서 걸린다
     validateNotClosed(post);
     validateDeadlineNotAfterPerformDate(request.deadline(), post.getConcert());
+    bannedWordChecker.check(request.description());
 
     request.applyTo(post);
   }
