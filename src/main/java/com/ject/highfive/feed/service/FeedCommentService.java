@@ -11,6 +11,7 @@ import com.ject.highfive.feed.repository.FeedCommentRepository;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.moderation.service.BannedWordChecker;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.repository.UserRepository;
 import java.util.Map;
@@ -25,7 +26,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 목록·작성은 글 접근 검사(글 → 공연 → 참여 팀 멤버 → TEAM 공개 밴드), 삭제는 글·공연 존재 → 댓글 → 작성자 순.
+// 목록·작성은 글 접근 검사(글 → 공연 → 참여 팀 멤버 → TEAM 공개 밴드), 작성은 이어서 금지어(400), 삭제는 글·공연 존재 → 댓글 → 작성자 순.
 // 삭제는 멤버 확인을 하지 않아 팀을 나간 작성자도 자기 댓글을 지울 수 있다 (스펙 3.6)
 @Service
 @Transactional
@@ -36,6 +37,7 @@ public class FeedCommentService {
   private final FeedCommentRepository commentRepository;
   private final UserRepository userRepository;
   private final ApplicationEventPublisher eventPublisher;
+  private final BannedWordChecker bannedWordChecker;
 
   @Transactional(readOnly = true)
   public PageResponse<FeedCommentResponse> list(Long feedId, Long userId, int page, int size) {
@@ -54,6 +56,7 @@ public class FeedCommentService {
   public FeedCommentCreateResponse create(
       Long feedId, Long userId, FeedCommentCreateRequest request) {
     FeedPost feed = accessChecker.loadWritable(feedId, userId);
+    bannedWordChecker.check(request.body());
     FeedComment comment = commentRepository.save(request.toEntity(feedId, userId));
     eventPublisher.publishEvent(
         new FeedCommentCreatedEvent(

@@ -22,6 +22,8 @@ import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.repository.FeedPostRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.moderation.exception.ModerationErrorCode;
+import com.ject.highfive.moderation.service.BannedWordChecker;
 import com.ject.highfive.support.ConcertFixture;
 import com.ject.highfive.support.TestClock;
 import java.time.Clock;
@@ -54,6 +56,7 @@ class FeedServiceTest {
   @Mock ConcertRepository concertRepository;
   @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock ApplicationEventPublisher eventPublisher;
+  @Mock BannedWordChecker bannedWordChecker;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks FeedService service;
 
@@ -283,6 +286,46 @@ class FeedServiceTest {
     assertThat(updated.getLinks())
         .extracting(FeedLink::getUrl)
         .containsExactly("https://c.example");
+  }
+
+  private void givenBannedWord(FeedWriteRequest request) {
+    willThrow(new BusinessException(ModerationErrorCode.BANNED_WORD))
+        .given(bannedWordChecker)
+        .check(request.title(), request.body());
+  }
+
+  @Test
+  @DisplayName("작성: 제목·본문에 금지어가 있으면 MODERATION_001로 막고 저장하지 않는다")
+  void createBannedWordRejected() {
+    givenConcertExists(CONCERT_ID);
+    givenParticipating(Set.of(BAND_A));
+    FeedWriteRequest request = request(FeedVisibility.TEAM, List.of(BAND_A));
+    givenBannedWord(request);
+
+    assertThatThrownBy(() -> service.create(CONCERT_ID, AUTHOR_ID, request))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(ModerationErrorCode.BANNED_WORD));
+    verify(feedPostRepository, never()).save(any());
+    verify(eventPublisher, never()).publishEvent(any());
+  }
+
+  @Test
+  @DisplayName("수정: 제목·본문에 금지어가 있으면 MODERATION_001로 막고 글을 바꾸지 않는다")
+  void updateBannedWordRejected() {
+    givenFeedExists();
+    givenConcertExists(CONCERT_ID);
+    givenParticipating(Set.of(BAND_A));
+    FeedWriteRequest request = request(FeedVisibility.TEAM, List.of(BAND_A));
+    givenBannedWord(request);
+    FeedPost feed = feedPostRepository.findById(FEED_ID).orElseThrow();
+    String titleBefore = feed.getTitle();
+
+    assertThatThrownBy(() -> service.update(FEED_ID, AUTHOR_ID, request))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(ModerationErrorCode.BANNED_WORD));
+    assertThat(feed.getTitle()).isEqualTo(titleBefore);
   }
 
   @Test

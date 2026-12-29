@@ -11,6 +11,7 @@ import com.ject.highfive.feed.entity.FeedVisibility;
 import com.ject.highfive.feed.repository.FeedPostRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.moderation.service.BannedWordChecker;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.HashSet;
@@ -20,8 +21,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 작성 검사 순서: 공연 존재(404) → 참여 팀 멤버(403) → 끝난 공연(409) → 밴드 확정(403)
-// 수정 검사 순서: 글 존재(404) → 공연 존재(404) → 작성자(403) → 참여 팀 멤버(403) → 끝난 공연(409) → 밴드 확정(403)
+// 작성 검사 순서: 공연 존재(404) → 참여 팀 멤버(403) → 끝난 공연(409) → 밴드 확정(403) → 금지어(400)
+// 수정 검사 순서: 글 존재(404) → 공연 존재(404) → 작성자(403) → 참여 팀 멤버(403) → 끝난 공연(409) → 밴드 확정(403) → 금지어(400)
 // 삭제 검사 순서: 글 존재(404) → 공연 존재(404) → 작성자(403). 팀을 나간 작성자도 자기 글은 지울 수 있다
 // 같은 작성자가 두 기기에서 동시에 수정·삭제하면 오류가 날 수 있지만 락은 쓰지 않는다 (스펙 4.6)
 @Service
@@ -33,6 +34,7 @@ public class FeedService {
   private final ConcertRepository concertRepository;
   private final ConcertPermissionChecker concertPermissionChecker;
   private final ApplicationEventPublisher eventPublisher;
+  private final BannedWordChecker bannedWordChecker;
   private final Clock clock;
 
   public FeedCreateResponse create(Long concertId, Long userId, FeedWriteRequest request) {
@@ -40,6 +42,7 @@ public class FeedService {
     Set<Long> myBandIds = concertPermissionChecker.checkParticipant(concertId, userId);
     concert.checkNotEnded(LocalDate.now(clock));
     Set<Long> bandIds = resolveBandIds(request, myBandIds);
+    bannedWordChecker.check(request.title(), request.body());
     FeedPost feed = feedPostRepository.save(request.toEntity(concertId, userId, bandIds));
     if (feed.isNotice()) {
       eventPublisher.publishEvent(
@@ -60,7 +63,9 @@ public class FeedService {
     checkAuthor(feed, userId);
     Set<Long> myBandIds = concertPermissionChecker.checkParticipant(feed.getConcertId(), userId);
     concert.checkNotEnded(LocalDate.now(clock));
-    request.applyTo(feed, resolveBandIds(request, myBandIds));
+    Set<Long> bandIds = resolveBandIds(request, myBandIds);
+    bannedWordChecker.check(request.title(), request.body());
+    request.applyTo(feed, bandIds);
   }
 
   public void delete(Long feedId, Long userId) {
