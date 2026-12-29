@@ -40,7 +40,7 @@ public class FeedController {
               + "첨부(attachments, 최대 5개)는 용도 FEED_FILE로 올린 키만 쓸 수 있다.\n\n"
               + "에러: COMMON_004(필수값·길이·개수, TEAM인데 bandIds 없음, 다른 용도로 올린 fileKey), "
               + "CONCERT_001(공연 없음), CONCERT_017(끝난 공연), "
-              + "AUTH_005(참여 팀 멤버가 아님, TEAM에 내 밴드가 아닌 id)")
+              + "AUTH_005(참여 팀 멤버가 아님, TEAM에 내 밴드가 아닌 id), MODERATION_001(제목·본문에 금지어)")
   @PostMapping("/concerts/{concertId}/feeds")
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<FeedCreateResponse> create(
@@ -58,7 +58,8 @@ public class FeedController {
               + "fileKey 규칙은 작성과 같다.\n\n"
               + "에러: COMMON_004(검증 실패, 다른 용도로 올린 fileKey), "
               + "CONCERT_004(글 없음), CONCERT_001(공연 없음·삭제됨), CONCERT_017(끝난 공연), "
-              + "AUTH_005(작성자가 아님, 지금은 참여 팀 멤버가 아님, TEAM에 내 밴드가 아닌 id)")
+              + "AUTH_005(작성자가 아님, 지금은 참여 팀 멤버가 아님, TEAM에 내 밴드가 아닌 id), "
+              + "MODERATION_001(제목·본문에 금지어)")
   @PutMapping("/feeds/{feedId}")
   public ApiResponse<Map<String, Object>> update(
       @Parameter(description = "글 ID") @PathVariable Long feedId,

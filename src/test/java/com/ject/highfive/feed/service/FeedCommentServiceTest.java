@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -18,6 +19,8 @@ import com.ject.highfive.feed.repository.FeedCommentRepository;
 import com.ject.highfive.global.common.response.PageResponse;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
+import com.ject.highfive.moderation.exception.ModerationErrorCode;
+import com.ject.highfive.moderation.service.BannedWordChecker;
 import com.ject.highfive.support.FeedFixture;
 import com.ject.highfive.user.entity.User;
 import com.ject.highfive.user.entity.UserStatus;
@@ -51,6 +54,7 @@ class FeedCommentServiceTest {
   @Mock FeedCommentRepository commentRepository;
   @Mock UserRepository userRepository;
   @Mock ApplicationEventPublisher eventPublisher;
+  @Mock BannedWordChecker bannedWordChecker;
   @InjectMocks FeedCommentService service;
 
   private FeedPost feed() {
@@ -167,6 +171,22 @@ class FeedCommentServiceTest {
     verify(eventPublisher)
         .publishEvent(
             new FeedCommentCreatedEvent(12L, FEED_ID, 7L, ME, FeedVisibility.ALL, Set.of()));
+  }
+
+  @Test
+  @DisplayName("작성: 본문에 금지어가 있으면 MODERATION_001로 막고 저장하지 않는다")
+  void createBannedWordRejected() {
+    given(accessChecker.loadWritable(FEED_ID, ME)).willReturn(feed());
+    willThrow(new BusinessException(ModerationErrorCode.BANNED_WORD))
+        .given(bannedWordChecker)
+        .check("나쁜 댓글");
+
+    assertThatThrownBy(() -> service.create(FEED_ID, ME, new FeedCommentCreateRequest("나쁜 댓글")))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(ModerationErrorCode.BANNED_WORD));
+    verify(commentRepository, never()).save(any());
+    verify(eventPublisher, never()).publishEvent(any());
   }
 
   @Test
