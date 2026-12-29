@@ -18,6 +18,8 @@ import com.ject.highfive.concert.service.ConcertPermissionChecker;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.exception.ErrorCode;
+import com.ject.highfive.moderation.exception.ModerationErrorCode;
+import com.ject.highfive.moderation.service.BannedWordChecker;
 import com.ject.highfive.recruit.dto.RecruitPostCreateResponse;
 import com.ject.highfive.recruit.dto.RecruitPostRequest;
 import com.ject.highfive.recruit.entity.RecruitPost;
@@ -55,6 +57,7 @@ class RecruitPostServiceTest {
   @Mock RecruitPostRepository recruitPostRepository;
   @Mock ConcertRepository concertRepository;
   @Mock ConcertPermissionChecker concertPermissionChecker;
+  @Mock BannedWordChecker bannedWordChecker;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks RecruitPostService service;
 
@@ -359,6 +362,34 @@ class RecruitPostServiceTest {
         () -> service.create(CONCERT_ID, USER_ID, request(DEADLINE)),
         RecruitErrorCode.RECRUIT_POST_ALREADY_EXISTS);
     verify(recruitPostRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("소개에 금지어가 있으면 MODERATION_001로 막고 저장하지 않는다")
+  void createBannedWordRejected() {
+    givenConcert(concert(PERFORM_DATE));
+    given(recruitPostRepository.existsByConcertIdAndDeletedAtIsNull(CONCERT_ID)).willReturn(false);
+    willThrow(new BusinessException(ModerationErrorCode.BANNED_WORD))
+        .given(bannedWordChecker)
+        .check("12월 홍대에서 함께할 팀을 찾습니다.");
+
+    assertError(
+        () -> service.create(CONCERT_ID, USER_ID, request(DEADLINE)),
+        ModerationErrorCode.BANNED_WORD);
+    verify(recruitPostRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("수정 소개에 금지어가 있으면 MODERATION_001로 막고 공고를 바꾸지 않는다")
+  void updateBannedWordRejected() {
+    RecruitPost post = givenPost(PERFORM_DATE, OPEN_DEADLINE);
+    willThrow(new BusinessException(ModerationErrorCode.BANNED_WORD))
+        .given(bannedWordChecker)
+        .check("12월 홍대에서 함께할 팀을 찾습니다.");
+
+    assertError(
+        () -> service.update(POST_ID, USER_ID, request(DEADLINE)), ModerationErrorCode.BANNED_WORD);
+    assertThat(post.getDescription()).isEqualTo("기존 소개");
   }
 
   @Test
