@@ -16,6 +16,7 @@ import com.ject.highfive.concert.repository.ConcertRepository;
 import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.exception.CommonErrorCode;
+import com.ject.highfive.moderation.service.BannedWordChecker;
 import com.ject.highfive.recruit.repository.RecruitPostRepository;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -34,10 +35,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// 생성 검사 순서: 시작·종료 시간 짝(400) → 공연 날짜(400) → 요청한 밴드의 대표자(403)
+// 생성 검사 순서: 시작·종료 시간 짝(400) → 공연 날짜(400) → 요청한 밴드의 대표자(403) → 제목 금지어(400)
 // 수정 검사 순서: 시간 짝(400) → 공연 존재(404) → 참여 팀 멤버(403) → 끝난 공연(409) → 버전(409)
 //   → 바꾼 날짜가 과거(400)
-//   → 공고 마감일보다 이른 날짜(400) → 합류 팀 수(409)
+//   → 공고 마감일보다 이른 날짜(400) → 합류 팀 수(409) → 제목 금지어(400)
 // 라인업 순서 변경 검사 순서: 공연 존재(404) → 참여 팀 멤버(403) → 끝난 공연(409) → 같은 밴드 중복(400)
 //   → 참여 중인 밴드와 일치(409)
 @Service
@@ -52,6 +53,7 @@ public class ConcertService {
   private final RecruitPostRepository recruitPostRepository;
   private final BandRepository bandRepository;
   private final ConcertPermissionChecker concertPermissionChecker;
+  private final BannedWordChecker bannedWordChecker;
   private final Clock clock;
   private final ApplicationEventPublisher eventPublisher;
 
@@ -59,6 +61,7 @@ public class ConcertService {
     validatePerformTime(request.startTime(), request.endTime());
     validatePerformDateNotPast(request.performDate());
     concertPermissionChecker.checkLeader(userId, request.bandId());
+    bannedWordChecker.check(request.title());
 
     Concert concert = concertRepository.save(request.toEntity(userId));
     // 주최 밴드도 참여 팀이다. 공연만 생기고 주최 팀이 빠지지 않도록 같은 트랜잭션에서 저장한다
@@ -89,6 +92,7 @@ public class ConcertService {
     }
     validatePerformDateNotBeforeRecruitDeadline(concertId, request.performDate());
     validateRecruitTeamCountNotBelowJoined(concert, request.recruitTeamCount());
+    bannedWordChecker.check(request.title());
 
     List<Object> scheduleAndPlace = scheduleAndPlace(concert);
     Integer rentalFee = concert.getRentalFee();
