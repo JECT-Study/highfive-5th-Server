@@ -29,6 +29,8 @@ import com.ject.highfive.concert.repository.ConcertTeamRepository;
 import com.ject.highfive.global.exception.AuthErrorCode;
 import com.ject.highfive.global.exception.BusinessException;
 import com.ject.highfive.global.exception.CommonErrorCode;
+import com.ject.highfive.moderation.exception.ModerationErrorCode;
+import com.ject.highfive.moderation.service.BannedWordChecker;
 import com.ject.highfive.recruit.entity.RecruitPost;
 import com.ject.highfive.recruit.entity.RecruitPostStatus;
 import com.ject.highfive.recruit.entity.TeamType;
@@ -73,6 +75,7 @@ class ConcertServiceTest {
   @Mock BandRepository bandRepository;
   @Mock ConcertPermissionChecker concertPermissionChecker;
   @Mock ApplicationEventPublisher eventPublisher;
+  @Mock BannedWordChecker bannedWordChecker;
   @Spy Clock clock = TestClock.fixed();
   @InjectMocks ConcertService service;
 
@@ -317,6 +320,36 @@ class ConcertServiceTest {
     assertThat(hostTeam.getBandId()).isEqualTo(BAND_ID);
     assertThat(hostTeam.getLineupOrder()).isEqualTo(1);
     assertThat(hostTeam.getStatus()).isEqualTo(ConcertTeamStatus.JOINED);
+  }
+
+  @Test
+  @DisplayName("공연 제목에 금지어가 있으면 MODERATION_001로 막고 저장하지 않는다")
+  void createBannedWordRejected() {
+    willThrow(new BusinessException(ModerationErrorCode.BANNED_WORD))
+        .given(bannedWordChecker)
+        .check("겨울 합동공연");
+
+    assertThatThrownBy(() -> service.create(USER_ID, request(FUTURE, START, END)))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ModerationErrorCode.BANNED_WORD);
+    verifyNoInteractions(concertRepository, concertTeamRepository);
+  }
+
+  @Test
+  @DisplayName("수정 제목에 금지어가 있으면 MODERATION_001로 막고 공연을 바꾸지 않는다")
+  void updateBannedWordRejected() {
+    Concert concert = existingConcert(FUTURE);
+    willThrow(new BusinessException(ModerationErrorCode.BANNED_WORD))
+        .given(bannedWordChecker)
+        .check("봄 합동공연");
+
+    assertThatThrownBy(() -> service.update(CONCERT_ID, USER_ID, updateRequest(FUTURE)))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(ModerationErrorCode.BANNED_WORD);
+    assertThat(concert.getTitle()).isEqualTo("겨울 합동공연");
+    verifyNoInteractions(eventPublisher);
   }
 
   @Test

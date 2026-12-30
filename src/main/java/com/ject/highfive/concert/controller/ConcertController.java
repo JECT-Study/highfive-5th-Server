@@ -42,7 +42,8 @@ public class ConcertController {
           "밴드 대표자가 합동공연을 만든다. 요청한 밴드가 주최 팀(첫 참여 팀)이 된다.\n\n"
               + "에러: COMMON_004(필수값·길이·장르 null 원소, 장르 기타(ETC)의 직접 입력 값 누락·형식), "
               + "COMMON_001(JSON을 읽지 못함: 날짜·시간 형식, 숫자 범위, 목록에 없는 코드), "
-              + "CONCERT_010(시작·종료 시간 중 하나만), CONCERT_002(공연 날짜가 오늘 이전)\n\n"
+              + "CONCERT_010(시작·종료 시간 중 하나만), CONCERT_002(공연 날짜가 오늘 이전), "
+              + "MODERATION_001(제목에 금지어 포함)\n\n"
               + "**요청한 bandId의 대표자만 만들 수 있다: AUTH_005(밴드 대표자가 아님)**")
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
@@ -97,7 +98,7 @@ public class ConcertController {
               + "CONCERT_002(공연 날짜를 오늘 이전으로 바꿈), "
               + "CONCERT_011(공연 날짜가 진행 중인 모집 공고 마감일보다 빠름), "
               + "CONCERT_003(모집 팀 수가 주최 팀을 뺀 합류 팀 수보다 적음), "
-              + "AUTH_005(참여 팀 멤버가 아님)")
+              + "AUTH_005(참여 팀 멤버가 아님), MODERATION_001(제목에 금지어 포함)")
   @PutMapping("/{concertId}")
   public ApiResponse<Map<String, Object>> update(
       @Parameter(description = "공연 ID") @PathVariable Long concertId,
